@@ -150,3 +150,34 @@ func TestFR_CHECK_06_ARY110_AnAnsweredFailureAsksNobody(t *testing.T) {
 		t.Errorf("asked %v, standing %s", asked.asked, w.standing(id))
 	}
 }
+
+func TestFR_CHECK_12_ARY152_ACheckWithoutItsNameWaitsWhileTheHubKnowsWhy(t *testing.T) {
+	w := newSched(t, 16)
+	excused, online, tries := &excuse{yes: true}, false, 0
+	w.excusing(excused)
+	w.Online = func() bool { return online }
+	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 60, 2 })
+	w.probing(func(Spec) Result {
+		tries++
+		return Result{Error: DNS, Unanswered: true, Lookup: true}
+	})
+	w.turn()
+	for range 29 {
+		w.after(10 * time.Second)
+	}
+	if tries != 1 || len(excused.asked) != 1 {
+		t.Errorf("tried %d times and asked %d times in 5 minutes without names", tries, len(excused.asked))
+	}
+	w.after(20 * time.Second)
+	if tries != 2 {
+		t.Errorf("tried %d times after 5 minutes", tries)
+	}
+	online, excused.yes = true, false
+	w.after(time.Second)
+	w.after(recheck)
+	w.after(retryGap)
+	w.after(retryGap)
+	if tries != 5 {
+		t.Errorf("tried %d times, want the three of a run soon after the names are back", tries)
+	}
+}

@@ -140,10 +140,8 @@ func (r *rig) tick(context.Context) {
 }
 
 func (r *rig) learn(context.Context) {
+	r.listen()
 	r.follow()
-	if all, err := r.witnesses(); err == nil {
-		r.Uplink.learn(all)
-	}
 }
 
 func (r *rig) build() {
@@ -698,7 +696,10 @@ func TestFR_NOTIF_04_ARY152_AChannelAtHomeWaitsForItsNameToo(t *testing.T) {
 			t.Error("tried without a name")
 		}
 		r.wire.names["lan.test"] = "10.0.0.2"
-		r.tick(t.Context())
+		for range 4 {
+			r.tick(t.Context())
+			later()
+		}
 		if held() || r.outage().Cut == 0 {
 			t.Errorf("the name is back and the line is not: held %v, history %q", held(), r.history())
 		}
@@ -756,8 +757,10 @@ func TestFR_HUB_05_ARY152_ANameAddedWhileTheDNSIsOutIsLearnedAfterwards(t *testi
 		r.tick(t.Context())
 		maps.Copy(r.wire.names, names)
 		r.wire.names["new.test"] = "203.0.113.30"
-		later()
-		r.tick(t.Context())
+		for range 2 {
+			later()
+			r.tick(t.Context())
+		}
 		if got := r.known.Addresses["new.test"]; len(got) != 1 {
 			t.Errorf("new.test at %v", got)
 		}
@@ -890,6 +893,250 @@ func TestFR_HUB_05_ARY152_TheOnlyServerOutsideAndTheNames(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestFR_CHECK_12_ARY152_ChecksOfNamesAskNothingOnceTheNamesAreKnownToBeOut(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up(beat, "203.0.113.1:443", other)
+		clear(r.wire.names)
+		r.fails("site.test", true)
+		later()
+		r.wire.asked()
+		for range 3 * most {
+			if !r.fails("site.test", true) {
+				t.Fatal("judged while no name can be looked up")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if got := r.wire.asked(); len(got) > 0 {
+			t.Errorf("%d connections", len(got))
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_AHubThatStartsWhileTheLineIsOutAsksForTheNames(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"], r.wire.names["site.other"] = "203.0.113.7", "203.0.113.7"
+		start := time.Now().Unix()
+		r.only(Witness{Host: "ntfy.mine.test", Port: "80", Primary: true, Answered: start}, Witness{Host: "site.other", Port: "80", Answered: start})
+		time.Sleep(time.Minute)
+		r.up()
+		clear(r.wire.names)
+		r.fails("site.other", true)
+		r.build()
+		for range 12 {
+			r.tick(t.Context())
+			time.Sleep(tickEvery)
+		}
+		if got := r.history(); r.outage().Cut == 0 || len(got) != 1 {
+			t.Errorf("nothing came back, history %q", got)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_ARoundThatAskedNoNameOutsideDoesNotEndTheOutage(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["site.other"] = "203.0.113.10"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "site.other", Port: "80"}, Witness{Host: "lan.test", Port: "80", Primary: true})
+		r.up("203.0.113.1:443")
+		time.Sleep(time.Minute)
+		r.wire.mu.Lock()
+		r.wire.slow = testkit.Never
+		clear(r.wire.names)
+		r.wire.witnesses[2].Failed = time.Now().Unix()
+		r.wire.mu.Unlock()
+		go r.fails("site.other", true)
+		time.Sleep(5 * time.Second)
+		if r.listen(); !r.noNames() || r.Online() {
+			t.Errorf("the DNS never answered, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_AFewNamesTellWhetherTheDNSIsBack(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		all := []Witness{{Host: "beat.test", Port: "443", Primary: true}}
+		for i := range 100 {
+			host := fmt.Sprintf("m%d.d%d.test", i, i%2)
+			r.wire.names[host] = fmt.Sprintf("203.0.113.%d", 50+i)
+			all = append(all, Witness{Host: host, Port: "80"})
+		}
+		r.only(all...)
+		r.up("203.0.113.1:443")
+		clear(r.wire.names)
+		r.fails("m0.d0.test", true)
+		r.wire.lookups = 0
+		r.tick(t.Context())
+		if r.wire.lookups > 40 || !r.noNames() {
+			t.Errorf("%d questions in one round, history %q", r.wire.lookups, r.history())
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY152_NamesThatComeBackWhileAFailureIsWeighedExcuseIt(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["site.other"] = "203.0.113.10"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true, Answered: time.Now().Unix()}, Witness{Host: "site.other", Port: "80", Answered: time.Now().Unix()})
+		r.up(beat, "203.0.113.1:443", "site.other:80", "203.0.113.10:80")
+		names := maps.Clone(r.wire.names)
+		clear(r.wire.names)
+		if !r.fails("site.other", true) || !r.noNames() {
+			t.Fatal("no name can be looked up")
+		}
+		time.Sleep(time.Minute)
+		began, read := r.Timers.Elapsed(), r.Options.Witnesses
+		time.Sleep(time.Second)
+		r.Options.Witnesses = func(ctx context.Context) ([]Witness, error) {
+			r.Options.Witnesses = read
+			r.wire.mu.Lock()
+			r.wire.names = names
+			r.wire.mu.Unlock()
+			r.names(false)
+			return read(ctx)
+		}
+		if excused, _ := r.Unreached(began, "site.other", true); !excused {
+			t.Error("the lookup failed while no name could be looked up, and the site is judged")
+		}
+	})
+}
+
+func (r *rig) street(sites, domains int) {
+	r.t.Helper()
+	all := []Witness{{Host: "beat.test", Port: "443", Primary: true, Answered: time.Now().Unix()}}
+	for i := range sites {
+		host := fmt.Sprintf("m%d.d%d.test", i, i%domains)
+		r.wire.names[host] = fmt.Sprintf("198.51.%d.1", i)
+		all = append(all, Witness{Host: host, Port: "80", Answered: time.Now().Unix()})
+	}
+	r.wire.names["beat.test"] = "203.0.113.1"
+	r.only(all...)
+	for range sites/(atOnce-few) + 1 {
+		later()
+		r.listen()
+	}
+	r.up("203.0.113.1:443", beat)
+	for host, ip := range r.wire.names {
+		r.wire.delay[host+":80"], r.wire.delay[ip+":80"] = 10*time.Millisecond, 10*time.Millisecond
+	}
+	later()
+	r.wire.asked()
+	r.wire.lookups = 0
+}
+
+func TestFR_CHECK_12_ARY152_ChecksThatFailTogetherAskTogether(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(50, 5)
+		for i := 0; i < 50; i += 5 {
+			delete(r.wire.names, fmt.Sprintf("m%d.d0.test", i))
+		}
+		for i := range 300 {
+			go func() {
+				if r.fails(fmt.Sprintf("m%d.d0.test", i%10*5), true) {
+					t.Error("the DNS of one domain is taken for that of the hub")
+				}
+			}()
+			time.Sleep(200 * time.Millisecond)
+		}
+		time.Sleep(spacing)
+		if got := r.wire.asked(); len(got) > 14 || r.wire.lookups > 14*4 {
+			t.Errorf("%d connections and %d questions to the DNS in a minute", len(got), r.wire.lookups)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_ASilenceIsExplainedByAnAnswerAfterIt(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up(beat, push)
+		if r.answer(other, r.Timers.Elapsed()) != silent || r.answer(beat, r.Timers.Elapsed()) != reached {
+			t.Fatal("one machine is dead and the line is there")
+		}
+		time.Sleep(time.Second)
+		r.dials = slices.Repeat([]time.Duration{r.Timers.Elapsed()}, most)
+		if r.fails("198.51.100.1", false) || r.outage().Times > 0 {
+			t.Errorf("one dead machine and no connection left to ask the others, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_ANameThatStaysAwayIsAskedLessAndLess(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(20, 20)
+		delete(r.wire.names, "m0.d0.test")
+		r.wire.witnesses[1].Failed = time.Now().Unix() + 1
+		later()
+		asked, last, longest := 0, time.Now(), time.Duration(0)
+		for range 6 * 60 {
+			was := r.wire.lookups
+			r.wire.witnesses[0].Answered = time.Now().Unix()
+			r.tick(t.Context())
+			if r.wire.lookups > was {
+				asked, last, longest = asked+r.wire.lookups-was, time.Now(), max(longest, time.Since(last))
+			}
+			time.Sleep(tickEvery)
+		}
+		if asked > 200 || longest > rarely+2*tickEvery {
+			t.Errorf("%d questions in an hour, at most %s apart", asked, longest)
+		}
+		delete(r.wire.names, "m1.d1.test")
+		r.wire.witnesses[2].Failed = time.Now().Unix()
+		r.tick(t.Context())
+		later()
+		if r.tick(t.Context()); !r.looked["m1.d1.test"].lost || !r.looked["m0.d0.test"].lost {
+			t.Fatalf("both are gone: %v", r.looked)
+		}
+		r.wire.names["m0.d0.test"], r.wire.names["m1.d1.test"] = "198.51.0.1", "198.51.1.1"
+		for range 6 {
+			later()
+			r.tick(t.Context())
+		}
+		if r.looked["m1.d1.test"].lost || r.looked["m0.d0.test"].lost {
+			t.Errorf("one name is back and the other waits for its turn: %v", r.looked)
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY152_NoMoreThanSixteenNamesAreAskedAtOnce(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(200, 20)
+		time.Sleep(relearn)
+		for i := range 200 {
+			r.wire.names[fmt.Sprintf("m%d.d%d.test", i, i%20)] = fmt.Sprintf("198.51.%d.2", i)
+		}
+		for range 20 {
+			was := r.wire.lookups
+			if r.listen(); r.wire.lookups-was > 2*atOnce {
+				t.Fatalf("%d questions in one round", r.wire.lookups-was)
+			}
+			time.Sleep(tickEvery)
+		}
+		for host, ips := range r.known.Addresses {
+			if host != "beat.test" && ips[0].As4()[3] != 2 {
+				t.Errorf("%s is still at %v", host, ips)
+			}
+		}
+	})
+}
+
+func TestFR_ALERT_05_ARY152_TheBeatNeverWaitsForTheDNS(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"], r.wire.names["site.other"] = "203.0.113.7", "203.0.113.7"
+		start := time.Now().Unix()
+		r.only(Witness{Host: "ntfy.mine.test", Port: "80", Primary: true, Answered: start}, Witness{Host: "site.other", Port: "80", Answered: start}, Witness{Host: "203.0.113.7", Answered: start})
+		time.Sleep(time.Minute)
+		r.up()
+		clear(r.wire.names)
+		r.wire.slow = testkit.Never
+		for range 30 {
+			began := time.Now()
+			if r.Uplink.tick(); time.Since(began) > budget+time.Second {
+				t.Errorf("the beat took %s", time.Since(began))
+			}
+			time.Sleep(tickEvery)
+		}
+		if got := r.history(); len(got) != 1 || r.outage().Cut == 0 {
+			t.Errorf("the only server and the names are silent, history %q", got)
+		}
+	})
 }
 
 func TestFR_NOTIF_04_ARY152_AChannelWaitsWhileItsNameCannotBeLookedUp(t *testing.T) {
@@ -1494,13 +1741,15 @@ func TestFR_HUB_05_ARY110_V3_NoMoreThanEightConnectionsInTenSeconds(t *testing.T
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.up(beat)
 		for range 30 {
+			go r.fails("198.51.100.1", false)
 			time.Sleep(100 * time.Millisecond)
-			r.fails("198.51.100.1", false)
 		}
-		if got := r.wire.asked(); len(got) != most {
-			t.Errorf("%d connections in 3 s", len(got))
+		time.Sleep(spacing)
+		if got := r.wire.asked(); len(got) != 2 {
+			t.Errorf("%d connections for the failures of 3 s", len(got))
 		}
-		if r.outage().Times > 0 {
+		r.dials = slices.Repeat([]time.Duration{r.Timers.Elapsed()}, most)
+		if r.fails("198.51.100.1", false); r.outage().Times > 0 || len(r.wire.asked()) > 0 {
 			t.Error("a question the limit did not allow was taken as silence")
 		}
 		clear(r.tried)
