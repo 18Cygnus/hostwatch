@@ -1321,6 +1321,25 @@ func TestFR_CHECK_12_ARY110_WhenOneDomainIsAllTheHubKnowsItsAddressesAreAskedIns
 	}
 }
 
+func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.7"
+		mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
+		r.only(append(mine, Witness{Host: "site.other", Port: "80"})...)
+		r.up()
+		clear(r.wire.names)
+		if !r.fails("site.other", true) {
+			t.Fatal("not offline")
+		}
+		r.wire.mu.Lock()
+		r.wire.witnesses = mine
+		r.wire.mu.Unlock()
+		if !r.fails("site.mine.test", true) {
+			t.Errorf("judged while the hub has no internet, history %q", r.history())
+		}
+	})
+}
+
 func TestFR_CHECK_12_ARY110_TwoMachinesOfOneDomainKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.names["push.beat.test"] = "203.0.113.7"

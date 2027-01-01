@@ -328,16 +328,17 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 			old, failing, known = old || w.dead, failing || w.Failed > w.Answered, w.ips
 		}
 	}
-	found := u.judge(question{lookup, host, ips, began, old})
-	if lookup && found == cannotTell && len(known) > 0 {
-		lookup = false
-		found = u.judge(question{lookup, host, known, began, old})
+	byName := lookup
+	found := u.judge(question{byName, host, ips, began, old})
+	if byName && found == cannotTell && len(known) > 0 {
+		byName = false
+		found = u.judge(question{byName, host, known, began, old})
 	}
 	switch found {
 	case silent:
-		u.cut(began, lookup)
+		u.cut(began, byName)
 	case reached:
-		u.restore(lookup)
+		u.restore(byName)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()

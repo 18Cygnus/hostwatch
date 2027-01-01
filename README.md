@@ -22,11 +22,10 @@ The current version is `0.1.0`, the first one that is not an alpha or a release 
 **Known limits:**
 
 - If the heartbeat and every public channel stop answering at once, and nothing else outside does either, the hub takes it for a cut internet line, and alerts about things outside your network wait.
-- If everything the hub knows outside has a name under one domain, it can believe too early that a cut line is back, and lose an alert. A later version fixes this.
 - About ten pages open and visible at once under one account, with 50 busy servers, update late.
 - On a disk slower than about 1,000 writes a second, saving can wait a few seconds.
 
-The first two are explained under [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet).
+The first is explained under [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet).
 
 Releases after 0.1.0 are signed, and you can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
