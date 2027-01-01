@@ -886,7 +886,7 @@ func (u *Uplink) due(all []witness) (ask []string) {
 		l, before := u.looked[w.Host]
 		wait := relearn
 		switch {
-		case !before && w.ips == nil, w.Primary && !l.lost && w.Failed > max(w.Answered, l.heard):
+		case !before && w.ips == nil, w.Primary && l.asked < u.backAt, w.Primary && !l.lost && w.Failed > max(w.Answered, l.heard):
 			wait = 0
 		case w.ips == nil, w.Primary && (l.lost || u.down):
 			wait = redial
@@ -927,7 +927,7 @@ func (u *Uplink) listen() {
 			u.turned[host] = u.Timers.Elapsed()
 			defer u.Returned()
 		}
-		if l.asked, l.lost = u.Timers.Elapsed(), lost[host]; !l.lost {
+		if l.asked, l.lost = began, lost[host]; !l.lost {
 			l.heard = u.Clock.Now().Unix()
 		}
 		late = late || l.lost

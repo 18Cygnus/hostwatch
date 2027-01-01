@@ -524,6 +524,31 @@ func TestFR_CHECK_12_ARY152_ALineCutWhileNamesFailIsSeen(t *testing.T) {
 	})
 }
 
+func TestFR_HUB_05_ARY152_TheHubSaysThatNamesAreStillOutWhenTheLineIsBackFirst(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["site.other"] = "203.0.113.10"
+		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "site.other", Port: "80"})
+		time.Sleep(time.Minute)
+		r.up()
+		clear(r.wire.names)
+		if !r.fails("site.other", true) || r.outage().Cut == 0 || r.noNames() {
+			t.Fatalf("the line is out and nothing else is known, history %q", r.history())
+		}
+		for range 6 {
+			r.tick(t.Context())
+			later()
+		}
+		r.up(beat, "203.0.113.1:443", "site.other:80", "203.0.113.10:80")
+		for range 3 {
+			r.tick(t.Context())
+			later()
+		}
+		if r.outage().Cut != 0 || !r.noNames() {
+			t.Errorf("the line is back and names are not, history %q", r.history())
+		}
+	})
+}
+
 func TestFR_CHECK_12_ARY152_WhenTheHubSaysItCannotLookUpNames(t *testing.T) {
 	two := []Witness{{Host: "beat.test", Port: "443", Primary: true}, {Host: "site.other", Port: "80"}}
 	for name, c := range map[string]struct {
