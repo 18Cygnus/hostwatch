@@ -107,10 +107,14 @@ func grow(w *world, megabytes int) {
 	}
 }
 
-func writeThrough(w *world, every time.Duration, during func()) (writes int, slowest time.Duration) {
+func writeThrough(w *world, every time.Duration, during func()) (writes int, slowest, disk time.Duration) {
+	w.t.Helper()
+	beside, err := os.Create(filepath.Join(w.data, "beside"))
+	w.must(err)
+	defer beside.Close()
 	stop := make(chan struct{})
 	var group sync.WaitGroup
-	group.Go(func() {
+	paced := func(write func() error, done *int, longest *time.Duration) {
 		tick := time.NewTicker(every)
 		defer tick.Stop()
 		for {
@@ -120,29 +124,42 @@ func writeThrough(w *world, every time.Duration, during func()) (writes int, slo
 			case <-tick.C:
 			}
 			start := time.Now()
-			err := w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
-				_, err := tx.Exec("UPDATE hub_settings SET updated_at = updated_at + 1")
-				return err
-			})
-			if err != nil {
+			if err := write(); err != nil {
 				w.t.Error("a write failed during a backup:", err)
 				return
 			}
-			writes, slowest = writes+1, max(slowest, time.Since(start))
+			*done, *longest = *done+1, max(*longest, time.Since(start))
 		}
+	}
+	group.Go(func() {
+		paced(func() error {
+			return w.db.Hostwatch.Writer.Do(context.Background(), func(tx *sqlitex.Tx) error {
+				_, err := tx.Exec("UPDATE hub_settings SET updated_at = updated_at + 1")
+				return err
+			})
+		}, &writes, &slowest)
+	})
+	group.Go(func() {
+		page, synced := make([]byte, 4<<10), 0
+		paced(func() error {
+			if _, err := beside.WriteAt(page, 0); err != nil {
+				return err
+			}
+			return beside.Sync()
+		}, &synced, &disk)
 	})
 	during()
 	close(stop)
 	group.Wait()
-	return writes, slowest
+	return writes, slowest, disk
 }
 
 func TestFR_BACKUP_02_3_WritesAreNotHeldUpByABackup(t *testing.T) {
 	w := newWorld(t)
 	grow(w, 20)
-	writes, slowest := writeThrough(w, 10*time.Millisecond, func() { w.must(w.backup()) })
-	if writes < 5 || slowest > time.Second {
-		t.Fatalf("%d writes, the slowest took %v", writes, slowest)
+	writes, slowest, disk := writeThrough(w, 10*time.Millisecond, func() { w.must(w.backup()) })
+	if writes < 5 || slowest > disk+time.Second {
+		t.Fatalf("%d writes, the slowest took %v, the slowest beside the database %v", writes, slowest, disk)
 	}
 	w.laws()
 }

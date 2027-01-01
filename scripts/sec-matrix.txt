@@ -53,6 +53,7 @@ AC-SEC-11 internal/agentapi TestAC_SEC_11_UnfinishedBodiesAbove16KiBHoldAtMostSi
 AC-SEC-11 internal/devtools TestAC_SEC_11_EveryRandomBearerIsNew
 AC-SEC-11 internal/devtools TestAC_SEC_11_Flood
 AC-SEC-11 internal/devtools TestAC_SEC_11_FloodRates
+AC-SEC-11 internal/devtools TestAC_SEC_11_HealthzIsAskedFromAnotherAddressThanTheFlood
 AC-SEC-12 internal/agentapi TestAC_AGENT_03_AC_SEC_12_DeadTokensCreateNoHost
 AC-SEC-12 internal/agentapi TestAC_AGENT_20_AC_SEC_12_ADeletedHostLooksLikeAnUnknownSecret
 AC-SEC-12 internal/agentapi TestAC_AGENT_33_AC_SEC_12_MaxHosts

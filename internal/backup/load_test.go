@@ -38,10 +38,10 @@ func TestNFR_09_FR_BACKUP_02_3_B1_07_TheCostOfABackup(t *testing.T) {
 		}
 		before := memory(t, "VmRSS")
 		start := time.Now()
-		writes, slowest := writeThrough(w, 10*time.Millisecond, func() { w.must(w.backup()) })
-		fmt.Printf("backup took %v, %d writes, slowest %v, RSS %d kB before, peak %d kB higher, archive %d bytes\n",
-			time.Since(start).Round(time.Millisecond), writes, slowest, before, memory(t, "VmHWM")-before, *w.last().SizeBytes)
-		if slowest > time.Second || memory(t, "VmHWM")-before > 30<<10 {
+		writes, slowest, disk := writeThrough(w, 10*time.Millisecond, func() { w.must(w.backup()) })
+		fmt.Printf("backup took %v, %d writes, slowest %v, beside the database %v, RSS %d kB before, peak %d kB higher, archive %d bytes\n",
+			time.Since(start).Round(time.Millisecond), writes, slowest, disk, before, memory(t, "VmHWM")-before, *w.last().SizeBytes)
+		if slowest > disk+time.Second || memory(t, "VmHWM")-before > 30<<10 {
 			t.Fatal("over budget")
 		}
 		return
