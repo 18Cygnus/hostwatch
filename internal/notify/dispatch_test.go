@@ -115,7 +115,7 @@ func (s *sender) recover(incident string) {
 }
 
 func (s *sender) reopenIncident(incident string) {
-	s.config(`UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL, held_since = NULL,
+	s.config(`UPDATE incidents SET status = 'open', acked_at = NULL, resolved_at = NULL, resolve_reason = NULL, held_since = NULL,
 		reopened_count = reopened_count + 1 WHERE id = ?`, incident)
 	s.config(`INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'reopened', 'Reopened')`,
 		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())

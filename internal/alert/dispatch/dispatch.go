@@ -199,6 +199,8 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.held(ctx, p, n, history)
 	case n.Status == "resolved":
 		return d.recovered(ctx, p, n, history)
+	case n.Status == "ack" && n.Untold && len(n.Channels) > 0 && !slices.ContainsFunc(history, storemetrics.Earlier.Waiting):
+		return d.unsent(ctx, p, n)
 	case p.covered(n.ID, p.now):
 		return d.hold(ctx, p, n)
 	case n.Status != "open":
@@ -212,6 +214,17 @@ func (d *Dispatcher) handle(ctx context.Context, p *pass, n storeconfig.Notifiab
 		return d.first(ctx, p, n)
 	}
 	return d.remind(ctx, p, n, history)
+}
+
+func (d *Dispatcher) unsent(ctx context.Context, p *pass, n storeconfig.Notifiable) error {
+	if err := d.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) error {
+		return storeconfig.AddDeliveryEvent(ctx, tx, storeconfig.DeliveryEvent{IncidentID: n.ID, Type: "note",
+			Text: "Alert not sent: " + storeconfig.Acknowledged, At: p.now})
+	}); err != nil {
+		return err
+	}
+	d.changed(n, "updated")
+	return nil
 }
 
 func (d *Dispatcher) hold(ctx context.Context, p *pass, n storeconfig.Notifiable) error {

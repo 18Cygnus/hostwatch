@@ -33,6 +33,7 @@ Each entry of `alerts` has a `title` and may have the fields below. Its `title`,
 | `since_opened` | `true` on a recovered alert when `duration_seconds` counts from when the alert opened, so the trouble may have lasted longer. |
 | `recovered` | `true` when the alert is over because the problem ended. |
 | `closed` | `true` when the alert is over but that is no sign that all is well: its disk has not been reported for 24 hours, or the disk stopped filling up and can still be almost full. `detail` says which, and such a message has no `recovered`. |
+| `acknowledged` | In a `digest` only: `true` when somebody acknowledged the alert. |
 | `link` | The incident page. |
 | `runbook` | The runbook of the rule, as written, with line breaks. |
 
@@ -129,7 +130,7 @@ A mute or a maintenance window ended and the alert is still firing. After a wind
 
 ### `digest`
 
-The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All 3 overnight alerts recovered` or `Closed: 1 alert`.
+The alerts held back during quiet hours, in one message: first those still firing, then those that recovered, then those closed for another reason. The `title` counts them, for example `2 still need attention, 1 recovered`, `All 3 overnight alerts recovered` or `Closed: 1 alert`. An acknowledged alert is listed too, with `acknowledged` set to `true`, after those still firing that nobody acknowledged; the `title` counts those still firing on their own, as in `1 still needs attention, 1 acknowledged, 1 recovered`. No digest is sent when every alert in it is acknowledged and it holds no recovery for a channel that got the alert.
 
 ```json
 {
@@ -152,6 +153,7 @@ The alerts held back during quiet hours, in one message: first those still firin
       "duration_seconds": 900,
       "since_opened": true,
       "recovered": true,
+      "acknowledged": true,
       "link": "https://hw.example.org/#/incidents/inc_01JXOTHER"
     }
   ]

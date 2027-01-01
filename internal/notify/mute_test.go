@@ -271,7 +271,7 @@ func TestFR_ALERT_08_S1_AMuteOfAnAcknowledgedAlertStopsWhatStillWaitsForIt(t *te
 	s.silence(time.Hour, storeconfig.Silence{IncidentID: incident})
 	s.minutes(90)
 	want(t, "messages", s.sent(), nil)
-	want(t, "rows", s.queue(), []string{"dropped 0 the alert is muted"})
+	want(t, "rows", s.queue(), []string{"dropped 0 the incident was acknowledged"})
 }
 
 func TestFR_ALERT_08_K4_AnAcknowledgedAlertHasOneMutedLineAndNoMuteEnded(t *testing.T) {

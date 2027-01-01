@@ -898,6 +898,13 @@ test('FR_ALERT_08 U6b_2 a mute and an unmute the hub took show even when the nex
   assert.equal(a.$('.actbar .held'), null);
 });
 
+test('FR_ALERT_10 ARY142 an alert acknowledged in quiet hours says what the summary will do with it', async (t) => {
+  const a = await atIncident(t, { urgency: 'today', severity: 'warn' }, { skew: evening });
+  await until(() => a.text('.actbar .held') === 'Quiet hours: not sent yet, it comes with the 08:00 summary.', 'waiting');
+  await a.press('[data-act=move][data-arg=ack]');
+  await until(() => a.text('.actbar .held') === 'Acknowledged: the 08:00 summary lists it only if it has other news.', 'acknowledged');
+});
+
 test('FR_ALERT_10 U6b_4 in quiet hours an unmuted alert is promised with the summary, not in minutes', async (t) => {
   const today = { urgency: 'today', severity: 'warn' }, mine = silence('a', { incident_id: 'inc_disk', starts_at: at(evening - HOUR), ends_at: at(evening + HOUR) });
   const a = await atIncident(t, today, { skew: evening, silences: [mine] });

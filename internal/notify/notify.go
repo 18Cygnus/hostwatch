@@ -193,7 +193,8 @@ func text(m Message, lead string, escape func(string) string, most int, size fun
 			host = at(a.Host)
 		}
 		if a.When != "" {
-			name, host = escape(a.When)+": "+escape(heading(a.Title)), ""
+			mark := map[bool]string{true: "Acknowledged. "}[a.Acknowledged]
+			name, host = escape(mark+a.When)+": "+escape(heading(a.Title)), ""
 			if a.Host != "" && !slices.Contains(strings.Fields(a.Title), a.Host) {
 				name += " on " + escape(heading(a.Host))
 			}

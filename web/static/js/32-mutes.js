@@ -193,7 +193,7 @@ function incidentHeldText(detail){
   }
   if (!STORE.state.mutes) return mutesUnread() ? 'Could not read whether this is muted. Trying again.' : '';
   const told = detail.timeline.some(e => ['notified', 'repeated', 'notification_failed', 'note'].includes(e.type));
-  const waits = i.status === 'open' && i.urgency === 'today' && !told && quietAt(hubNow()) ? `Quiet hours: not sent yet, it comes with ${summaryAt()}.` : '';
+  const waits = i.urgency === 'today' && !told && quietAt(hubNow()) ? i.status === 'open' ? `Quiet hours: not sent yet, it comes with ${summaryAt()}.` : `Acknowledged: ${summaryAt()} lists it only if it has other news.` : '';
   const last = detail.timeline.filter(e => e.type === 'muted' || e.type === 'unmuted').sort((a, b) => a.ts.localeCompare(b.ts)).at(-1);
   if (!last || last.type === 'muted' && !(STORE.state.mutes.readAt > Date.parse(last.ts) + 1000)) return waits;
   return `The mute ended${last.type === 'unmuted' ? ` at ${hubWhen(last.ts)}` : ''}. The problem is still there.${waits && ` ${waits}`}`;
