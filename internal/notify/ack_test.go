@@ -100,6 +100,11 @@ func TestFR_INC_05_ARY142_5_AnAcknowledgementBeforeAnythingWasQueuedIsSaidOnce(t
 			s := newMuteSender(t)
 			incident := waiting(s)
 			s.ack(incident)
+			s.events = nil
+			s.minutes(1)
+			if got := strings.Join(s.events, "\n"); !strings.Contains(got, `"incident_id":"`+incident+`","change":"updated"`) {
+				t.Fatal("the screen was not told", got)
+			}
 			s.minutes(120)
 			s.restart()
 			s.wire()

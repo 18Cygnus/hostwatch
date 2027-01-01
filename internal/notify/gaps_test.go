@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/ids"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 )
 
@@ -168,6 +169,23 @@ func TestFR_ALERT_10_S4_TheRecoveryOfAnAcknowledgedAlertThatArrivedStillComesInT
 	s.recover(seen)
 	s.until(9 * time.Hour)
 	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%", "The overnight alert recovered"})
+}
+
+func TestFR_ALERT_10_S4_AReopenedAlertIsNewsAgainInTheDigest(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(30)
+	s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'acknowledged', 'Acknowledged')",
+		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())
+	s.ack(incident)
+	s.recover(incident)
+	s.reopenIncident(incident)
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
+	if body := s.net.received()[0].body; strings.Contains(body, "Acknowledged") {
+		t.Fatal(body)
+	}
 }
 
 func TestFR_ALERT_10_S4_WhatNobodyAcknowledgedStillSendsTheDigest(t *testing.T) {
