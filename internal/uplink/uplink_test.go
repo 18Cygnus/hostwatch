@@ -605,6 +605,16 @@ func TestFR_CHECK_12_ARY152_WhenTheHubSaysItCannotLookUpNames(t *testing.T) {
 			r.up()
 			r.fails("new.test", true)
 		}, true, false},
+		"the line is back and the names have not been asked since": {func(r *rig) {
+			r.wire.witnesses[0].Failed = time.Now().Unix()
+			r.cut(r.Timers.Elapsed())
+			r.listen()
+			time.Sleep(time.Second)
+			r.restore()
+			if !r.fails("site.other", true) {
+				r.t.Error("judged while no name can be looked up")
+			}
+		}, false, false},
 		"nothing with a name is left": {func(r *rig) {
 			r.fails("site.other", true)
 			r.wire.witnesses = []Witness{{Host: "203.0.113.9", Port: "80"}}

@@ -195,7 +195,7 @@ func (g *Guard) dialer(deadline time.Time) func(context.Context, string, string)
 		if err != nil {
 			return nil, &net.OpError{Op: "dial", Net: network, Err: err}
 		}
-		to, err := netip.ParseAddrPort(net.JoinHostPort(addrs[0].Unmap().String(), port))
+		to, err := netip.ParseAddrPort(net.JoinHostPort(slices.MinFunc(addrs, netip.Addr.Compare).Unmap().String(), port))
 		if err != nil {
 			return nil, err
 		}

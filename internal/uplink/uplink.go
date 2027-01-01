@@ -115,6 +115,7 @@ type Uplink struct {
 	down          bool
 	cutAt, backAt time.Duration
 	mute          bool
+	muteAt        time.Duration
 	nameless      bool
 	namedAt       time.Duration
 	lost          map[string]time.Duration
@@ -167,19 +168,20 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 }
 
 func (u *Uplink) Run(ctx context.Context) {
-	var loops sync.WaitGroup
-	for _, work := range []func(){u.tick, u.listen} {
-		loops.Go(func() {
-			for ctx.Err() == nil {
-				work()
-				select {
-				case <-ctx.Done():
-				case <-u.Timers.After(tickEvery):
-				}
-			}
-		})
+	var names sync.WaitGroup
+	names.Go(func() { u.every(ctx, u.listen) })
+	u.every(ctx, u.tick)
+	names.Wait()
+}
+
+func (u *Uplink) every(ctx context.Context, work func()) {
+	for ctx.Err() == nil {
+		work()
+		select {
+		case <-ctx.Done():
+		case <-u.Timers.After(tickEvery):
+		}
 	}
-	loops.Wait()
 }
 
 func (u *Uplink) witnesses() ([]witness, error) {
@@ -567,11 +569,8 @@ func (u *Uplink) resolve(host string, wait time.Duration) ([]netip.Addr, error) 
 func (u *Uplink) learn(all []witness) {
 	now := u.Timers.Elapsed()
 	u.mu.Lock()
-	stale := now-u.learned >= relearn
-	if u.down || u.mute {
-		u.mu.Unlock()
-		return
-	}
+	away := u.down || u.mute
+	stale := !away && now-u.learned >= relearn
 	if stale {
 		u.learned = now
 	}
@@ -590,7 +589,7 @@ func (u *Uplink) learn(all []witness) {
 		switch ips := found[w.Host]; {
 		case len(ips) > 0:
 			after[w.Host] = ips
-		case w.named && after[w.Host] == nil && w.Primary:
+		case w.named && after[w.Host] == nil && (w.Primary || away):
 			delete(after, w.Host)
 		case w.named && after[w.Host] == nil:
 			after[w.Host] = []netip.Addr{}
@@ -902,7 +901,9 @@ func (u *Uplink) unnamed(all []witness) bool {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.mute = u.namedAt <= began
+	if u.namedAt <= began {
+		u.mute, u.muteAt = true, began
+	}
 	return true
 }
 
@@ -913,6 +914,7 @@ func (u *Uplink) listen() {
 	}
 	outside := map[string]bool{}
 	u.mu.Lock()
+	began := u.Timers.Elapsed()
 	for _, w := range all {
 		_, lost := u.lost[w.Host]
 		if w.named && (w.Primary || w.proof) && (lost || u.mute || w.Failed > max(w.Answered, u.heard[w.Host])) {
@@ -939,6 +941,9 @@ func (u *Uplink) listen() {
 		unheard, heard = unheard || out && lost[host], heard || out && !lost[host]
 	}
 	u.lost = since
+	if u.mute && !heard {
+		u.muteAt = began
+	}
 	known := u.down || u.nameless
 	u.mu.Unlock()
 	switch {
@@ -961,7 +966,7 @@ func (u *Uplink) names(gone bool) {
 	if !gone && u.mute {
 		u.mute, u.namedAt = false, u.Timers.Elapsed()
 	}
-	if u.nameless == gone || gone && !u.mute || u.ctx.Err() != nil {
+	if u.nameless == gone || gone && (!u.mute || u.muteAt < u.backAt) || u.ctx.Err() != nil {
 		return
 	}
 	u.nameless = gone
