@@ -293,7 +293,7 @@ test('FR_AUTH_01 FR_AUTH_04 U7_5 sign-in errors name the next step and never the
   answer = () => problem(403, 'origin_mismatch');
   await submit(app);
   await says(app, 'not the hub’s public URL');
-  assert.match(shown(app), /address wrong\?.*hub machine.*stop the hub.*hw public-url set http:\/\/hub\.test and start it again\..*Docker.*A mistyped public URL/);
+  assert.match(shown(app), /address wrong\?.*hub machine.*stop the hub.*hw public-url set http:\/\/hub\.test.*Then start it again\..*Docker.*A mistyped public URL/);
   answer = () => problem(429, 'rate_limited', {}, { 'Retry-After': '75' });
   await submit(app);
   await says(app, 'Too many attempts');

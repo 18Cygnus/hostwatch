@@ -8,7 +8,7 @@ Include what you found, how to reproduce it, and the version or commit you teste
 
 ## Supported versions
 
-hostwatch is an alpha. Only the newest release gets security fixes.
+Only the newest release gets security fixes. There is no long-term support line.
 
 ## Keeping your own hub safe
 
@@ -17,4 +17,4 @@ hostwatch is an alpha. Only the newest release gets security fixes.
 - Keep the recovery key in a password manager, and your backups private: they are [not encrypted](docs/deploy/s3.md#what-the-copy-holds).
 - Something leaked? [If a secret leaked](docs/deploy/hub.md#if-a-secret-leaked).
 
-Releases are not signed yet, see [what the download check protects](docs/deploy/agent.md#what-the-download-check-protects).
+Releases after 0.1.0 are signed. You can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not signed. The install script checks only the checksum, see [what the download check protects](docs/deploy/agent.md#what-the-download-check-protects).

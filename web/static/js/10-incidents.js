@@ -37,13 +37,14 @@ function incClockTick(){
   const by = new Map(incRows().map(i => [i.id, i])), put = (el, t) => { if (el.textContent !== t) el.textContent = t; };
   document.querySelectorAll('#view [data-inc-left]').forEach(el => { const i = by.get(el.dataset.incLeft); if (i?.mutedUntil) put(el, incMuteLeft(i)); });
   document.querySelectorAll('#view [data-inc-ago]').forEach(el => { const i = by.get(el.dataset.incAgo); if (i) put(el, i.ago); });
+  document.querySelectorAll('#view [data-inc-opened]').forEach(el => { const i = by.get(el.dataset.incOpened); if (i) put(el, i.opened); });
 }
 setInterval(incClockTick, 1000);
 const stepHTML = st => st.split(/`([^`]+)`/).map((t, i) => i % 2 ? html`<code>${t}</code>` : t);
 function healthHTML(){
   const hs = HOSTS.filter(inScope), ok = hs.filter(h => h.status === 'ok').length, w = hs.filter(h => h.status === 'warn').length, c = hs.filter(h => h.status === 'crit').length;
   return html`<div class="health"><div class="row"><span>Fleet health</span><b class="num">${ok} of ${hs.filter(h => !h.paused).length} healthy</b></div>
-    <div class="segbar"><div class="segs"><i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
+    <div class="segbar"><div class="segs">${ok ? html`<i data-m="seg-ok" class="s-ok" style="flex:${ok}"></i>` : ''}${w ? html`<i data-m="seg-warn" class="s-warn" style="flex:${w}"></i>` : ''}${c ? html`<i data-m="seg-crit" class="s-crit" style="flex:${c}"></i>` : ''}</div></div>
     <div class="lg num"><span style="display:flex;align-items:center;gap:6px"><i class="sw s-ok"></i>${ok} healthy</span>${w ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'warn').id}"><i class="sw s-warn"></i>${w} warning</button>` : ''}${c ? html`<button data-act="tohost" data-arg="${hs.find(h => h.status === 'crit').id}"><i class="sw s-crit"></i>${c} down</button>` : ''}</div></div>`;
 }
 function incTabsHTML(count){
@@ -52,7 +53,8 @@ function incTabsHTML(count){
 }
 function inboxRowHTML(i, where){
   const [cls, label] = sevOf(i);
-  return html`<button class="inc btn" data-act="inc" data-arg="${i.id}" ${i.id === S.inc ? html`aria-current="true"` : ''}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span></span>${i.held ? heldMark(i.held) : muteHTML(i, true)}</div><div class="ttl">${i.title}${nowSuffixHTML(i)}</div><div class="h">${where}</div></button>`;
+  const back = i.back, opened = i.opened ? html`, opened <span data-inc-opened="${i.id}">${i.opened}</span>` : '';
+  return html`<button class="inc btn${back == null ? '' : ' was-open'}" data-act="inc" data-arg="${i.id}" ${i.id === S.inc && !isMobile() ? html`aria-current="true"` : ''} ${back == null ? '' : html`style="animation-delay:-${back}ms"`}><div class="t1">${sevIcon(i)}<span class="sev ${cls}">${label}</span><span>· <span data-inc-ago="${i.id}">${i.ago}</span>${opened}</span>${i.held ? heldMark(i.held) : muteHTML(i, true)}</div><div class="ttl">${i.title}${nowSuffixHTML(i)}</div><div class="h">${where}</div></button>`;
 }
 function renderIncidents(){
   if (!DEMO) return hubIncidentsHTML();

@@ -509,6 +509,11 @@ test('FR_HUB_06 FR_UI_06 U8b_12 against the real hub: the hub page saves, asks, 
   const saved = () => page.request.get('/api/v1/hub/settings').then((r) => r.json());
   const before = await saved();
   const save = (form: string) => page.locator(`#hub-save-${form}`).click();
+  const pickZone = async (zone: string) => {
+    await page.locator('#hub-timezone').click();
+    await page.locator('.msel-q').fill(zone);
+    await page.keyboard.press('Enter');
+  };
   await expect(page.locator('#hub-adv')).not.toHaveAttribute('open', '');
   await expect(page.locator('#hub-summary')).not.toContainText('changed from the default');
   await page.locator('[data-act=hubpace][data-arg="30"]').click();
@@ -533,7 +538,7 @@ test('FR_HUB_06 FR_UI_06 U8b_12 against the real hub: the hub page saves, asks, 
     await page.locator('#hub-agent_interval_seconds').fill('30');
     expect(await page.locator('#view').evaluate((v) => v.scrollWidth - v.clientWidth)).toBeLessThanOrEqual(0);
   }
-  await page.locator('#hub-timezone').selectOption('Europe/London');
+  await pickZone('Europe/London');
   await save('main');
   await expect(page.locator('#modal-scrim')).toContainText('Nightly backup at 03:00');
   await page.locator('#hub-yes').click();
@@ -551,7 +556,7 @@ test('FR_HUB_06 FR_UI_06 U8b_12 against the real hub: the hub page saves, asks, 
   expect(page.url()).toMatch(/#\/settings\/hub$/);
   await page.locator('#hub-retention_samples_hours').fill(String(before.retention_samples_hours));
   await save('advanced');
-  await page.locator('#hub-timezone').selectOption(before.timezone);
+  await pickZone(before.timezone);
   await page.locator('[data-act=hubpace][data-arg="15"]').click();
   await save('main');
   await page.locator('#hub-yes').click();

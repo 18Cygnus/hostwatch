@@ -136,12 +136,14 @@ export const STATES = {
     recovery: { label: 'Recovery key', shows: /Save your recovery key/, apply: setup(), then: RECOVERY },
     recoveryiphone: { label: 'Recovery key, iPhone Home Screen', shows: /To save it as a file, open hostwatch in Safari/, apply: setup(), then: [iphone(), ...RECOVERY] },
     admin: { label: 'Create the admin', shows: /Create the first admin/, apply: setup(), then: ADMIN },
+    timezones: { label: 'Timezone list open', shows: /America\/New_York/, apply: setup(), then: [...ADMIN, ['click', '#g-timezone']] },
   },
   login: {
     start: { label: 'Sign in', shows: /Sign in/, apply: signedOut() },
     wrong: { label: 'Wrong password', shows: /Email or password is wrong/, apply: signedOut({ loginRefusal: 'invalid_credentials' }), then: SIGN_IN },
     locked: { label: 'Too many attempts', shows: /A correct password is also refused/, apply: signedOut({ loginRefusal: 'rate_limited' }), then: SIGN_IN },
     nohttps: { label: 'Without HTTPS', shows: /did not keep the session/, apply: signedOut({ dropsCookie: true }), then: SIGN_IN },
+    address: { label: 'Wrong address', shows: /Is that address wrong/, apply: signedOut({ loginRefusal: 'origin_mismatch' }), then: SIGN_IN },
     ended: { label: 'Session ended', shows: /Your session ended/, then: [['wait', 'tr.row'], ['do', ({ hub }) => { hub.signedIn = false; hub.cut(); }]] },
   },
   invite: {
@@ -191,6 +193,11 @@ export const STATES = {
       hub.dismissed = null;
       hub.onboarding = { host_added: true, channel_tested: false, heartbeat_configured: false, s3_configured: false, backup_succeeded: false };
     } },
+    stepshidden: { label: 'First steps hidden', shows: /web-1/, apply: (hub) => {
+      fleet(hub, FLEET().slice(0, 1));
+      hub.dismissed = at(-DAY);
+      hub.onboarding = { host_added: true, channel_tested: false, heartbeat_configured: false, s3_configured: false, backup_succeeded: false };
+    } },
     muted: { label: 'Muted and maintenance', shows: /muted|Maintenance/i, apply: (hub) => {
       hub.windows = [maintenance('patching', { name: 'Kernel patching', affects: { rules: '*', hosts: ['hst_web-2'] } })];
       hub.silences = [{ id: 'sil_1', rule: null, host: { id: 'hst_db-1', name: 'db-1' }, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
@@ -228,6 +235,7 @@ export const STATES = {
       Object.assign(h.latest, { load1: null, load5: null, load15: null, net_rx_bps: null, net_tx_bps: null, disks: [], disk_used_pct: null, disk_used_bytes: null, disk_total_bytes: null, disk_worst_mount: null, mem_used_pct: null, mem_available_bytes: null, mem_avail_pct: null });
     }) },
     skew: { label: 'Clock is off', hash: '#/overview/hst_web-1', shows: /clock is/, apply: onHost((hub, h) => Object.assign(h.presence, { clock_skewed: true, clock_skew_ms: 7 * MIN })) },
+    chartgap: { label: 'Chart with a gap, to touch', hash: '#/overview/hst_web-1', shows: /CPU and memory/, apply: onHost((hub) => { hub.gap = [0.55, 0.65]; }) },
     muted: { label: 'Muted', hash: '#/overview/hst_web-1', shows: /Unmute|Muted/, apply: onHost((hub, h) => {
       hub.silences = [{ id: 'sil_1', rule: null, host: { id: h.id, name: h.name }, incident_id: null, starts_at: at(-10 * MIN), ends_at: at(50 * MIN), reason: null, created_by: { id: 'usr_1', display_name: 'Ada Lovelace' }, created_at: at(-10 * MIN), ended_at: null, active: true }];
     }) },
@@ -444,6 +452,7 @@ export const STATES = {
     defaults: { label: 'Defaults', ...hubPage(), shows: /These apply to the hub/ },
     advanced: { label: 'Changed in Advanced', ...hubPage((hub) => { Object.assign(hub.settings, { max_hosts: 50, retention_samples_hours: 96 }); }, [['click', '#hub-summary'], ['do', ({ doc }) => doc.getElementById('hub-adv').scrollIntoView()]]), shows: /2 changed from the default/ },
     behind: { label: 'Changed by another admin', ...hubPage(undefined, [['type', '#hub-agent_interval_seconds', '30'], ['do', ({ hub }) => { hub.settings.agent_interval_seconds = 60; hub.push('hub.status_changed', {}); }]]), shows: /Changed meanwhile to 60/ },
+    timezones: { label: 'Timezone list open', ...hubPage(undefined, [['click', '#hub-timezone']]), shows: /America\/New_York/ },
     badurl: { label: 'Wrong address', ...hubPage(undefined, [['type', '#hub-public_url', 'hub.example.net/hostwatch'], ['click', '#hub-save-main']]), shows: /xn-- form\..*xn-- form\./ },
     home: { label: 'Home network, checks would stop', ...hubPage((hub) => {
       hub.settings.allow_private_targets = true;

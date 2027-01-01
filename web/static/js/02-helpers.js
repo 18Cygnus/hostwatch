@@ -35,8 +35,24 @@ function copyText(text, shown){
   };
   return navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, select) : Promise.resolve(select());
 }
+const copyBox = box => html`<div class="cp">${box}<button type="button" class="cp-btn" aria-label="Copy">${I.copy}${I.check}<span role="status"></span></button></div>`;
+const unbroken = command => command.split(/(\s+)/).map((word, i) => i % 2 ? word : html`<span class="w">${word}</span>`);
+const commandBox = command => copyBox(html`<code class="m-code">${unbroken(command)}</code>`);
+const copySaid = copied => copied ? 'Copied' : /Mac|iP/.test(navigator.platform) ? 'Press ⌘C' : 'Press Ctrl+C';
+document.addEventListener('click', e => {
+  const button = e.target.closest?.('.cp-btn'); if (!button) return;
+  const box = button.previousElementSibling, source = box.querySelector('.hw-in') ?? box;
+  hold(1600);
+  copyText(source.textContent, source).then(copied => {
+    if (copied) box.dispatchEvent(new CustomEvent('hwcopied'));
+    button.classList.toggle('failed', !copied);
+    saidIn(button.lastElementChild, copySaid(copied));
+  });
+});
 const svg = (p, sw = 2, small = false) => html`<svg ${small ? html`width="10" height="10" ` : ''}viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 const I = {
+  copy: svg(html`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>`),
+  todo: svg(html`<path d="m3 6 2 2 3-3M3 17l2 2 3-3M12 7h9M12 18h9"/>`),
   grid: svg(html`<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>`),
   siren: svg(html`<path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 21h14v-3H5zM12 3v1M4.2 6.2l.8.8M19.8 6.2l-.8.8"/>`),
   logs: svg(html`<path d="M4 6h16M4 12h16M4 18h10"/>`),

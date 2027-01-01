@@ -94,6 +94,10 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await page.keyboard.type(code);
   await page.keyboard.press('Enter');
   await expect(heading(page, 'Store your recovery key')).toBeFocused();
+  for (const i of [0, 1]) {
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#gate').getByRole('button', { name: 'master-key show' }).nth(i)).toBeFocused();
+  }
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
   await page.keyboard.press('Tab');
@@ -110,7 +114,8 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await expect(page.getByLabel('Public URL of this hub')).toHaveValue(origin);
   await expect(page.locator('.gate-http')).toBeHidden();
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Timezone')).toHaveValue('Asia/Jakarta');
+  await expect(page.getByLabel('Timezone')).toHaveText('Asia/Jakarta');
+  await expect(page.getByLabel('Timezone')).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await overview(page);
@@ -321,8 +326,10 @@ for (const [size, viewport] of [['390 px', { width: 390, height: 844 }], ['200% 
       await expect(heading(page, title)).toBeVisible();
       expect(await page.locator('#gate').evaluate((gate) => [gate.scrollWidth - gate.clientWidth, document.documentElement.scrollWidth - innerWidth])).toEqual([0, 0]);
       const button = page.locator('#gate [type=submit]:visible, #gate a:visible').last();
-      await button.scrollIntoViewIfNeeded();
-      await expect(button).toBeInViewport();
+      await expect(async () => {
+        await button.scrollIntoViewIfNeeded();
+        await expect(button).toBeInViewport({ timeout: 300 });
+      }).toPass();
     };
     await page.goto(`http://${lan}:4175`);
     await fits('Set up hostwatch');

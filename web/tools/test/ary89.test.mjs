@@ -427,7 +427,6 @@ test('FR_INC_07 Z3 a tab never seen holds the old view out of reach for a moment
   const a = await inbox(t);
   a.hang();
   a.tab('ack');
-  await flush();
   assert.deepEqual([a.titles(), a.skeleton()], [['open one'], 0]);
   assert.ok(a.$('.inbox').hasAttribute('inert') && a.$('.story').hasAttribute('inert'));
   assert.equal(a.$('.ilist .tabs [data-arg=ack]').getAttribute('aria-pressed'), 'true');
@@ -775,7 +774,6 @@ test('FR_UI_13 D3 the arrow keys do not pick a row of the tab that was just left
   const a = await inbox(t);
   a.hang();
   a.tab('ack');
-  await flush();
   assert.ok(a.$('.inbox[inert]'));
   a.app.document.body.dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   await flush();
@@ -790,9 +788,8 @@ test('FR_INC_07 Z3 a row never opened holds the story shown before on a desktop,
     if (narrow) a.app.window.matchMedia = (query) => ({ matches: query === '(max-width: 640px)', addEventListener() {}, removeEventListener() {} });
     a.hang();
     a.$('.inbox [data-arg=inc_next]').click();
-    await flush();
+    await until(() => a.$('.story[inert], .story .sk-page'), 'the old story held or the skeleton');
     assert.deepEqual([a.$('.story h1')?.textContent ?? null, !!a.$('.story .sk-page'), a.$('.inbox[inert]')], narrow ? [null, true, null] : ['open one', false, null], `narrow ${narrow}`);
-    if (!narrow) assert.ok(a.$('.story[inert]'));
     await until(() => a.$('.story .sk-page') && !a.$('.story[inert]'), 'the skeleton', 1000);
   }
 });

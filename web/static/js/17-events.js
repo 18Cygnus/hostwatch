@@ -2,10 +2,11 @@
 function patchQuietSwitch(){
   const b = document.querySelector('.as-q');
   if (b){
-    const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still');
+    const still = lastInput === 'key' || reduced() || ROOT.classList.contains('still'), moves = b.getAttribute('aria-pressed') !== String(AL.quiet);
     if (still) b.classList.add('instant');
     b.setAttribute('aria-pressed', String(AL.quiet)); b.title = AL.quiet ? 'Turn quiet hours off' : 'Turn quiet hours on'; syncQuietWidth();
     if (still){ void b.offsetWidth; b.classList.remove('instant'); }
+    else if (moves) holdDrawing(450);
   }
   document.querySelectorAll('.agrp[data-u]').forEach(g => { setHTML(g.querySelector('span'), routeLine(g.dataset.u)); });
 }
@@ -82,7 +83,7 @@ const ACT = {
   aunmute: id => { const r = rById(id); if (!r || r.mute == null) return; endMute(r, true); saveAlerts(); render(); },
   apreset: id => { const p = PRESETS.find(x => x.id === id); RULES.push({id: p.id, name: p.name, urg: p.urg, on: true, scope: 'All hosts', st: 'ok', last: 'Never', fires: [], sent: p.sent, todo: p.todo}); saveAlerts(); AL.filter = 'all'; go('#/alerts/' + p.id); },
   atest: id => sendTest(id),
-  asupp: () => { const l = document.querySelector('.asupp-list'), b = document.querySelector('.asupp .btn'); if (!l) return; l.hidden = !l.hidden; b.textContent = l.hidden ? 'Show' : 'Hide'; },
+  asupp: id => { const box = document.querySelector(`[data-grow="asupp-${id}"]`), l = box.querySelector('.asupp-list'); l.hidden = !l.hidden; box.querySelector('.btn').textContent = l.hidden ? 'Show' : 'Hide'; },
   ucheck: id => { U.anim = !document.querySelector('.usplit[data-open]') && lastInput !== 'key' && !reduced() && !ROOT.classList.contains('still'); U.drawer = true; go('#/uptime/' + id); },
   uclose: () => closeDrawer(),
   llevel: k => { S.llevel = k; render(); },
@@ -95,6 +96,7 @@ const ACT = {
   lsrcall: () => setLogSource(null),
   utab: t => { S.utab = t; render(); },
   utype: t => { S.utype = S.utype === t ? null : t; render(); },
+  uall: () => { Object.assign(S, {utab: 'all', utype: null}); pillAct = 'utab'; pendingFocus = '[data-act=utab][data-arg=all]'; render(); },
   urange: r => {
     if (r === S.urange || !URANGE[r]) return;
     // the strip's numbers roll to the new range on a click (digits only; a keyboard switch just swaps them)
@@ -151,10 +153,17 @@ const ACT = {
     UPT.set(id, document.querySelector('#toasts .toast:last-child'));
   },
   ssh: id => { const h = byId(id); if (h) ACT.copycmd(`ssh ${h.ip}`); },
-  copycmd: cmd => { copyText(cmd).then(copied => toast(copied ? `Copied: ${cmd}` : `Could not copy. Type it by hand: ${cmd}`, {duration: copied ? 3600 : 15000})); },
+  copycmd: cmd => { copyText(cmd).then(copied => toast(copied ? `Copied: ${cmd}` : `Could not copy. Type it by hand: ${cmd}`, {duration: copied ? 3600 : 15000, topic: 'copy'})); },
   hostpause: id => setPaused(id),
   hostedit: id => openHostEdit(id),
   dismisssteps: () => hubSend('PATCH', '/me', {onboarding_dismissed: true}).catch(showError),
+  showsteps: async () => {
+    try { await hubSend('PATCH', '/me', {onboarding_dismissed: false}); } catch (error) { return showError(error); }
+    const land = () => document.querySelector('.steps')?.focus();
+    if (['', '#/overview'].includes(location.hash)) return land();
+    addEventListener('hashchange', land, {once: true});
+    location.hash = '#/overview';
+  },
   chartalert: hostId => openRuleEditor(null, {host: hostId, metric: 'cpu', th: 85, clear: 75}),
   newrule: () => openRuleEditor(null),
   aedit: id => openRuleEditor(rById(id)),
@@ -187,6 +196,7 @@ document.addEventListener('click', e => {
   if (t.dataset.act === 'atoggle') e.stopPropagation();
   ACT[t.dataset.act](t.dataset.arg);
 });
+addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.cmd')){ e.preventDefault(); e.stopPropagation(); if (!e.repeat) e.target.click(); } }, true);
 document.addEventListener('input', e => { if (e.target.id === 'hq'){ S.q = e.target.value; applySearch(); } });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); if (!modalOpen()) cmdkOpen() ? closeCmdk() : openCmdk(); return; }   // over a modal it would act behind it and drop what was typed (B10)

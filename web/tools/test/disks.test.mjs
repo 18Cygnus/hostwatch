@@ -468,7 +468,7 @@ test('FR_ALERT_15 ARY118 the rule preview names no file manager disk', async (t)
   hub.routes['POST /api/v1/alert-rules/preview'] = () => new Response(JSON.stringify({ firing_now: [{ host: { id: 'hst_tuf', name: 'tuf' }, value: 95 }], no_hosts_in_scope: false }), { headers: { 'Content-Type': 'application/json' } });
   const hint = () => app.run(`(box => (setHTML(box, fireHTML('disk', {type: 'all', id: null}, 90, 'Fires right now on').text), box.textContent))(document.createElement('div'))`);
   await until(() => hint().startsWith('Fires right now on'), 'the preview');
-  assert.equal(hint(), 'Fires right now on tuf (95 %).');
+  assert.equal(hint(), 'Fires right now on tuf (95%).');
 });
 
 test('FR_INC_02 ARY118 an incident closed for a file manager disk says why', async (t) => {

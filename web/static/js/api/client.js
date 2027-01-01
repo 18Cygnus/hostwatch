@@ -71,6 +71,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   /** @param {string} method @param {string} path @param {unknown} [body] @param {AbortSignal} [cancel] @param {number} [waitMs] @param {'text' | 'blob'} [as] @returns {Promise<any>} */
   async function request(method, path, body, cancel, waitMs = timeoutMs, as = 'text') {
     const abort = new AbortController();
+    if (cancel?.aborted) abort.abort();
     cancel?.addEventListener('abort', () => abort.abort());
     const timer = setTimeout(() => abort.abort(), waitMs);
     /** @type {Record<string, string>} */

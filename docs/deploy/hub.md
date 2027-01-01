@@ -4,7 +4,7 @@ The install steps are in the [README](../../README.md). This page holds what com
 
 ## On screen
 
-From 0.1.0-rc.1 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone. A phone does not redraw a Home Screen icon that was added before the hub had one of its own: remove that icon, add hostwatch again and sign in. On an iPhone with iOS 26 or later the icon opens hostwatch without the Safari bars; switch **Open as Web App** off while adding it to open it in Safari instead.
+From 0.1.0 on, what you change while the hub runs is in the web UI. **Settings** is in the sidebar, and under **More** on a phone. A phone does not redraw a Home Screen icon that was added before the hub had one of its own: remove that icon, add hostwatch again and sign in. On an iPhone with iOS 26 or later the icon opens hostwatch without the Safari bars; switch **Open as Web App** off while adding it to open it in Safari instead.
 
 | Where | What |
 |---|---|
@@ -236,7 +236,7 @@ A hub that is down, or cut off from the internet, cannot tell you so. Someone ou
 
 The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. A hub that starts for the third time within 15 minutes, as one that keeps crashing does, also stays quiet until it has run for 5 minutes without another start.
 
-With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
+With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts, or after it stalled several times in a row, as when its machine runs out of memory), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
 The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. To save it, open **Alert rules**, then **Channels**, press **Add URL** under Heartbeat and paste it. **Send test** calls it once and shows the outcome. **Change URL** replaces or removes it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
@@ -255,7 +255,7 @@ While the line is down nothing can reach you from the hub. The heartbeat is the 
 
 ## When the hub loses its internet
 
-From 0.1.0-rc.1 on.
+From 0.1.0 on.
 
 A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
 
@@ -281,6 +281,7 @@ Its limits:
 - A server that reports over a VPN with a private address counts as local, except over Tailscale.
 - A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
 - A device on your home network that reports from a public IPv6 address counts as outside, so it is not judged while the internet is out.
+- While the line is down, names cannot be looked up, and the hub then counts domains instead of machines. When everything it knows outside has a name under one domain and one of those sites is already down, it can believe too early that the internet is back. An alert that is due then can be lost, and with a check that alerts on its first failure a healthy site can be reported. A name under another domain, such as a heartbeat service, avoids this.
 - With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert. A heartbeat service outside your servers avoids this.
 - Two machines outside that die within a few minutes of each other can look like a short cut first, until another one answers. Their alerts then come up to about 2 minutes later.
 - When everything the hub knows outside dies within a few minutes, that looks like a cut line. The banner shows and says so, and until one of them answers no alert about them is opened or sent, not even to a channel at home. This has no time limit. A channel outside that has worked before is one of the addresses the hub asks, so while it answers the alerts do go out. Alerts of your home network are not affected. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a Tailscale server is no proof by itself, because both can work without the internet. But the hub calls itself offline only while two machines outside are silent, so when they answer and at most one other is still silent, that one is dead and the outage is over. If two public machines die during one outage and only Tailscale servers are left, the hub keeps saying it has no internet until one of the two answers, and opens no alert about servers and sites outside: a Tailscale server at home would look the same while the line is still out. When a ping is all that is left, the hub sees the return at the next run of that check.
@@ -491,7 +492,7 @@ With Docker Compose, delete the whole `caddy` service from `compose.yaml`, and p
 | An S3 key | Make a new key at the storage, [send it to the hub](s3.md#switch-s3-on-again-or-send-a-new-key), then delete the old one |
 | The master key or the recovery key | [Replace the master key](#replace-the-master-key) |
 
-Screens for accounts and hosts are in hubs from 0.1.0-rc.1 on.
+Screens for accounts and hosts are in hubs from 0.1.0 on.
 
 ### Replace the master key
 

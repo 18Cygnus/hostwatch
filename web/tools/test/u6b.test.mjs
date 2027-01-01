@@ -267,7 +267,7 @@ test('FR_ALERT_08 U6b_2 a muted rule says so in its row and detail, with who is 
   await a.press('.udet [data-act=amenu]');
   await a.press('.amenu [data-arg="rule rul_disk tomorrow_0800"]');
   await until(() => a.text('.arow .a-last').startsWith('Muted until'), 'the row');
-  assert.match(a.text('#akick'), /^Muted until \S+ 08:00 ?Muted by Ada Lovelace\. Still firing: web-1 \(95 %\)\. Your phone rings again then/);
+  assert.match(a.text('#akick'), /^Muted until \S+ 08:00 ?Muted by Ada Lovelace\. Still firing: web-1 \(95%\)\. Your phone rings again then/);
   await a.press('[data-act=afilter][data-arg=muted]');
   assert.equal(a.all('.arow').length, 1);
   await a.press('.udet [data-act=amenu]');

@@ -10,9 +10,9 @@ curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
 
 On a hub served over plain `http://`, the script itself arrives unencrypted and then runs as root: anyone on the network path can replace it and take over the machine. `--allow-insecure-http` does not protect against that. Use `http://` only on a network you trust.
 
-The script downloads the agent release that matches the hub (for example `v0.1.0-rc.1` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+The script downloads the agent release that matches the hub (for example `v0.1.0` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
 
-To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0-alpha.3`. `sh -s -- --help` lists all options.
+To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0-rc.1`. `sh -s -- --help` lists all options.
 
 The host downloads the release from `github.com`. To use a mirror, pass the address on the `sudo` line, because `sudo` drops variables exported before it: `curl -fsSL https://hub.example.net/install.sh | sudo HW_DOWNLOAD_BASE=https://mirror.example.net/hw sh -s --`.
 
@@ -48,11 +48,38 @@ The hub and the agent are the same program, `/usr/local/bin/hw`. Where `hostwatc
 |---|---|
 | Damaged or truncated download, or a login page served with status 200 | yes, by the checksum |
 | Someone on the network without a certificate this host trusts | yes, by TLS |
-| The release files are replaced, or the release account is taken over | **no** |
+| The release files are replaced | **no**, unless you [check the signature](#check-who-built-a-release) yourself |
+| The GitHub account of the project is taken over | **no** |
 | A malicious server in `HW_DOWNLOAD_BASE` | **no** |
 | A malicious hub, or an `http://` hub with someone on the path | **no**, the script itself can be replaced |
 
-`checksums.txt` comes from the same place as the archive, so it shows that the download is complete, not who published it. Releases are not signed yet.
+`checksums.txt` comes from the same place as the archive, so it shows that the download is complete, not who published it. The install script does not check signatures.
+
+## Check who built a release
+
+You may skip this: nothing here depends on it. Releases after 0.1.0 are signed, 0.1.0 and older are not. The check needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer (an older one rejects good files too) and no GitHub account.
+
+Set `VERSION` to the release, and `FILE` to the archive you downloaded or to `checksums.txt`:
+
+```sh
+VERSION=X.Y.Z
+FILE=hostwatch_${VERSION}_linux_amd64.tar.gz
+curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_$VERSION.sigstore.json
+gh attestation verify $FILE --bundle hostwatch_$VERSION.sigstore.json --repo 18Cygnus/hostwatch \
+  --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v$VERSION
+```
+
+For a Docker image you have pulled, use this instead of `$FILE`, with `hostwatch` or `hostwatch-agent`. It checks the image that is on this machine, not whatever the tag points to now:
+
+```sh
+gh attestation verify "oci://$(docker image inspect -f '{{index .RepoDigests 0}}' ghcr.io/18cygnus/hostwatch-agent:$VERSION)" \
+  --bundle hostwatch_$VERSION.sigstore.json --repo 18Cygnus/hostwatch \
+  --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v$VERSION
+```
+
+A good file prints `✓ Verification succeeded!` and the exit status is 0. A changed file, another image or a file from another release prints `✗ Sigstore verification failed` and the exit status is not 0. Do not use it then.
+
+Success means the release workflow of this project built these bytes from the tag `v$VERSION`. It does not mean the code is free of faults, and it does not help if someone has taken over the GitHub account: they can publish a new version with a valid signature.
 
 ## Removing
 

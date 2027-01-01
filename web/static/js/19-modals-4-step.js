@@ -20,11 +20,32 @@ function openModal(content, {drawer = false, label = 'Dialog'} = {}){
   s.toggleAttribute('data-enter', anim && !leaving);
   s.hidden = false;
   document.querySelector('.app').inert = true;
+  frameModal(s);
   wireModalControls(s); syncReadOnly(s);
   if (anim){ void s.offsetWidth; s.removeAttribute('data-enter'); }
   (s.querySelector('.modal :is(input:not([type=checkbox]),textarea,.msel-btn)') || s.querySelector('.modal .primary'))?.focus({preventScroll: true});   // the first field, never the × (B18)
   placeToasts();
 }
+function frameModal(s){
+  const foot = s.querySelector('.m-foot'), box = foot?.parentElement;
+  if (!box || !matchMedia('(pointer: coarse)').matches) return;
+  const scroll = document.createElement('div'); scroll.className = 'm-scroll';
+  scroll.append(...[...box.childNodes].filter(n => n !== foot && !n.classList?.contains('m-head')));
+  foot.before(scroll);
+}
+function fitKeyboard({type}){
+  const v = visualViewport, up = innerHeight - v.height > 80, field = document.activeElement;
+  if (v.scale > 1.01) return;
+  document.querySelectorAll('#modal-scrim, #cmdk-scrim').forEach(s => {
+    s.toggleAttribute('data-kb', up);
+    Object.assign(s.style, {top: up ? v.offsetTop + 'px' : '', bottom: up ? 'auto' : '', height: up ? v.height + 'px' : ''});
+  });
+  if (type === 'resize') document.querySelector('#modal-scrim .modal')?.hwR?.();
+  if (activeSelect) placeSelectMenu();
+  if (up && type === 'resize' && field.closest('.m-scroll')) field.scrollIntoView({block: 'nearest'});
+}
+window.visualViewport?.addEventListener('resize', fitKeyboard);
+window.visualViewport?.addEventListener('scroll', fitKeyboard);
 function closeModal({instant = false, focus = null} = {}){
   closeSelectMenus(false);
   const s = document.getElementById('modal-scrim'); if (!modalOpen()) return;
@@ -52,7 +73,7 @@ document.getElementById('modal-scrim').addEventListener('click', e => { if (e.ta
    width held, and a missing or clashing field gets its own message under it. A toast there would cover the drawer body
    on a phone or tablet, and an error far from its field is easy to miss. */
 function saidIn(btn, text, ms = 1600){
-  if (!btn.dataset.l0){ btn.dataset.l0 = btn.textContent; btn.style.minWidth = btn.offsetWidth + 'px'; }
+  if (btn.dataset.l0 === undefined){ btn.dataset.l0 = btn.textContent; btn.style.minWidth = btn.offsetWidth + 'px'; }
   btn.textContent = text; clearTimeout(btn.hwT);
   btn.hwT = setTimeout(() => { btn.textContent = btn.dataset.l0; delete btn.dataset.l0; btn.style.minWidth = ''; }, ms);
 }
@@ -61,26 +82,23 @@ function fieldErr(inp, msg){
   if (!p){ p = document.createElement('p'); p.className = 'm-ferr'; p.id = inp.id + '-err'; inp.after(p); inp.setAttribute('aria-describedby', p.id); inp.addEventListener('input', () => { p.hidden = true; inp.setAttribute('aria-invalid', 'false'); }); }
   p.textContent = msg; p.hidden = false; inp.setAttribute('aria-invalid', 'true'); inp.focus(); p.scrollIntoView({block: 'nearest'});
 }
-/* Height morph: a box and what is inside it change as one object. mutate() swaps the content. The box animates its height
-   from where it is now (a click mid-flight retargets, no snap) to the new natural height. The old content leaves layout at
-   once and fades out, the new content fades in a beat later. No transform, no blur. Timing lives in the --morph-* tokens.
-   `anchor` (a flex-centred box, such as .modal) is pinned at its current top so nothing above `el` moves. It stays pinned
-   until it is back at its centred spot or the window resizes. instant (keyboard, reduced motion, ?still) only mutates. */
-const unwatchPin = m => { if (m?.hwR) removeEventListener('resize', m.hwR); if (m) m.hwR = null; };   // a pinned box is released on resize; the one listener goes with the pin
-function morphHeight(el, mutate, {instant = false, anchor = null} = {}){
-  const st = el.hwMorph ||= {}, cs = getComputedStyle(el), tok = st.tok = {}, num = n => parseFloat(cs.getPropertyValue(n));
-  const sc = anchor?.parentElement, pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) : 0;
-  const from = parseFloat(cs.height);
-  const tidy = () => {   // back to the plain DOM
+const unwatchPin = m => { if (m?.hwR){ removeEventListener('resize', m.hwR); m.hwO.disconnect(); m.hwR = null; } };
+function holdHeight(el, instant, swap = false){
+  const st = el.hwMorph ||= {}, tok = st.tok = {}, anchor = el.matches('.modal') ? el : null, sc = anchor?.parentElement, pad = sc ? parseFloat(getComputedStyle(sc).paddingTop) : 0;
+  let cs = getComputedStyle(el);
+  const num = n => parseFloat(cs.getPropertyValue(n)), from = parseFloat(cs.height);
+  const tidy = () => {
+    el.classList.remove('hw-morph', 'hw-sizing');
+    if (!swap) return;
     el.querySelectorAll(':scope > .hw-ghost').forEach(g => g.remove());
     const f = el.querySelector(':scope > .hw-in'); f?.replaceWith(...f.childNodes);
-    el.classList.remove('hw-morph'); el.normalize();
+    el.normalize();
   };
   const unpin = () => {
     if (!anchor?.style.marginTop) return;
     unwatchPin(anchor); anchor.hwA?.cancel(); anchor.style.alignSelf = anchor.style.marginTop = ''; if (!anchor.getAttribute('style')) anchor.removeAttribute('style');
   };
-  const fit = (ms, release) => {   // after the swap: keep the pinned box on screen (back at its first top once there is room), and once settled let go if centring would put it there anyway
+  const fit = (ms, release) => {
     if (!anchor?.style.marginTop) return;
     const t = parseFloat(anchor.style.marginTop) + pad, to = Math.min(anchor.hwTop, Math.max(pad, sc.clientHeight - pad - anchor.offsetHeight));
     if (release && Math.abs(to - (sc.clientHeight - anchor.offsetHeight) / 2) < .5) return unpin();
@@ -90,29 +108,59 @@ function morphHeight(el, mutate, {instant = false, anchor = null} = {}){
     }
   };
   st.h?.cancel(); st.h = null;
-  if (instant){ tidy(); mutate(); fit(0, true); return; }
-  if (anchor && !anchor.style.marginTop && !sc.classList.contains('drawer-mode')){   // hold the top before anything changes size
-    const top = (sc.clientHeight - parseFloat(getComputedStyle(anchor).height)) / 2; anchor.style.alignSelf = 'flex-start'; anchor.style.marginTop = top - pad + 'px'; anchor.hwTop = top;
+  if (instant){ tidy(); return () => fit(0, true); }
+  if (anchor && !anchor.style.marginTop && !sc.classList.contains('drawer-mode')){
+    const top = (sc.clientHeight - parseFloat(cs.height)) / 2; anchor.style.alignSelf = 'flex-start'; anchor.style.marginTop = top - pad + 'px'; anchor.hwTop = top;
     addEventListener('resize', anchor.hwR = unpin, {once: true});
+    anchor.hwO = new ResizeObserver(() => { if (!anchor.matches('.hw-sizing') && !anchor.querySelector('.hw-morph,.hw-sizing')) fit(0); });
+    anchor.hwO.observe(anchor);
   }
-  /* What is on screen now becomes a ghost. A new text still fading in keeps its opacity and fades out from there. */
-  const ghosts = [...el.querySelectorAll(':scope > .hw-ghost')], live = el.querySelector(':scope > .hw-in');
-  let out = live, op = 1;
-  if (live){ op = +getComputedStyle(live).opacity; live.getAnimations().forEach(a => a.cancel()); live.className = 'hw-ghost'; live.style.opacity = op; }
-  else { out = document.createElement('span'); out.className = 'hw-ghost'; out.append(...el.childNodes); }
-  out.setAttribute('aria-hidden', 'true'); ghosts.push(out); ghosts.forEach(g => g.remove());
-  mutate();
-  const to = parseFloat(cs.height);
-  if (Math.abs(to - from) < 1){ tidy(); fit(0, true); return; }   // same height: only the new text, as before
-  const d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
-  fit(d);
-  const fresh = document.createElement('span'); fresh.className = 'hw-in'; fresh.append(...el.childNodes);
-  el.classList.add('hw-morph'); el.append(...ghosts, fresh);
-  out.animate([{opacity: op}, {opacity: 0}], {duration: num('--morph-out'), easing: ease, fill: 'forwards'}).finished.then(() => out.remove(), () => {});
-  const inA = fresh.animate([{opacity: 0}, {opacity: 1}], {duration: num('--morph-in'), delay: num('--morph-in-delay'), easing: ease, fill: 'backwards'});
-  st.h = el.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: d, easing: ease});
-  Promise.all([st.h.finished, inA.finished]).then(() => { if (st.tok !== tok) return; st.h = null; tidy(); fit(0, true); }, () => {});
+  let ghosts = [], out = null, op = 1;
+  if (swap){
+    ghosts = [...el.querySelectorAll(':scope > .hw-ghost')];
+    const live = el.querySelector(':scope > .hw-in');
+    out = live;
+    if (live){ op = +getComputedStyle(live).opacity; live.getAnimations().forEach(a => a.cancel()); live.className = 'hw-ghost'; live.style.opacity = op; }
+    else { out = document.createElement('span'); out.className = 'hw-ghost'; out.append(...el.childNodes); }
+    out.setAttribute('aria-hidden', 'true'); ghosts.push(out); ghosts.forEach(g => g.remove());
+  }
+  return () => {
+    const box = el.isConnected ? el : el.dataset.grow && document.querySelector(`[data-grow="${el.dataset.grow}"]`);
+    if (!box) return;
+    cs = getComputedStyle(box);
+    const inner = box.querySelector('.hw-morph')?.hwMorph.h;
+    if (inner) inner.currentTime = 1000;
+    const to = parseFloat(cs.height), d = Math.min(Math.max(Math.abs(to - from) * num('--morph-per-px'), num('--morph-min')), num('--morph-max')), ease = cs.getPropertyValue('--morph-ease').trim();
+    if (!inner && !(Math.abs(to - from) >= 1)){ tidy(); fit(0, true); return; }
+    fit(d);
+    if (inner) inner.currentTime = 0;
+    let inA = null;
+    if (swap){
+      const fresh = document.createElement('span'); fresh.className = 'hw-in'; fresh.append(...el.childNodes);
+      el.classList.add('hw-morph'); el.append(...ghosts, fresh);
+      out.animate([{opacity: op}, {opacity: 0}], {duration: num('--morph-out'), easing: ease, fill: 'forwards'}).finished.then(() => out.remove(), () => {});
+      inA = fresh.animate([{opacity: 0}, {opacity: 1}], {duration: num('--morph-in'), delay: num('--morph-in-delay'), easing: ease, fill: 'backwards'});
+    } else box.classList.add('hw-sizing');
+    const anim = st.h = box.animate([{height: from + 'px'}, {height: to + 'px'}], {duration: d, easing: ease});
+    if (box !== el) box.hwMorph = st;
+    if (!box.closest('.modal')) holdDrawing(d);
+    Promise.all([anim.finished, inA?.finished]).then(() => { if (st.tok !== tok) return; st.h = null; box.classList.remove('hw-sizing'); tidy(); fit(0, true); if (activeSelect) placeSelectMenu(); }, () => {});
+  };
 }
+function morphHeight(el, mutate){
+  const settle = holdHeight(el, pillStill(), true);
+  mutate();
+  settle();
+}
+function easeBox(el){
+  if (!el || el.hwHold) return;
+  const settle = holdHeight(el, pillStill());
+  el.hwHold = requestAnimationFrame(() => { el.hwHold = 0; settle(); });
+}
+document.addEventListener('click', () => {
+  const dialog = modalOpen() ? document.querySelector('#modal-scrim .modal') : null;
+  [dialog, ...(dialog ?? document).querySelectorAll('[data-grow]')].forEach(easeBox);
+}, true);
 /* Readable, unique ids from a name. A name with no Latin letters or digits (ディスク) falls back to the kind, never "--81" (B22). */
 function slugId(name, taken, fallback){
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
@@ -251,7 +299,7 @@ function openRuleEditor(existing, preset, draft = false){
   $('#m-x').onclick = closeModal; $('#re-cancel').onclick = closeModal;
   /* Inline errors and a disabled Save instead of toasts: empty, -5 and 100000 never reach the rule (B6). */
   const validate = () => {
-    const bad = metric || logk ? (logk ? [['#re-n', 'n', 'At least must be a whole number, 1–50 lines.'], ['#re-win', 'win', 'Within must be 1–1440 min.']] : [['#re-th', 'th', 'Above must be 1–100 %.'], ['#re-dur', 'for', 'For must be 0–120 min.'], ['#re-cl', 'clear', 'Clears below must be 0–100 %.']]).filter(([sel, k]) => {
+    const bad = metric || logk ? (logk ? [['#re-n', 'n', 'At least must be a whole number, 1–50 lines.'], ['#re-win', 'win', 'Within must be 1–1440 min.']] : [['#re-th', 'th', 'Above must be 1–100%.'], ['#re-dur', 'for', 'For must be 0–120 min.'], ['#re-cl', 'clear', 'Clears below must be 0–100%.']]).filter(([sel, k]) => {
       const el = $(sel), [lo, hi, whole] = CHIP_LIM[k], n = chipNum(el.value), ok = n >= lo && n <= hi && (!whole || Number.isInteger(n));   // the chips' own parser: digits and one decimal point, so 1e2 and 0x10 are refused (b11)
       el.setAttribute('aria-invalid', String(!ok)); return !ok;
     }).map(x => x[3]) : [];
