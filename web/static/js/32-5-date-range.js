@@ -108,7 +108,7 @@ function openRangeCalendar(button, value, onChange){
     return !!time;
   }
   function choose(day){
-    const starting = step === 's' || day < range.s;
+    const starting = step === 's';
     take(starting ? moveStart(range, day) : pickEnd(range, day));
     step = starting ? 'e' : 's';
     hover = null; focus = day;
@@ -117,7 +117,6 @@ function openRangeCalendar(button, value, onChange){
   }
   function turn(go){
     const next = addMonths(month, go);
-    if (next < floor()) return;
     month = next;
     if (!shown().includes(monthOf(focus))) focus = monthOf(lowest()) === month ? lowest() : `${month}-01`;
     paint(); place();

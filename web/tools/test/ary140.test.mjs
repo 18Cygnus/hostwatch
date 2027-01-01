@@ -354,3 +354,46 @@ test('FR_ALERT_09 ARY140 turning a phone keeps the focus in the calendar, and Ta
   assert.deepEqual(a.months(), ['December 2026']);
   assert.equal(a.focused(), '2026-12-31');
 });
+
+test('FR_ALERT_09 ARY140 equal times make a day long window on the same day picked twice, and none without it', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  a.time('s', '10:00');
+  a.time('s', '11:00');
+  a.time('e', '11:00');
+  assert.equal(a.button(), 'Tue 29 Dec 11:00 → Wed 30 Dec 11:00');
+  await a.day('2027-01-02');
+  await a.day('2027-01-02');
+  assert.equal(a.button(), 'Sat 2 Jan 11:00 → Sun 3 Jan 11:00');
+});
+
+test('FR_ALERT_09 ARY140 a window of no length is refused', async (t) => {
+  const a = await open(t, { windows: once('2026-12-30T03:00:00Z', '2026-12-30T03:00:00Z') });
+  assert.ok(a.$('#mw-when').classList.contains('bad'));
+});
+
+test('FR_ALERT_09 ARY140 the two presses take turns, and the end cannot be picked before the start', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  await a.day('2027-01-05');
+  assert.equal(a.$('[data-day="2027-01-04"]').getAttribute('aria-disabled'), 'true');
+  await a.day('2027-01-07');
+  assert.equal(a.$('.cal-pop [data-step=s]').getAttribute('aria-pressed'), 'true');
+  assert.equal(a.$('[data-day="2027-01-04"]').getAttribute('aria-disabled'), null);
+  assert.match(a.$('[data-day="2027-01-07"]').getAttribute('aria-label'), /^Thursday 7 January 2027, ends$/);
+  assert.match(a.$('[data-day="2027-01-05"]').getAttribute('aria-label'), /^Tuesday 5 January 2027, starts$/);
+});
+
+test('FR_ALERT_09 ARY140 a past start can be pressed while the start is being picked', async (t) => {
+  const a = await open(t, { windows: once('2026-12-28T03:00:00Z', '2026-12-30T03:00:00Z') });
+  await a.calendar();
+  assert.equal(a.$('[data-day="2026-12-28"]').getAttribute('aria-disabled'), null);
+  assert.equal(a.$('[data-day="2026-12-27"]').getAttribute('aria-disabled'), 'true');
+});
+
+test('FR_ALERT_09 ARY140 the arrow keys on the button open the calendar and do not scroll', async (t) => {
+  const a = await open(t);
+  a.$('#mw-range').focus();
+  assert.equal(a.key('ArrowDown').defaultPrevented, true);
+  assert.equal(a.focused(), '2026-12-29');
+});
