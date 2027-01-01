@@ -181,3 +181,19 @@ func TestFR_CHECK_12_ARY152_ACheckWithoutItsNameWaitsWhileTheHubKnowsWhy(t *test
 		t.Errorf("tried %d times, want the three of a run soon after the names are back", tries)
 	}
 }
+
+func TestFR_CHECK_06_ARY152_AnAddressIsTriedEveryIntervalWhileTheHubIsOffline(t *testing.T) {
+	w := newSched(t, 16)
+	excused := &excuse{yes: true}
+	w.excusing(excused)
+	w.Online = func() bool { return false }
+	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 60, 0 })
+	w.probing(unanswered)
+	w.turn()
+	for range 30 {
+		w.after(10 * time.Second)
+	}
+	if got := len(excused.asked); got < 5 {
+		t.Errorf("tried %d times in 5 minutes, its answer may be the first sign that the line is back", got)
+	}
+}
