@@ -46,7 +46,7 @@ func TestDiagram1_FirstSetup(t *testing.T) {
 		defer w.start()
 		got := w.database(false, `SELECT (SELECT count(*) FROM schema_migrations), (SELECT count(*) FROM groups WHERE is_system),
 			(SELECT count(*) FROM alert_rules WHERE preset_key IS NOT NULL), (SELECT count(*) FROM hub_settings)`)
-		if got != "1|2|9|1" {
+		if got != "2|2|9|1" {
 			t.Fatal(got)
 		}
 	})
