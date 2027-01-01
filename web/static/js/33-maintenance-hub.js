@@ -133,9 +133,9 @@ function openHubWindow(id){
     $('#mw-range').removeAttribute('aria-invalid');
     $('#mw-range').setAttribute('aria-describedby', 'mw-when');
     $('#mw-range-err')?.remove();
-    const [starts_at, ends_at] = rangeInstants(range), said = $('#mw-when');
+    const said = $('#mw-when');
     said.classList.toggle('bad', backwards);
-    setHTML(said, !once ? html`Times are in ${zone}.` : backwards ? html`It has to end after it starts.` : html`<b>${lengthText(range)}</b> · ${runText({starts_at, ends_at})}, in ${zone}.`);
+    setHTML(said, !once ? html`Times are in ${zone}.` : backwards ? html`It has to end after it starts.` : html`<b>${lengthText(range)}</b> · in ${zone}.`);
     $('#mw-err').hidden = true;
   }
   function problem(v){

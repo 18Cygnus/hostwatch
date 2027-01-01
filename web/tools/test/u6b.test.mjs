@@ -377,15 +377,17 @@ test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words
   await form(a);
   assert.equal(a.$('#mw-range').getAttribute('aria-describedby'), 'mw-when');
   const said = () => a.text('#mw-when');
-  assert.match(said(), /^1 h · \w{3} \d{1,2} \w{3} \d\d:00 to .*\d\d:00, in the hub’s time zone, Europe\/London\.$/);
+  assert.equal(said(), '1 h · in the hub’s time zone, Europe/London.');
   for (const [from, to, dates] of [
-    ['2027-03-04 02:00', '2027-03-04 03:00', '1 h · Thu 4 Mar 02:00 to 03:00'],
+    ['2027-03-04 02:00', '2027-03-04 03:00', '1 h · Thu 4 Mar 02:00 to Thu 4 Mar 03:00'],
     ['2027-03-04 23:30', '2027-03-05 0030', '1 h · Thu 4 Mar 23:30 to Fri 5 Mar 00:30'],
-    ['2027-03-28 00:30', '2027-03-28 02:30', '1 h · Sun 28 Mar 00:30 to 02:30'],
-    ['2027-10-31 00:30', '2027-10-31 03:00', '3 h 30 min · Sun 31 Oct 2027 00:30 to 03:00'],
+    ['2027-03-28 00:30', '2027-03-28 02:30', '1 h · Sun 28 Mar 00:30 to Sun 28 Mar 02:30'],
+    ['2027-10-31 00:30', '2027-10-31 03:00', '3 h 30 min · Sun 31 Oct 2027 00:30 to Sun 31 Oct 2027 03:00'],
   ]) {
     await pickWindow(a, from, to);
-    assert.equal(said(), `${dates}, in the hub’s time zone, Europe/London.`, `${from} to ${to}`);
+    const [length, chosen] = dates.split(' · ');
+    assert.equal(said(), `${length} · in the hub’s time zone, Europe/London.`, `${from} to ${to}`);
+    assert.equal(a.text('#mw-range').replace(' → ', ' to '), chosen, `${from} to ${to}`);
   }
   await a.press('#mw-kind [data-v=weekly]');
   assert.equal(said(), 'Times are in the hub’s time zone, Europe/London.');

@@ -1526,5 +1526,6 @@ button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-f
   .mw-range.msel-btn{min-height:44px}.cal-h{height:44px}.cal-h b{font-size:15px}.cal-nav{width:44px;height:44px}.cal-nav svg{width:17px;height:17px}
   .cal-grid td{height:44px}.cal-day{height:42px;font-size:15px}.cal-day[aria-current=date]::after{bottom:6px}.cal-foot .ghost{height:44px;padding:0 20px}
 }
-@media (max-width:600px){.cal-pop{padding:10px}.cal-months{grid-template-columns:minmax(0,1fr)}.cal-end{grid-template-columns:minmax(0,1fr) 62px}.cal-end button{padding:0 0 0 10px}}
+@media (pointer:coarse),(max-width:600px){.cal-months{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.cal-pop{padding:10px}.cal-end{grid-template-columns:minmax(0,1fr) 62px}.cal-end button{padding:0 0 0 10px}}
 @media (max-width:340px){.cal-pop{padding:4px}}

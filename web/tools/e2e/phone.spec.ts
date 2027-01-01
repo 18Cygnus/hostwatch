@@ -1818,7 +1818,8 @@ test('FR_UI_08 FR_ALERT_09 ARY101_N7 the form of a window does not move under th
         await page.locator(`#mw-${end}-time`).press('Enter');
       }
       await page.locator('[data-done]').click();
-      await expect(page.locator('#mw-when')).toContainText(`to ${from < until ? '' : 'Thu 31 Dec '}${until}, in the hub’s time zone`);
+      await expect(page.locator('#mw-range')).toContainText(`Wed 30 Dec ${from} → ${from < until ? 'Wed 30' : 'Thu 31'} Dec ${until}`);
+      await expect(page.locator('#mw-when')).toContainText('1 h · in the hub’s time zone');
       places.push(await page.locator('#mw-where').evaluate((e) => Math.round(e.getBoundingClientRect().y + e.closest('.m-scroll, .modal')!.scrollTop)));
       heights.push(await height(page.locator('#mw-when')));
     }

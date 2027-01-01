@@ -23,15 +23,25 @@ const lengthText = r => {
   const [from, to] = rangeInstants(r).map(Date.parse), minutes = (to - from) / 60000;
   return [[minutes / 1440 | 0, 'd'], [minutes / 60 % 24 | 0, 'h'], [minutes % 60, 'min']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(' ');
 };
-const moveStart = (r, day) => ({...r, s: day, e: addDays(r.e, daysBetween(r.s, day))});
-const pickEnd = (r, day) => ({...r, e: day === r.s && r.et <= r.st ? addDays(day, 1) : day});
+const endStays = r => r.pinned && wallLength(r) > 0;
+const moveStart = (r, day) => {
+  const held = {...r, s: day};
+  return endStays(held) ? held : {...held, e: addDays(r.e, daysBetween(r.s, day)), pinned: false};
+};
+const pickEnd = (r, day) => {
+  const e = day === r.s && r.et <= r.st ? addDays(day, 1) : day;
+  return {...r, e, pinned: e === day};
+};
 function typeStart(r, time){
-  const length = wallLength(r);
-  if (length <= 0) return {...r, st: time};
+  const held = {...r, st: time}, length = wallLength(r);
+  if (endStays(held) || length <= 0) return held;
   const end = new Date(wallOf(r.s, time) + length).toISOString();
-  return {...r, st: time, e: end.slice(0, 10), et: end.slice(11, 16)};
+  return {...held, e: end.slice(0, 10), et: end.slice(11, 16), pinned: false};
 }
-const typeEnd = (r, time) => ({...r, et: time, e: wallLength(r) < DAY ? addDays(r.s, time > r.st ? 0 : 1) : r.e});
+function typeEnd(r, time){
+  const held = {...r, et: time};
+  return endStays(held) ? held : {...held, e: wallLength(r) < DAY ? addDays(r.s, time > r.st ? 0 : 1) : r.e, pinned: false};
+}
 
 let calendar = null;
 const closeCalendar = () => calendar?.close();
@@ -39,8 +49,9 @@ const closeCalendar = () => calendar?.close();
 function openRangeCalendar(button, value, onChange){
   closeSelectMenus(false);
   const scrim = document.getElementById('modal-scrim'), modal = scrim.querySelector('.modal');
-  const narrow = () => matchMedia('(max-width:600px)').matches;
-  let range = value, step = 's', focus = value.s, month = monthOf(value.s), hover = null, painted = '', away = true;
+  const narrow = () => matchMedia('(pointer:coarse),(max-width:600px)').matches;
+  const [begun, over] = rangeInstants(value).map(at => Date.parse(at) <= hubNow());
+  let range = value, step = begun && !over ? 'e' : 's', focus = value[step === 'e' ? 'e' : 's'], month = monthOf(value.s), hover = null, painted = '', away = true;
   const layer = document.createElement('div');
   layer.className = 'cal-layer';
   const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" aria-describedby="cal-long" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
@@ -125,7 +136,7 @@ function openRangeCalendar(button, value, onChange){
   }
   function place(){
     const frame = layer.getBoundingClientRect(), anchor = button.getBoundingClientRect();
-    pop.style.width = narrow() ? `${Math.min(420, Math.max(328, anchor.width))}px` : '';
+    pop.style.width = narrow() ? `${Math.max(328, anchor.width)}px` : '';
     pop.style.left = `${modal.offsetLeft + anchor.left - modal.getBoundingClientRect().left + Math.min(0, (anchor.width - pop.offsetWidth) / 2)}px`;
     pop.style.top = `${Math.max(8, Math.min(anchor.bottom - frame.top + 6, frame.height - pop.offsetHeight - 10))}px`;
   }
@@ -187,7 +198,7 @@ function openRangeCalendar(button, value, onChange){
   button.setAttribute('aria-expanded', 'true');
   calendar = {close, place};
   addEventListener('resize', resized);
-  paint(); place(); focusDay();
+  reveal(focus); paint(); place(); focusDay();
   modal.inert = true;
   if (!pillStill()) pop.animate([{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}], {duration: 150, easing: 'cubic-bezier(0.23, 1, 0.32, 1)'});
 }

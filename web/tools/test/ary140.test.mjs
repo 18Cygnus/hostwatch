@@ -59,7 +59,7 @@ test('FR_ALERT_09 ARY140 the form has one button for the range, with the days in
   assert.equal(a.$('.cal-pop'), null);
   assert.equal(a.$('#mw-range').getAttribute('aria-haspopup'), 'dialog');
   assert.equal(a.$('#mw-range').getAttribute('aria-expanded'), 'false');
-  assert.match(a.text('#mw-when'), /^1 h · Tue 29 Dec 15:00 to 16:00, in the hub’s time zone, Asia\/Jakarta\.$/);
+  assert.equal(a.text('#mw-when'), '1 h · in the hub’s time zone, Asia/Jakarta.');
 });
 
 test('FR_ALERT_09 ARY140 two months side by side start on Monday, six rows each, and today is marked', async (t) => {
@@ -308,7 +308,7 @@ test('FR_ALERT_09 ARY140 closing the dialog takes the calendar with it', async (
 
 test('FR_ALERT_09 ARY140 a phone shows one month with both arrows', async (t) => {
   const a = await open(t);
-  a.app.window.matchMedia = (query) => ({ matches: query === '(max-width:600px)', media: query, addEventListener() {}, removeEventListener() {} });
+  a.app.window.matchMedia = (query) => ({ matches: query === '(pointer:coarse),(max-width:600px)', media: query, addEventListener() {}, removeEventListener() {} });
   await a.calendar();
   assert.deepEqual(a.months(), ['December 2026']);
   assert.equal(a.all('.cal-pop [data-go]').length, 2);
@@ -348,7 +348,7 @@ test('FR_ALERT_09 ARY140 turning a phone keeps the focus in the calendar, and Ta
   assert.equal(a.$('[data-day="2026-12-31"]').parentElement.getAttribute('aria-selected'), 'false');
   a.key('Tab');
   assert.equal(a.$('[data-day="2026-12-30"]').parentElement.className, '');
-  a.app.window.matchMedia = (query) => ({ matches: query === '(max-width:600px)', media: query, addEventListener() {}, removeEventListener() {} });
+  a.app.window.matchMedia = (query) => ({ matches: query === '(pointer:coarse),(max-width:600px)', media: query, addEventListener() {}, removeEventListener() {} });
   a.$('.cal-pop [data-day][tabindex="0"]').focus();
   a.app.window.dispatchEvent(new a.app.window.Event('resize'));
   assert.deepEqual(a.months(), ['December 2026']);
@@ -387,6 +387,7 @@ test('FR_ALERT_09 ARY140 the two presses take turns, and the end cannot be picke
 test('FR_ALERT_09 ARY140 a past start can be pressed while the start is being picked', async (t) => {
   const a = await open(t, { windows: once('2026-12-28T03:00:00Z', '2026-12-30T03:00:00Z') });
   await a.calendar();
+  await a.press('.cal-pop [data-step=s]');
   assert.equal(a.$('[data-day="2026-12-28"]').getAttribute('aria-disabled'), null);
   assert.equal(a.$('[data-day="2026-12-27"]').getAttribute('aria-disabled'), 'true');
 });
@@ -416,4 +417,76 @@ test('FR_ALERT_09 ARY140 turning the month says which months are shown, and a wr
   assert.equal(a.text('.cal-said'), 'January 2027 and February 2027');
   a.time('e', '25:00');
   assert.equal(a.text(`#${a.$('.cal-pop [data-time=e]').getAttribute('aria-describedby')}`), 'Set the time as HH:MM.');
+});
+
+test('FR_ALERT_09 ARY140 K2 an end day that was pressed stays while the times are typed, in either order', async (t) => {
+  for (const order of [['s', 'e'], ['e', 's']]) {
+    await t.test(order.join(' then '), async (t) => {
+      const a = await open(t);
+      await a.calendar();
+      await a.day('2026-12-30');
+      await a.day('2026-12-31');
+      for (const end of order) a.time(end, end === 's' ? '23:30' : '00:30');
+      assert.equal(a.button(), 'Wed 30 Dec 23:30 → Thu 31 Dec 00:30');
+      assert.equal(a.text('.cal-long'), '1 h');
+      a.time('e', '23:45');
+      assert.equal(a.button(), 'Wed 30 Dec 23:30 → Thu 31 Dec 23:45');
+    });
+  }
+});
+
+test('FR_ALERT_09 ARY140 K2 a pressed end day stays over Done and a new start, and gives way only when the window would not end after it starts', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  await a.day('2026-12-30');
+  await a.day('2027-01-02');
+  await a.press('.cal-pop [data-done]');
+  await a.calendar();
+  a.time('s', '10:00');
+  assert.equal(a.button(), 'Wed 30 Dec 10:00 → Sat 2 Jan 16:00');
+  await a.day('2026-12-31');
+  assert.equal(a.button(), 'Thu 31 Dec 10:00 → Sat 2 Jan 16:00');
+  await a.press('.cal-pop [data-step=s]');
+  await a.day('2027-01-05');
+  assert.equal(a.button(), 'Tue 5 Jan 10:00 → Thu 7 Jan 16:00');
+  await a.press('.cal-pop [data-step=s]');
+  await a.day('2027-01-04');
+  assert.equal(a.button(), 'Mon 4 Jan 10:00 → Wed 6 Jan 16:00');
+});
+
+test('FR_ALERT_09 ARY140 K2 one day pressed twice for an overnight window leaves the end day free', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  a.time('s', '23:00');
+  a.time('e', '01:00');
+  await a.day('2026-12-30');
+  await a.day('2026-12-30');
+  a.time('e', '23:45');
+  assert.equal(a.button(), 'Wed 30 Dec 23:00 → Wed 30 Dec 23:45');
+});
+
+test('FR_ALERT_09 ARY140 K3 a running window opens on Ends, one that has not begun or is over on Starts', async (t) => {
+  for (const [name, from, to, step] of [['running', '2026-12-28T03:00:00Z', '2027-03-01T03:00:00Z', 'e'], ['begun today', '2026-12-29T02:00:00Z', '2026-12-29T09:00:00Z', 'e'], ['ahead', '2026-12-30T03:00:00Z', '2026-12-30T04:00:00Z', 's'], ['over', '2026-12-20T03:00:00Z', '2026-12-20T04:00:00Z', 's']]) {
+    await t.test(name, async (t) => {
+      const a = await open(t, { windows: once(from, to) });
+      await a.calendar();
+      assert.equal(a.$(`.cal-pop [data-step=${step}]`).getAttribute('aria-pressed'), 'true');
+      assert.ok(a.focused());
+    });
+  }
+});
+
+test('FR_ALERT_09 ARY140 K3 the first press on a running window moves its end, not its start', async (t) => {
+  const a = await open(t, { windows: once('2026-12-28T03:00:00Z', '2026-12-30T03:00:00Z') });
+  await a.calendar();
+  await a.day('2027-01-07');
+  await a.press('.cal-pop [data-done]');
+  assert.deepEqual(await a.sent('PATCH'), { ends_at: '2027-01-07T03:00:00.000Z' });
+});
+
+test('FR_ALERT_09 ARY140 K4 a wide touch screen shows one month', async (t) => {
+  const a = await open(t);
+  a.app.window.matchMedia = (query) => ({ matches: query.includes('(pointer:coarse)'), media: query, addEventListener() {}, removeEventListener() {} });
+  await a.calendar();
+  assert.deepEqual(a.months(), ['December 2026']);
 });

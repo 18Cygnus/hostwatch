@@ -15,7 +15,8 @@ for (const width of [320, 360, 390, 768, 1440]) {
     expect(Math.abs(pop.left + pop.right - button.left - button.right) / 2).toBeLessThan(1);
     expect([pop.left >= 0, pop.right <= width, pop.bottom <= 844]).toEqual([true, true, true]);
     expect(day.height).toBeGreaterThanOrEqual(width < 1000 ? 44 : 32);
-    if (width <= 600) expect(day.width).toBeGreaterThanOrEqual(43.9);
+    expect(await page.locator('.cal-grid').count()).toBe(width < 1000 ? 1 : 2);
+    if (width < 1000) expect(day.width).toBeGreaterThanOrEqual(43.9);
     await context.close();
     server.close();
   });
