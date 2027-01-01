@@ -1060,6 +1060,38 @@ func TestFR_HUB_05_ARY152_ASilenceIsExplainedByAnAnswerAfterIt(t *testing.T) {
 		if r.fails("198.51.100.1", false) || r.outage().Times > 0 {
 			t.Errorf("one dead machine and no connection left to ask the others, history %q", r.history())
 		}
+		later()
+		r.wire.delay[beat] = 3 * time.Second
+		go r.answer(beat, r.Timers.Elapsed())
+		time.Sleep(time.Second)
+		if r.answer(other, r.Timers.Elapsed()) != silent {
+			t.Error("an answer to an older question explains nothing")
+		}
+	})
+}
+
+func TestFR_ALERT_05_ARY152_TheOnlyServerWaitsUntilTheHubKnowsAboutTheNames(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"], r.wire.names["site.other"] = "203.0.113.7", "203.0.113.7"
+		start := time.Now().Unix()
+		r.only(Witness{Host: "ntfy.mine.test", Port: "80", Primary: true, Answered: start}, Witness{Host: "site.other", Port: "80", Answered: start}, Witness{Host: "203.0.113.7", Answered: start})
+		time.Sleep(overdue + time.Second)
+		r.up()
+		clear(r.wire.names)
+		r.wire.slow = testkit.Never
+		r.Uplink.tick()
+		if _, down, wait := r.Silent(netip.MustParseAddr("203.0.113.7"), 0); down || !wait {
+			t.Errorf("the DNS has not failed yet: down %v, wait %v", down, wait)
+		}
+	})
+}
+
+func TestFR_CHECK_06_ARY152_AFailureOfAKnownAddressAsksNoDNS(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(4, 2)
+		if r.fails("m0.d0.test", false) || r.wire.lookups > 0 {
+			t.Errorf("%d questions for an address the hub knows", r.wire.lookups)
+		}
 	})
 }
 

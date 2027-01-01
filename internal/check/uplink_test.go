@@ -161,16 +161,18 @@ func TestFR_CHECK_12_ARY152_ACheckWithoutItsNameWaitsWhileTheHubKnowsWhy(t *test
 		tries++
 		return Result{Error: DNS, Unanswered: true, Lookup: true}
 	})
+	w.Jitter = func(d time.Duration) time.Duration { return d / 2 }
 	w.turn()
-	for range 29 {
+	w.after(30 * time.Second)
+	for range 40 {
 		w.after(10 * time.Second)
 	}
 	if tries != 1 || len(excused.asked) != 1 {
-		t.Errorf("tried %d times and asked %d times in 5 minutes without names", tries, len(excused.asked))
+		t.Errorf("tried %d times and asked %d times in 7 minutes without names", tries, len(excused.asked))
 	}
-	w.after(20 * time.Second)
+	w.after(time.Minute)
 	if tries != 2 {
-		t.Errorf("tried %d times after 5 minutes", tries)
+		t.Errorf("tried %d times after 8 minutes", tries)
 	}
 	online, excused.yes = true, false
 	w.after(time.Second)

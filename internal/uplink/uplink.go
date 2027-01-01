@@ -949,7 +949,7 @@ func (u *Uplink) lookFor(a *attempt, hosts []string) {
 func (u *Uplink) askAgain() {
 	for host, l := range u.looked {
 		if l.lost {
-			l.asked, l.again = 0, u.Timers.Elapsed()
+			l.asked, l.again = -relearn, u.Timers.Elapsed()
 			u.looked[host] = l
 		}
 	}
@@ -1021,7 +1021,7 @@ func (u *Uplink) listen() {
 		u.askAgain()
 		defer u.Returned()
 	}
-	if u.mute && unheard && !heard {
+	if u.mute && !heard {
 		u.muteAt = began
 	}
 	known, turned := u.down || u.nameless, u.mute && !mute
@@ -1055,7 +1055,7 @@ func (u *Uplink) learn(all []witness, asked map[string]bool, found map[string][]
 			after[w.Host] = ips
 		case w.ips != nil:
 			after[w.Host] = w.ips
-		case tried && !w.Primary && !u.down && !u.mute:
+		case tried && !w.Primary:
 			after[w.Host] = []netip.Addr{}
 		}
 	}
