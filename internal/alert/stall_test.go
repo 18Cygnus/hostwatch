@@ -223,7 +223,10 @@ func TestFR_HUB_14_ARY141_ARuleAddedAfterTheCalmAsksForNoNewOne(t *testing.T) {
 	s.host("a").up = true
 	s.run(2 * time.Minute)
 	s.every(2*time.Minute, 40*time.Second, 3)
-	s.run(6 * time.Minute)
+	s.run(4 * time.Minute)
+	if got := s.engine.Calming(); got != 0 {
+		t.Fatal("five and a half minutes of calm are enough: ", got)
+	}
 	s.newRule("metric_threshold", "today", cpuRule, 600)
 	s.run(15 * time.Second)
 	if got := s.engine.Calming(); got != 0 {
