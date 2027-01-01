@@ -1288,6 +1288,7 @@ func TestFR_NOTIF_04_ARY152_AChannelIsHeldAmongManyNames(t *testing.T) {
 			t.Fatal("no name can be looked up")
 		}
 		later()
+		r.looked["beat.test"] = look{asked: r.Timers.Elapsed()}
 		r.wire.witnesses[0].Failed = time.Now().Unix()
 		for range 2 {
 			r.listen()
