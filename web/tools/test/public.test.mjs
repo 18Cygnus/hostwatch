@@ -542,13 +542,24 @@ test('FR_HUB_03 FR_HUB_04 FR_NOTIF_09 FR_ALERT_13 U7_6 an admin sees every syste
     await until(() => bars().some((b) => b.startsWith('The hub is holding back its heartbeat.') && !said.has(b)), `a reason for ${code}`);
     const bar = bars().find((b) => b.startsWith('The hub is holding back its heartbeat.'));
     assert.doesNotMatch(bar, /undefined|_/);
-    assert.match(bar, code === 'restarted_repeatedly' ? /restarted several times.*until it has run for 5 minutes without another restart/ : /until this is fixed/);
+    assert.match(bar, code === 'restarted_repeatedly' ? /restarted several times.*until it has run for 5 minutes without another restart/
+      : code === 'hub_stalling' ? /stalled several times.*until it has run for up to 7 minutes without a stall/ : /until this is fixed/);
     said.add(bar);
   }
   assert.equal(app.document.querySelector('#sysbar .sys.crit') !== null, true);
   status.heartbeat.skipped_reason = null;
   hub.push('hub.status_changed', {});
   await until(() => !bars().some((b) => b.includes('holding back')), 'nothing is held');
+  const stalls = () => bars().filter((b) => /stall/.test(b));
+  status.warnings = ['hub_stalling'];
+  hub.push('hub.status_changed', {});
+  await until(() => stalls().length === 1, 'the stalls are said without a heartbeat URL');
+  assert.match(stalls()[0], /^The hub keeps stalling\./);
+  status.heartbeat.skipped_reason = 'hub_stalling';
+  hub.push('hub.status_changed', {});
+  await until(() => stalls().some((b) => b.startsWith('The hub is holding back')), 'the heartbeat says why');
+  assert.equal(stalls().length, 1, 'one banner for one cause');
+  status.heartbeat.skipped_reason = null;
   status.warnings = [];
   status.secrets = { state: 'ok', needs_reentry: [] };
   delete status.restored_at;

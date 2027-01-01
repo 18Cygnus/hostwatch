@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A hub that keeps stalling no longer looks healthy.** Every time the machine of the hub stalls for more than 30 seconds, waiting alerts start counting again. A hub that stalled every 5 to 7 minutes could therefore never report a server that was down, and still called the heartbeat service. It now holds the heartbeat back until it has run as long without a stall as its slowest alert needs, from 5 up to 7 minutes. An alert that waits longer than that, such as a rule set to 10 minutes, can still be missed by a hub that keeps stalling.
+- **The hub says that it is stalling:** a banner, also without a heartbeat URL, and a line in the log each time the counts start again.
 - **Releases are signed from this version on.** If you want, check with one command that an archive, `checksums.txt` or a Docker image was built by the release workflow of this project, see **Check who built a release** in the agent guide. Installing and updating work as before.
 - Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
 - On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.

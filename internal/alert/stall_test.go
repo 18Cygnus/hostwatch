@@ -120,7 +120,7 @@ func TestFR_HUB_14_ARY141_NoBeatWhileAWaitingAlertCannotBeRaised(t *testing.T) {
 				c := stallCase{period * time.Second, slowest, rule}
 				r := playStalls(t, c, 40*time.Second, 5)
 				t.Logf("| %s | %s | %s | %v | %v | %d | %s |", c.period, slowest, rule, r.dead, r.hot, r.beats, r.quietAfterLastStall.Round(time.Second))
-				if r.beats > 0 && !(r.dead && r.hot) {
+				if r.beats > 0 && !(r.dead && (r.hot || c.rule > steadyMost)) {
 					t.Errorf("%+v: beats although an alert was never raised: %+v", c, r)
 				}
 				if !r.healthy {
@@ -140,17 +140,19 @@ func TestFR_HUB_14_ARY141_TheCalmAskedForFollowsTheLongestWaitingAlert(t *testin
 		want   time.Duration
 	}{
 		"only a dead server":          {func(*stalling) {}, steadyLeast},
-		"a slow agent":                {func(s *stalling) { s.host("slow").every = time.Minute }, 7 * time.Minute},
-		"a rule of ten minutes":       {func(s *stalling) { s.newRule("metric_threshold", "today", cpuRule, 600) }, 11 * time.Minute},
-		"a rule of ten minutes, log":  {func(s *stalling) { s.newRule("metric_threshold", "log", cpuRule, 600) }, steadyLeast},
+		"a slow agent":                {func(s *stalling) { s.host("slow").every = time.Minute }, steadyMost},
+		"a rule of five minutes":      {func(s *stalling) { s.newRule("metric_threshold", "today", cpuRule, 300) }, 6 * time.Minute},
+		"a rule of five minutes, log": {func(s *stalling) { s.newRule("metric_threshold", "log", cpuRule, 300) }, steadyLeast},
 		"a rule of an hour":           {func(s *stalling) { s.newRule("metric_threshold", "wake", cpuRule, 3600) }, steadyMost},
-		"a check every five minutes":  {func(s *stalling) { s.slowCheck() }, 11 * time.Minute},
-		"a switched off rule":         {func(s *stalling) { s.exec("UPDATE alert_rules SET enabled = 0 WHERE for_seconds = ?", 180) }, steadyLeast},
-		"a server left to die slowly": {func(s *stalling) { s.newRule("host_offline", "wake", `{"recover_samples":2}`, 720) }, 13 * time.Minute},
+		"five failed checks":          {func(s *stalling) { s.slowCheck(5) }, 6 * time.Minute},
+		"a server left to die slowly": {func(s *stalling) { s.newRule("host_offline", "wake", `{"recover_samples":2}`, 330) }, 390 * time.Second},
+		"a switched off rule": {func(s *stalling) {
+			s.exec("UPDATE alert_rules SET enabled = 0 WHERE id = ?", s.newRule("metric_threshold", "wake", cpuRule, 3600))
+		}, steadyLeast},
 	} {
 		s := stallWorld(t)
 		s.only("host_offline", "check_failing")
-		s.host("a").up = true
+		s.host("a")
 		c.change(s)
 		for _, h := range s.hosts {
 			h.up = true
@@ -167,11 +169,60 @@ func TestFR_HUB_14_ARY141_TheCalmAskedForFollowsTheLongestWaitingAlert(t *testin
 	}
 }
 
+func TestFR_HUB_14_ARY141_TheStallsOf30DecemberKeepTheBeatGapUnderTenMinutes(t *testing.T) {
+	oneGoroutine(t)
+	s := stallWorld(t)
+	s.only("host_offline", "check_failing")
+	s.newRule("metric_threshold", "today", cpuRule, 600)
+	s.check("shop", "").runs = true
+	slow := s.host("slow")
+	slow.up, slow.every = true, time.Minute
+	s.host("web-1").up = true
+	s.run(10 * time.Minute)
+	from := s.clock.Elapsed()
+	for _, stall := range []struct{ after, long time.Duration }{{170, 33}, {2, 28}, {3, 62}} {
+		s.run(stall.after * time.Second)
+		s.clock.Advance(stall.long * time.Second)
+	}
+	s.run(15 * time.Minute)
+	worst := time.Duration(0)
+	for phase := range 60 {
+		sent := from - 2*time.Minute + time.Duration(phase)*time.Second
+		for at, due := sent, sent; at < s.clock.Elapsed(); at += time.Second {
+			if at < due || s.frozen(from, at) {
+				continue
+			}
+			due = at + time.Minute
+			if s.working(at) {
+				worst, sent = max(worst, at-sent), at
+			}
+		}
+	}
+	t.Log("longest gap between two heartbeats:", worst)
+	if worst >= 10*time.Minute {
+		t.Error("a service with a grace of ten minutes calls the hub down: ", worst)
+	}
+}
+
+func (s *stalling) frozen(from, at time.Duration) bool {
+	at -= from
+	return at > 170*time.Second && at < 203*time.Second || at > 205*time.Second && at < 233*time.Second || at > 236*time.Second && at < 298*time.Second
+}
+
+func (s *stalling) working(at time.Duration) bool {
+	for _, beat := range s.beats {
+		if beat <= at && at-beat <= 2*time.Minute {
+			return true
+		}
+	}
+	return false
+}
+
 const cpuRule = `{"metric":"cpu","op":"gt","threshold":85,"clear":75,"recover_for_seconds":120}`
 
-func (s *stalling) slowCheck() {
+func (s *stalling) slowCheck(failures int) {
 	s.check("site", "")
-	s.exec("UPDATE checks SET interval_seconds = 300")
+	s.exec(`UPDATE alert_rules SET params_json = json_set(params_json, '$.fail_count', ?) WHERE kind = 'check_failing'`, failures)
 }
 
 func TestFR_HUB_14_ARY141_TheHubSaysWhenItStartsAndStopsWaiting(t *testing.T) {
@@ -246,7 +297,7 @@ func TestFR_HUB_14_ARY141_RandomStallingHubs(t *testing.T) {
 				missed++
 				if len(s.beats) == 0 {
 					silent++
-				} else if steady {
+				} else if steady && (!s.opened("dies") || rule <= 5*time.Minute) {
 					t.Fatalf("seed %d: period %s, stall %s, rule %s: %d beats, dead %v, hot %v", seed+uint64(run), period, stall, rule, len(s.beats), s.opened("dies"), s.opened("hot"))
 				}
 			}

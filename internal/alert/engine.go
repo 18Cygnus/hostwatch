@@ -27,7 +27,7 @@ const (
 	sampleMaxAge  = 10 * time.Minute
 	graceFloor    = 60 * time.Second
 	steadyLeast   = 5 * time.Minute
-	steadyMost    = 15 * time.Minute
+	steadyMost    = 7 * time.Minute
 	maxAwaited    = 300 * time.Second
 	reconnectTime = 2 * time.Minute
 )

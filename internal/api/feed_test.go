@@ -49,7 +49,7 @@ func newHubWorld(t *testing.T) *hubWorld {
 	feed.observe, feed.keepalive = 10*time.Millisecond, time.Hour
 	held := &atomic.Value{}
 	held.Store("")
-	handlers := HubHandlers(w.db, w.auth, key, testkit.Guard(), func() string { return held.Load().(string) }, w.clock, log)
+	handlers := HubHandlers(w.db, w.auth, key, testkit.Guard(), func() string { return held.Load().(string) }, func() bool { return false }, w.clock, log)
 	for id, h := range AccountHandlers(w.auth, w.clock, log) {
 		handlers[id] = h
 	}

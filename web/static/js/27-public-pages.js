@@ -322,6 +322,7 @@ const WARNINGS = {
     : ['warn', 'Backups are stale.', html`No successful backup for more than ${hub.backup?.stale_after_hours} hours${failed ? ', and the last one failed.' : '. Check the backup folder and the hub log.'} ${BACKUPS_LINK}`],
   heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', heartbeatProblem(hub.heartbeat?.last_error ?? '')],
   max_hosts_reached: (hub, failed, admin) => ['warn', 'The host limit is reached.', html`New hosts are refused. Delete a host you no longer use, or raise the limit. ${admin ? LIMIT_LINK : ''}`],
+  hub_stalling: () => ['warn', 'The hub keeps stalling.', 'Alerts that wait a few minutes may not be raised until it runs for a while without a stall. Check the memory and load of its machine; the hub log says more.'],
 };
 
 const WITHHELD = {
@@ -333,6 +334,11 @@ const WITHHELD = {
   database_failing: 'The hub cannot write or read its database. The disk may be full.',
   data_folder_not_writable: 'The hub cannot write its data folder. The disk may be full or read-only.',
   restarted_repeatedly: 'The hub has restarted several times in the last minutes.',
+  hub_stalling: 'The hub has stalled several times in a row, so alerts that wait a few minutes may not be raised.',
+};
+const UNTIL = {
+  restarted_repeatedly: 'it has run for 5 minutes without another restart',
+  hub_stalling: 'it has run for up to 7 minutes without a stall',
 };
 
 function systemBanners({phase, hub, me, settings, offset, connection}){
@@ -342,14 +348,14 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const channels = S.route === 'alerts' && AL.tab === 'channels';
   const failed = admin && hub.backup?.last_status === 'failed';
   const cut = Date.parse(hub.offline_since);
-  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut) && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
+  const held = WITHHELD[hub.heartbeat?.skipped_reason];
+  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut) && w === 'heartbeat_failing' || !channels && w === 'hub_stalling' && hub.heartbeat?.skipped_reason === w)).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
   const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));
   const time = ms => `${clockText(ms, zone).slice(0, 5)} ${zoneName(zone)}`;
   if (cut) banners.unshift(['warn', 'The hub has no internet.', `Nothing outside your network has answered since ${now - cut < 86400000 ? '' : `${day(hub.offline_since)} `}${time(cut)}. Until something does, servers and checks there are not judged and raise no alert.`]);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (failed && !here && (!hub.warnings?.includes('backup_stale') || onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
-  const held = WITHHELD[hub.heartbeat?.skipped_reason];
-  const until = hub.heartbeat?.skipped_reason === 'restarted_repeatedly' ? 'it has run for 5 minutes without another restart' : 'this is fixed';
+  const until = UNTIL[hub.heartbeat?.skipped_reason] ?? 'this is fixed';
   if (held && !channels) banners.push(['crit', 'The hub is holding back its heartbeat.', `${held} The heartbeat service will report the hub as down until ${until}; the hub log says more.`]);
   if (unreadable.length) banners.unshift(['crit', 'Saved secrets cannot be read.', `The encryption key is missing or changed. Restore the old master.key and restart the hub, or enter these again: ${unreadable.map(s => s.label).join(', ')}.`]);
   if (admin && now - Date.parse(hub.restored_at) < 7 * 86400000){

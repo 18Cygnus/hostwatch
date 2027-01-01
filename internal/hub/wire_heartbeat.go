@@ -39,16 +39,22 @@ const (
 	databaseFailing   = "database_failing"
 	folderNotWritable = "data_folder_not_writable"
 	restartedOften    = "restarted_repeatedly"
+	stalledOften      = "hub_stalling"
 )
 
 type vitals struct {
 	timers   clock.Timers
 	restless bool
+	calm     func() time.Duration
 	mu       sync.Mutex
 	seen     map[part]time.Duration
 }
 
-func newVitals(t clock.Timers) *vitals { return &vitals{timers: t, seen: map[part]time.Duration{}} }
+func newVitals(t clock.Timers) *vitals {
+	return &vitals{timers: t, calm: func() time.Duration { return 0 }, seen: map[part]time.Duration{}}
+}
+
+func (v *vitals) stalling() bool { return v.calm() > 0 }
 
 func (v *vitals) beat(p part) func() {
 	return func() {
@@ -64,13 +70,22 @@ func (v *vitals) silent() (code string, err error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	var late []string
+	var waiting time.Duration
 	for _, p := range []part{engineBeat, checkBeat, dispatcherBeat, senderBeat} {
-		if at, seen := v.seen[p]; !seen || now-at > silentLimit {
-			code, late = cmp.Or(code, p.code), append(late, p.name)
+		if at, seen := v.seen[p]; seen && now-at <= silentLimit {
+			continue
 		}
+		if need := v.calm(); p == engineBeat && need > 0 {
+			waiting = need
+			continue
+		}
+		code, late = cmp.Or(code, p.code), append(late, p.name)
 	}
-	if late != nil {
+	switch {
+	case late != nil:
 		err = fmt.Errorf("no sign of work for 2 minutes from %s", strings.Join(late, ", "))
+	case waiting > 0:
+		code, err = stalledOften, fmt.Errorf("the hub has stalled several times, waiting until it runs %s without a stall", waiting)
 	}
 	return code, err
 }
