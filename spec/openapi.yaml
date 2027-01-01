@@ -6886,6 +6886,7 @@ components:
               - database_failing
               - data_folder_not_writable
               - restarted_repeatedly
+              - hub_stalling
               - null
               description: Admins only. Why the hub is holding back the heartbeat call (FR-HUB-14). null while calls are made,
                 when no URL is saved, and for viewers.
@@ -6990,6 +6991,7 @@ components:
             - backup_stale
             - heartbeat_failing
             - max_hosts_reached
+            - hub_stalling
           description: Banner conditions for admins (FR-HUB-03, FR-NOTIF-09).
         latest_agent_version:
           type: string

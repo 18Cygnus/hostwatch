@@ -3,6 +3,10 @@
 ## Unreleased
 
 - **Acknowledge before the first message, and it is not sent.** This holds while the message waits to be grouped, waits to be tried again on a channel that failed, or is held by a mute, maintenance or quiet hours; the timeline of the incident says so. A message already on its way can still arrive, and a channel that got the alert still hears that it recovered. In the quiet hours digest, an acknowledged alert is marked **Acknowledged** and counted on its own in the title, after the ones that still need attention, and no digest is sent when everything in it is acknowledged.
+- **A hub that keeps stalling no longer looks healthy.** Every time the machine of the hub stalls for more than 30 seconds, waiting alerts start counting again. A hub that stalled every 5 to 7 minutes could therefore never report a server that was down, and still called the heartbeat service. It now holds the heartbeat back until it has run as long without a stall as its slowest alert needs, from 5 up to 7 minutes. The same wait applies to a hub that keeps restarting, which waited 5 minutes before.
+- **A hub that stalls often can still miss an alert that needs more than 7 minutes** while it keeps calling the heartbeat service, if it stalls every 7 to 10 minutes or so: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
+- **The hub says that it is stalling:** a banner, also without a heartbeat URL, and a line in the log each time the counts start again.
+- An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
 
 ## 0.1.1
 

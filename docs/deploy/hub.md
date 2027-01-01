@@ -234,9 +234,18 @@ From 0.1.0-alpha.3 on.
 
 A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
 
-The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. A hub that starts for the third time within 15 minutes, as one that keeps crashing does, also stays quiet until it has run for 5 minutes without another start.
+The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. Two more kinds of trouble keep it quiet for a while:
 
-With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 minutes a hub waits after repeated starts, or after it stalled several times in a row, as when its machine runs out of memory), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
+- The hub starts for the third time within 15 minutes, as one that keeps crashing does.
+- Its machine stalls for more than 30 seconds again and again, or its clock keeps jumping, so waiting alerts keep starting over. The hub shows a banner about this, also without a heartbeat address.
+
+It calls again once it has run without another start or stall for as long as its slowest alert needs, from 5 up to 7 minutes. Alerts of `log` urgency do not count.
+
+The 7 minutes do not cover every alert. A hub that stalls every 7 to 10 minutes or so can keep calling the service and still miss an alert that needs longer: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
+
+With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 to 7 minutes a hub waits after repeated starts or stalls), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
+
+With that grace time, heavy trouble on the machine of the hub can still leave a gap of up to about 11 minutes between two calls, for example a stall of more than two minutes a few minutes after an earlier one. The service then reports a hub that is still running.
 
 The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. To save it, open **Alert rules**, then **Channels**, press **Add URL** under Heartbeat and paste it. **Send test** calls it once and shows the outcome. **Change URL** replaces or removes it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
@@ -248,7 +257,7 @@ What you see on the service:
 |---|---|---|
 | The hub or its machine is off | Down after the grace time | Nothing |
 | The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the hub has no internet, see [When the hub loses its internet](#when-the-hub-loses-its-internet). Messages about alerts raised meanwhile wait and go out when it is back |
-| The hub runs but cannot do its job: full disk, read-only folder, a stuck part | Down after the grace time | A banner and the log say why. The page may still load |
+| The hub runs but cannot do its job: full disk, read-only folder, a stuck part, a machine that keeps stalling | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
 While the line is down nothing can reach you from the hub. The heartbeat is the signal you have then, and it is meant to stop.
@@ -259,7 +268,7 @@ From 0.1.0 on.
 
 A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
 
-The hub has no internet when **two machines outside that answered until now fall silent together**, and nothing else outside answers. One silent machine is a dead machine, also when many sites are on it. An address that stopped answering while the internet was there is dead, and its silence says nothing later. For a name that could not be looked up, addresses of the same domain do not count.
+The hub has no internet when **two machines outside that answered until now fall silent together**, and nothing else outside answers. One silent machine is a dead machine, also when many sites are on it. An address that stopped answering while the internet was there is dead, and its silence says nothing later. When a name could not be looked up, the fault may be in the DNS of its domain, so the hub asks names of other domains. If it knows none that still worked, it asks the addresses that the names had before.
 
 Until something outside answers:
 
@@ -281,7 +290,7 @@ Its limits:
 - A server that reports over a VPN with a private address counts as local, except over Tailscale.
 - A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
 - A device on your home network that reports from a public IPv6 address counts as outside, so it is not judged while the internet is out.
-- While the line is down, names cannot be looked up, and the hub then counts domains instead of machines. When everything it knows outside has a name under one domain and one of those sites is already down, it can believe too early that the internet is back. An alert that is due then can be lost, and with a check that alerts on its first failure a healthy site can be reported. A name under another domain, such as a heartbeat service, avoids this.
+- When everything the hub knows outside has a name under one domain and only the DNS fails, for example because it comes back later than the line, the hub cannot tell its own DNS from the DNS of that domain. It then judges those sites, and you get alerts that they cannot be looked up. A name under another domain, such as a heartbeat service, avoids this.
 - With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert. A heartbeat service outside your servers avoids this.
 - Two machines outside that die within a few minutes of each other can look like a short cut first, until another one answers. Their alerts then come up to about 2 minutes later.
 - When everything the hub knows outside dies within a few minutes, that looks like a cut line. The banner shows and says so, and until one of them answers no alert about them is opened or sent, not even to a channel at home. This has no time limit. A channel outside that has worked before is one of the addresses the hub asks, so while it answers the alerts do go out. Alerts of your home network are not affected. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a Tailscale server is no proof by itself, because both can work without the internet. But the hub calls itself offline only while two machines outside are silent, so when they answer and at most one other is still silent, that one is dead and the outage is over. If two public machines die during one outage and only Tailscale servers are left, the hub keeps saying it has no internet until one of the two answers, and opens no alert about servers and sites outside: a Tailscale server at home would look the same while the line is still out. When a ping is all that is left, the hub sees the return at the next run of that check.
