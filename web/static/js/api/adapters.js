@@ -52,11 +52,11 @@ function timeLeft(seconds) {
   return seconds < 48 * 3600 ? `~${Math.round(seconds / 3600)} hours` : `~${Math.round(seconds / 86400)} days`;
 }
 
-/** @param {Host['latest']} latest @param {string} shown */
-function fullSaid(latest, shown) {
+/** @param {Host['latest']} latest @param {string} shown @param {string[]} off */
+function fullSaid(latest, shown, off) {
   let first = null;
   for (const disk of latest?.disks ?? []) {
-    if (disk.file_manager && disk.mount !== shown) continue;
+    if ((disk.file_manager || off.includes(disk.mount)) && disk.mount !== shown) continue;
     if (disk.full_in_seconds != null && disk.full_in_seconds <= 30 * 86400 && disk.full_in_seconds < (first?.full_in_seconds ?? Infinity)) first = disk;
   }
   if (first?.full_in_seconds == null) return '';
@@ -74,15 +74,19 @@ function usedOf(used, total) {
   return `${a} of ${b} ${name}`;
 }
 
-/** @param {Host['latest']} latest */
-function diskRows(latest) {
-  const disks = (latest?.disks ?? []).map((disk) => {
-    const quiet = !!disk.file_manager, pct = asDf(disk.used_pct);
-    return {mount: disk.mount, total: disk.total_bytes, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet,
-      over: !quiet && pct >= DISK_LIMIT, size: usedOf(disk.used_bytes, disk.total_bytes), full: fullSaid(latest, disk.mount)};
+/** @param {Host['latest']} latest @param {string[]} unwatched */
+function diskList(latest, unwatched) {
+  return (latest?.disks ?? []).map((disk) => {
+    const quiet = !!disk.file_manager, off = !quiet && unwatched.includes(disk.mount), pct = asDf(disk.used_pct);
+    return {mount: disk.mount, total: disk.total_bytes, name: shortMount(quiet ? disk.mount.slice(disk.mount.lastIndexOf('/') + 1) : disk.mount), pct, quiet, off,
+      over: !quiet && !off && pct >= DISK_LIMIT, size: usedOf(disk.used_bytes, disk.total_bytes), full: fullSaid(latest, disk.mount, unwatched)};
   });
+}
+
+/** @param {ReturnType<typeof diskList>} disks @param {string} worst */
+function diskRows(disks, worst) {
   const counted = disks.filter((disk) => disk.over || !BOOT_MOUNTS.includes(disk.mount));
-  return counted.length > 1 ? disks : BOOT_MOUNTS.includes(latest?.disk_worst_mount ?? '') ? counted : [];
+  return counted.length > 1 ? disks : BOOT_MOUNTS.includes(worst) || disks.some((disk) => disk.off) ? counted : [];
 }
 
 /** @param {Host} host @param {{now: () => number, zone: string}} clock */
@@ -94,7 +98,8 @@ function hostRow(host, {now, zone}) {
   const silent = waiting || (presence.state === 'online' && !latest ? 'No data' : '');
   const mount = latest?.disk_worst_mount ?? 'Disk', used = latest?.disk_used_bytes, total = latest?.disk_total_bytes, rx = latest?.net_rx_bps, tx = latest?.net_tx_bps;
   const seen = presence.last_seen_at ? Date.parse(presence.last_seen_at) : null;
-  const full = fullSaid(latest, mount), disks = diskRows(host.latest), hint = disks.length === 1 && disks[0];
+  const unwatched = host.alerts_off_mounts ?? [];
+  const full = fullSaid(latest, mount, unwatched), all = diskList(host.latest, unwatched), disks = diskRows(all, host.latest?.disk_worst_mount ?? ''), hint = disks.length === 1 && disks[0];
   return {
     id: host.id,
     name: host.name,
@@ -119,6 +124,8 @@ function hostRow(host, {now, zone}) {
     netHint: rx == null && tx == null ? '' : `in ${rate(megabits(rx ?? 0)).join(' ')} · out ${rate(megabits(tx ?? 0)).join(' ')}`,
     diskHint: hint ? `${hint.name} · ${hint.size}${hint.full && ` · ${hint.full}`}` : used == null || !total ? '' : `${shortMount(mount)} · ${gigabytes(used)} of ${gigabytes(total)} GB${full && ` · ${full}`}`,
     disks,
+    allDisks: all,
+    unwatched,
     uptime: uptimeText(latest?.uptime_seconds),
     status: host.status,
     alert: unjudged ? undefined : host.status_reason ?? undefined,

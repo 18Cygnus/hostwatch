@@ -17,13 +17,14 @@ const READ_AS_A_CODE = [
   'MaintenanceWindow.start_time', 'Problem.code', 'RuleScope.id', 'RuleStatus.health_message', 'TestResult.error',
 ];
 const TIME_ZONES = ['HubSettings.timezone'];
+const THE_SAME_DISK = { 'Host.alerts_off_mounts[]': 'DiskUsage.mount' };
 const isCode = (key) => READ_AS_A_CODE.includes(key) || key.endsWith('.?');
 
 const NOT_DRAWN = [
   'AlertRule.preset_key', 'AlertRuleInput.name', 'AlertRuleInput.preset_key', 'AlertRuleInput.runbook', 'BackupVerifyResult.master_key_id',
   'HubSettings.on_call_label', 'HubStatus.secrets.key_id', 'Invite.token_prefix', 'RulePreset.unavailable_reason', 'AuditEvent.action', 'AuditEvent.actor_label', 'AuditEvent.ip', 'AuditEvent.target_id', 'AuditEvent.target_type',
   'BackupRun.app_version', 'BackupRun.s3_key', 'BackupRun.sha256', 'BackupSettings.s3_access_key', 'BackupVerifyResult.integrity_check', 'CheckResult.probe', 'CheckSeriesResponse.probes[].probe',
-  'EnrollmentToken.label', 'EnrollmentTokenCreated.secret', 'FiringSubject.subject_id', 'Host.agent_version', 'Host.arch', 'HostLatest.disk_worst_mount',
+  'DiskAlerts.mount', 'Host.alerts_off_mounts[]', 'EnrollmentToken.label', 'EnrollmentTokenCreated.secret', 'FiringSubject.subject_id', 'Host.agent_version', 'Host.arch', 'HostLatest.disk_worst_mount',
   'HubStatus.commit', 'HubStatus.latest_agent_version', 'HubStatus.public_url', 'HubStatus.secrets.needs_reentry[].id', 'Incident.metric_key', 'Incident.metric_label',
   'Incident.mount', 'Incident.note', 'IncidentDetail.runbook_steps[]', 'InstallSnippets.group', 'InstallSnippets.install_script_url',
   'InviteCreated.secret', 'LoginResponse.csrf_token', 'Me.csrf_token', 'Problem.type', 'RulePreset.key', 'Session.user_agent', 'SetupStatus.version',
@@ -93,7 +94,7 @@ function poison(hub, chosen, sent) {
   const hostile = (schema, name, body) => walk([schema], name, body, (key, value) => {
     if (!chosen(key)) return value;
     sent.add(key);
-    return `${value}${mark(key)}`;
+    return `${value}${mark(THE_SAME_DISK[key] ?? key)}`;
   });
   const answer = hub.fetch;
   hub.fetch = async (url, init = {}) => {
@@ -235,7 +236,7 @@ async function visit(t, screen, { chosen, exact }, { sent, drawn }) {
       quiet = net.pending ? 0 : quiet + 1;
     }
   };
-  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
+  const said = () => ['#gate:not([hidden])', '.app:not([style*=hidden]) #view', '#sysbar', '#modal-scrim:not([hidden])', '#dstate:not([hidden])', '#toasts', '#hw-selmenu:not([hidden])', '.dkm:not([hidden])'].map((s) => app.document.querySelector(s)?.textContent ?? '').join(' ').replace(MARKED, '').replace(/\s+/g, ' ');
   const ready = control.ready.then(() => exact && screen.shows && until(() => screen.shows.test(said()), `${screen.shows} in: ${said().slice(0, 900)}`, 4000));
   if (exact) await ready;
   else await Promise.race([ready.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1000).unref())]);

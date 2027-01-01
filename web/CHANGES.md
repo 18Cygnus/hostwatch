@@ -285,6 +285,16 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
++.card.has-bell{position:relative}.dk-bell{position:absolute;top:10px;right:9px;display:grid;place-items:center;width:28px;height:28px;border-radius:8px;color:var(--faint)}.dk-bell svg{width:14px;height:14px}.dk-bell.off{color:var(--body)}.has-bell .dk-other{margin-right:25px}.dk-bell[aria-expanded=true]{background-color:var(--raise);color:var(--text)}
++@media (hover:hover) and (pointer:fine){.dk-bell:hover{background-color:var(--raise);color:var(--text)}}
++@media (pointer:coarse){.dk-bell::after{content:"";position:absolute;inset:-8px}}
++.off-w{display:inline-flex;align-items:center;gap:5px;color:var(--body)}.off-w>svg,.dk-box>svg{width:12px;height:12px;flex:none}.dk-box>svg{position:relative}.dk-box:has(>svg){justify-content:flex-start;gap:6px}.dk-box>svg~.mono{margin-left:auto;padding-left:4px}
++.dkm{position:fixed;z-index:80;width:272px;padding:6px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2)}.dkm h3{padding:6px 10px 4px;font-size:12px;line-height:16px;font-weight:500;color:var(--faint)}
++.sw-l{max-height:min(286px,calc(100dvh - 180px));overflow:auto;overscroll-behavior:contain}.sw-r{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:5px 10px;border-radius:8px}.sw-r>span:first-child{flex:1;min-width:0}.sw-r b,.sw-r small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sw-r b{font-weight:500;line-height:17px}.sw-r small{font-size:11.5px;line-height:16px;color:var(--muted)}.sw-r>.word,.sw-r>.a-link{font-size:12.5px;color:var(--muted)}.sw-r:focus-visible{outline-offset:-2px}.sw-r.btn:active{transform:none}
++[aria-checked=true]>.a-sw{background:var(--accent)}[aria-checked=true]>.a-sw i{transform:translateX(12px)}
++@media (hover:hover) and (pointer:fine){button.sw-r:hover{background-color:var(--hover)}}
++.dkm>p{margin:4px 10px;padding-top:8px;border-top:1px solid var(--line);font-size:11.5px;line-height:17px;color:var(--muted);text-wrap:pretty}
++.a-off{display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12.5px;line-height:18px;color:var(--muted);overflow-wrap:anywhere}.a-off>svg{width:12px;height:12px;flex:none}
 +@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
 +@media (pointer:coarse){@container detail (max-width:560px){.chart-card .chart-top{justify-content:flex-start;gap:8px 14px}.chart-card .legend{display:contents}.chart-card h3{flex:1 1 calc(100% - 104px)}.chart-card .chart-act{order:1}.chart-card .chart-act svg{display:none}.chart-card .legend>span{order:2}.chart-card .ch-reset{top:auto;bottom:calc(100% + 5px)}}}
 ```
@@ -926,3 +936,7 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 ## Big charts for a finger (ARY-145)
 
 The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+
+## Alerts of one disk: a bell on the Disk card (ARY-125)
+
+The Disk card of a server gains a bell that lists its disks with a switch each, as chosen by the owner (variant B1). A disk that is off gets a crossed bell on its box and on the card, loses its amber and is not the fullest disk; a disk opened from the file manager gets the same mark on its box. The rule page names what is not watched. The styles are `.dk-bell`, `.off-w`, `.dkm`, `.sw-l`, `.sw-r` and `.a-off`, in the disk hunk above. IDs: FR-ALERT-05, FR-ALERT-16, FR-UI-02.

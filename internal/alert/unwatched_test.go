@@ -117,6 +117,10 @@ func TestFR_ALERT_04_ARY125_ADiskSwitchedOffWhileItWaitsStartsItsWaitAgain(t *te
 	h.extra["/data"] = 96
 	w.wait(105 * time.Second)
 	w.diskAlerts(h, "/data", false)
+	w.wait(15 * time.Second)
+	if got := w.state("disk_almost_full"); got != "ok" {
+		t.Error("a disk that is off is still waiting to alert:", got)
+	}
 	w.diskAlerts(h, "/data", true)
 	w.wait(90 * time.Second)
 	w.want("SELECT count(*) FROM incidents", "0")
