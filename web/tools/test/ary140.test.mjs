@@ -114,14 +114,30 @@ test('FR_ALERT_09 ARY140 Escape closes the calendar only, puts the range back an
   assert.equal(a.app.document.activeElement.id, 'mw-range');
 });
 
-test('FR_ALERT_09 ARY140 a press outside cancels too', async (t) => {
+test('FR_ALERT_09 ARY140 a press outside keeps what was picked, and only the next press creates the window', async (t) => {
   const a = await open(t);
+  a.named();
   await a.calendar();
   await a.day('2027-01-02');
+  a.$('.cal-pop [data-time=s]').value = '10:00';
   await a.press('.cal-layer');
   assert.equal(a.$('.cal-pop'), null);
+  assert.equal(a.button(), 'Sat 2 Jan 10:00 → Sat 2 Jan 11:00');
+  assert.equal(a.app.document.activeElement.id, 'mw-range');
+  assert.equal(a.hub.calls.filter((c) => c.key === 'POST /api/v1/maintenance-windows').length, 0);
+  assert.equal((await a.sent()).starts_at, '2027-01-02T03:00:00.000Z');
+});
+
+test('FR_ALERT_09 ARY140 a press outside does not close over a time that is no time', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  a.time('e', '25:00');
+  await a.press('.cal-layer');
+  assert.ok(a.$('.cal-pop'));
+  assert.equal(a.app.document.activeElement, a.$('.cal-pop [data-time=e]'));
+  assert.equal(a.text('.cal-long'), 'Set the time as HH:MM.');
+  a.key('Escape');
   assert.equal(a.button(), 'Tue 29 Dec 15:00 → Tue 29 Dec 16:00');
-  assert.ok(a.$('#mw-save'));
 });
 
 test('FR_ALERT_09 ARY140 moving the start keeps the length, and editing changes only what was picked', async (t) => {

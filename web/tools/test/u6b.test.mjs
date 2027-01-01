@@ -1139,7 +1139,7 @@ test('FR_ALERT_09 U6b_3 times are written on a 24 hour clock, and a wrong one is
   a.type('#mw-ends-time', '25:00', 'change');
   await a.press('.cal-pop [data-done]');
   assert.match(a.text('.cal-long'), /HH:MM/);
-  await a.press('.cal-layer');
+  a.$('.cal-pop [data-time=e]').dispatchEvent(new a.app.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await a.press('#mw-kind [data-v=weekly]');
   a.tick('#mw-days input[value=mon]');
   a.type('#mw-start', '7:5');

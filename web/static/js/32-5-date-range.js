@@ -156,13 +156,13 @@ function openRangeCalendar(button, value, onChange){
   const leave = () => { close(); button.focus({preventScroll: true}); };
   const cancel = () => { leave(); onChange(value); };
   function done(){
-    for (const input of all('[data-time]')) if (!commit(input)) return input.focus();
+    for (const input of all('[data-time]')) if (!commit(input)){ input.focus(); return $('.cal-long').scrollIntoView({block: 'nearest'}); }
     leave();
   }
 
   layer.onpointerdown = e => { away = e.target === layer; layer.classList.remove('kb'); };
   layer.onclick = e => {
-    if (e.target === layer) return away && cancel();
+    if (e.target === layer) return away && done();
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.day) return choose(t.dataset.day);
     if (t.dataset.go) return turn(Number(t.dataset.go));
