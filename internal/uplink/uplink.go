@@ -862,7 +862,7 @@ func (u *Uplink) unnamed(all []witness) bool {
 	u.mu.Lock()
 	began, mute := u.Timers.Elapsed(), u.mute
 	u.mu.Unlock()
-	hosts := sample(all, atOnce, func(w witness) time.Duration { return -time.Duration(w.last) })
+	hosts := sample(all, atOnce, func(w witness) time.Duration { return -time.Duration(w.Answered) })
 	if mute {
 		return true
 	}
