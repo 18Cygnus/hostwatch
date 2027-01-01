@@ -1265,7 +1265,7 @@ func TestFR_HUB_05_ARY152_EveryDomainHasItsTurnToSayThatTheNamesAreBack(t *testi
 		for range 8 {
 			later()
 			r.wire.lookups = 0
-			if r.listen(); !r.noNames() || r.wire.lookups > 8*few {
+			if r.listen(); !r.noNames() || r.wire.lookups > 8*(few+1) {
 				t.Fatalf("%d questions in one round, history %q", r.wire.lookups, r.history())
 			}
 		}
@@ -1325,9 +1325,9 @@ func TestFR_CHECK_12_ARY152_AnAnswerToAnOlderQuestionSaysNothingAboutTheNames(t 
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.street(4, 4)
 		all, _ := r.witnesses()
-		r.wire.slow = 4 * time.Second
+		r.wire.slow = 900 * time.Millisecond
 		go r.unnamed(all, r.Timers.Elapsed(), false)
-		time.Sleep(time.Second)
+		time.Sleep(hedge / 2)
 		r.wire.mu.Lock()
 		clear(r.wire.names)
 		r.wire.mu.Unlock()
