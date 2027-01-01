@@ -1,6 +1,6 @@
 const INC_PAGE = 50;
-const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: 0, hash: ''};
-const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600, SKELETON_MS = 250;
+const INB = {q: '', typed: '', want: INC_PAGE, follow: null, timer: 0, scroll: {top: 0}, hash: ''};
+const STEP_WANT = new Map(), MOVING = new Set(), SHIFTED = new Set(), SETTLE_MS = 600, SKELETON_MS = 250, BACK_MS = 1000;
 let HUB_INC = null;
 
 const groupIdOf = name => name === 'All' ? '' : [...STORE.state.hosts.values()].find(h => h.group.name === name)?.group.id ?? '';
@@ -50,7 +50,8 @@ function incidentsData(){
 
 function incidentRow(i){
   return {id: i.id, status: i.status, sev: i.severity, title: i.title, host: i.host?.id, subject: i.check?.name || i.host?.name || 'This hub', isHost: !i.check && !!i.host, held: i.status !== 'resolved' && heldFor(incidentTarget(i)),
-    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); },
+    city: STORE.state.hosts.get(i.host?.id)?.region ?? '', get ago(){ return agoOf(i.resolved_at ?? i.reopened_at ?? i.opened_at); }, get opened(){ return i.resolved_at && agoOf(i.opened_at); },
+    get back(){ const ms = INB.back?.id === i.id ? Date.now() - INB.back.at : BACK_MS; return ms < BACK_MS ? ms : null; },
     get said(){ return incidentNow(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); },
     get short(){ return incidentShort(i, STORE.state.hosts.get(i.host?.id), STORE.state.results.get(i.check?.id), hubNow()); }};
 }
@@ -110,12 +111,15 @@ function holdRows(){
 function hubRouteIncident(id){
   if (id) INB.guess = null;
   if (!id && S.backTab){ S.tab = S.backTab; S.backTab = null; }
-  const view = document.getElementById('view');
+  const view = document.getElementById('view'), topOf = of => view.querySelector(`.inbox [data-arg="${CSS.escape(of)}"]`)?.offsetTop;
   if (id && (id !== S.inc || !mIncOpen || enterInc)){
-    INB.follow = view.querySelector(`.inbox [data-arg="${CSS.escape(id)}"]`) ? null : id;
-    if (isMobile()){ if (view.querySelector('.split2:not(.m-story)')) INB.scroll = view.scrollTop; queueMicrotask(() => view.scrollTop = 0); }
+    INB.follow = topOf(id) == null ? id : null;
+    if (isMobile()){ if (view.querySelector('.split2:not(.m-story)')) INB.scroll = {top: view.scrollTop, id, at: topOf(id)}; queueMicrotask(() => view.scrollTop = 0); }
     S.inc = id; mIncOpen = true;
-  } else if (!id && view.querySelector('.split2.m-story')) queueMicrotask(() => view.scrollTop = INB.scroll);
+  } else if (!id && view.querySelector('.split2.m-story')){
+    INB.back = {id: S.inc, at: Date.now()};
+    queueMicrotask(() => view.scrollTop = INB.scroll.top + (topOf(INB.scroll.id) - INB.scroll.at || 0));
+  }
   LAST.incidents = '#/incidents' + (S.inc ? '/' + S.inc : '');
   INB.hash = location.hash;
 }

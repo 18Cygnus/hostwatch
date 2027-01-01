@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
+- On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.
+- **Dialogs on a phone or tablet:** the title and the buttons stay put while the part between them scrolls, nothing shows under the buttons, a drawer that fills the screen has square corners, the date of a maintenance window looks like the other fields on an iPhone, and the buttons stay above the keyboard.
+- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and age. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
+- **A resolved incident says when it opened too.** The list is sorted by when an incident opened but showed only when it was resolved, so the times looked shuffled. A row now reads "Resolved · 2 d ago, opened 3 d ago", also under **Incidents from this check**, on every screen.
+- **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
+
 ## 0.1.0
 
 hostwatch is self-hosted monitoring for individuals and homelabs, from a few hosts to a few dozen. One **hub** stores the data and serves the web UI, and a small **agent** on each server sends its numbers to it; agents only send data out and never run commands. You see CPU, memory, disk, network and load with their history, check websites, TCP ports and pings, and get alerts in ntfy, Telegram, Discord, Slack or your own webhook, with mute, planned maintenance and quiet hours.

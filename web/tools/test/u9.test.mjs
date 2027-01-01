@@ -268,11 +268,11 @@ test('FR_UI_09 U9_B13 the chart says in one sentence what it shows, and the arro
   assert.equal(svg.getAttribute('tabindex'), '0');
   svg.focus();
   a.key('ArrowLeft');
-  assert.match(a.text('.tip[data-open]'), /CPU 42% · Memory 42%/);
+  assert.match(a.text('.ch-said'), /CPU 42%, Memory 42%/);
   for (let i = 0; i < 85; i++) a.key('ArrowLeft');
-  assert.match(a.text('.tip[data-open]'), /CPU 80% · Memory 80%/);
+  assert.match(a.text('.ch-said'), /CPU 80%, Memory 80%/);
   a.key('ArrowRight');
-  assert.match(a.text('.tip[data-open]'), /CPU 3% · Memory 3%/);
+  assert.match(a.text('.ch-said'), /CPU 3%, Memory 3%/);
   assert.equal(a.app.window.location.hash, '#/overview/hst_web-1');
 });
 
@@ -527,10 +527,13 @@ test('FR_UI_09 U9_B13 the value of a chart leaves with the chart', async (t) => 
   const svg = () => a.$('.chart-card svg[tabindex]');
   svg().focus();
   a.key('ArrowLeft');
-  assert.ok(a.$('.tip[data-open]'));
+  assert.equal(a.$('.ch-x').hidden, false);
   a.app.run('render()');
-  assert.equal(a.$('.tip[data-open]'), null);
+  assert.equal(a.$('.ch-x').hidden, false);
   assert.equal(a.app.document.activeElement, svg());
+  a.$('[data-act=range][data-arg="7d"]').click();
+  await until(() => /7 days/.test(a.text('.chart-top h3')) && a.$('.ch-over'), 'the other range');
+  assert.equal(a.$('.ch-x').hidden, true);
 });
 
 test('FR_UI_04 U9_B9 the way out of an empty list is one that works', async (t) => {
@@ -596,14 +599,15 @@ test('FR_UI_09 U9_B13 the arrows go on from the same moment after the chart is d
   const a = await chart(t);
   a.$('.chart-card svg[tabindex]').focus();
   for (let i = 0; i < 86; i++) a.key('ArrowLeft');
-  assert.match(a.text('.tip[data-open]'), /CPU 80%/);
+  assert.match(a.text('.ch-said'), /CPU 80%/);
   a.app.run('render()');
   a.key('ArrowRight');
-  assert.match(a.text('.tip[data-open]'), /CPU 3%/);
+  assert.match(a.text('.ch-said'), /CPU 3%/);
+  a.key('Escape');
   a.point(a.all('.tips i')[9]);
   a.$('.chart-card svg[tabindex]').focus();
   a.key('ArrowRight');
-  assert.match(a.text('.tip[data-open]'), /CPU 80%/);
+  assert.match(a.text('.ch-said'), /CPU 80%/);
 });
 
 test('FR_UI_07 U9_B2 the words for signing out lead to Account', async (t) => {

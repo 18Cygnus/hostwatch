@@ -91,7 +91,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.set-lbl .warn-ink{color:var(--warn-ink)}.set-lbl span .mono{display:inline}.hub-msg{grid-column:1/-1;justify-self:stretch;display:grid;min-height:18px;min-width:0;overflow-wrap:anywhere}.hub-msg>p{grid-area:1/1;align-self:start;font-size:12px;line-height:18px}.hub-sizer{visibility:hidden}.hub-list{overflow-wrap:anywhere}.hub-form h3{margin-top:18px;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}summary{list-style:none;cursor:pointer;margin-inline:-6px;padding-inline:6px;border-radius:6px}summary::-webkit-details-marker{display:none}summary::before{content:"";display:inline-block;width:14px;height:14px;margin:0 2px 0 -3px;vertical-align:-2px;background:var(--faint);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;rotate:-90deg}details[open]>summary::before{rotate:0deg}@media (forced-colors:active){summary::before{forced-color-adjust:none;background:CanvasText}}.hub-adv>summary{line-height:1.45}.hub-adv>summary b{font-size:14px;font-weight:500}.hub-adv>summary span{display:block;margin-top:3px;padding-left:13px;color:var(--muted)}.hub-adv>summary .hub-changed{display:inline;margin-left:10px;padding-left:0;color:var(--body)}
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
-+:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}.m-body>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}:is(.m-body,.m-scroll)>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 ```diff css/app.css
@@ -285,7 +285,12 @@ The disks of a server (FR-METRIC-08, FR-UI-01): a server with more than one disk
 +.dk-box.btn:active,.dk-more.btn:active{transform:none}@media (pointer:coarse){.dk-box:active{background:var(--raise)}}.dk-box:focus-visible,.dk-more:focus-visible{outline-offset:-2px}
 +@media (hover:hover) and (pointer:fine){.dk-box:not([aria-checked=true]):hover::after{box-shadow:inset 0 0 0 1px var(--line-2)}.dk-more:hover{background:var(--hover)}}
 +@media (pointer:coarse){.dk{--dk-h:44px}@container detail (max-width:560px){.dk{--dk-lines:2}}}
-+@container detail (max-width:560px){.card .dk-hint{height:54px}}
++@container detail (max-width:560px){.card .dk-hint{height:36px;margin-bottom:-6px}.dk-card{position:relative}.dk-card .dk-since{position:absolute;left:16px;right:16px;bottom:26px}}
++@media (pointer:coarse){@container detail (max-width:560px){.chart-card .chart-top{justify-content:flex-start;gap:8px 14px}.chart-card .legend{display:contents}.chart-card h3{flex:1 1 calc(100% - 104px)}.chart-card .chart-act{order:1}.chart-card .chart-act svg{display:none}.chart-card .legend>span{order:2}.chart-card .ch-reset{top:auto;bottom:calc(100% + 5px)}}}
+```
+```diff css/app.css
+-.chart-card>svg{margin:0;width:100%;height:140px}
++.ch-plot>svg{display:block;width:100%}.chart-card .ch-plot>svg{height:140px}
 ```
 ARY-91, S3: the tab says Acknowledged at every width and the short word is gone. The inbox is 340 px on every two-column width with the sidebar as it starts there; only with the sidebar opened by hand below 802 px does it give way, down to 300 px (999 in all three tabs then overflows by up to 11 px below 780 px), and the tabs have less padding, so 999 in each still fits down to a 360 px phone. IDs: FR-INC-08, FR-UI-08.
 
@@ -302,6 +307,23 @@ ARY-91, S9: at 480 px and below, the four numbers of a check stand two by two, s
 ```diff css/app.css
 -.segbar i{display:block;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
 +.segbar i{display:block;min-width:6px;border-radius:3px;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 1px 2px var(--neu-lo)}
+```
+```diff css/app.css
++@media (max-width:640px),(pointer:coarse){.inc .sev.ok{color:var(--body)}.inc .si.ok{color:var(--muted)}}
++@media (max-width:640px){
++  .inc{display:flex;flex-direction:column;position:relative;margin-bottom:8px;padding:12px 40px 12px 14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2)}
++  .inc::after{content:"";position:absolute;right:18px;top:calc(50% - 4px);width:7px;height:7px;border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
++  .inc .ttl{order:-2;margin:0;font-size:15px}
++  .inc .h{order:-1;font-size:13px;color:var(--body)}
++  .inc .t1{flex-wrap:wrap;margin-top:8px;white-space:nowrap;color:var(--body)}
++  .inc.was-open{animation:wasOpen 1s var(--ease-out)}
++}
++@keyframes wasOpen{0%,45%{background-color:color-mix(in srgb,var(--text) 11%,var(--panel));box-shadow:inset 0 0 0 1px var(--accent)}}
++@media (min-width:641px) and (pointer:coarse){.inbox{padding-inline:16px}}
++@media (pointer:coarse){
++  :is(.inc,.urow,.u-inc,.hc-row,.arow:not(:has(.a-sw:active))):active,.grid tr.row:active>td{background-image:linear-gradient(var(--raise),var(--raise))}
++  @container upage (max-width:760px){.usplit:not([data-open]) :is(.urow,.arow)[aria-current=true]{background-color:transparent;box-shadow:none}}
++}
 ```
 ARY-135: one server that is down among hundreds still shows as a dot on the Fleet health bar. IDs: FR-UI-09.
 
@@ -482,7 +504,21 @@ The next hunk is ARY-90: a select list is 364 px high at most, not 240, so the s
 ```
 ```diff css/app.css
 -.toasts{position:fixed;right:18px;bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
++[data-plot]{position:relative;touch-action:pan-y}[data-plot]>svg{pointer-events:none}:is(.chart-card,.u-chart,.inc-chart){-webkit-touch-callout:none}@media (pointer:coarse){:is(.chart-card,.u-chart,.inc-chart){user-select:none;-webkit-user-select:none}}
++.ch-said{top:0}.ch-over,.ch-grid{position:absolute;inset:0;pointer-events:none}.ch-over [hidden],.ch-reset[hidden]{display:none}
++.ch-grid i{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.ch-grid span{position:absolute;left:0;bottom:1px;padding:0 3px;border-radius:4px;background:var(--panel);font-size:10px;line-height:13px;font-style:normal;color:var(--faint)}
++.zoomed .ch-plot>svg>line[x1="0"]{visibility:hidden}.zoomed .area svg>line:not([stroke-dasharray]){visibility:hidden}.inc-chart.zoomed .area>svg{overflow:hidden}
++.ch-x{position:absolute;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--faint)}
++.ch-dot{position:absolute;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;box-shadow:0 0 0 2px var(--panel)}
++.ch-when{position:absolute;top:calc(100% + 5px);z-index:1;padding:0 6px;border-radius:5px;background:var(--text);color:var(--bg);font-size:11px;font-weight:500;line-height:18px;white-space:nowrap}
++.ch-reset{position:absolute;top:0;right:0;z-index:2}.u-chart .ch-reset{top:auto;bottom:calc(100% + 6px)}.xaxis>.ch-under{visibility:hidden}
++.ch-read{display:none;font-size:11.5px;font-weight:500;color:var(--text);white-space:nowrap}@media (pointer:coarse){.legend .ch-read{display:inline-block}}:is(.scrubbing,.u-chart) .ch-read{display:inline-block}
++.inc-chart .plot{position:relative}.inc-chart .plot>.ch-read{position:absolute;left:42px;top:0;line-height:14px}.inc-chart.scrubbing .mark>span{visibility:hidden}
 +.toasts{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:0;z-index:90;display:flex;flex-direction:column;gap:8px;width:332px;max-width:calc(100vw - 24px);pointer-events:none;transform:translate(var(--tx,0px),calc(-1 * var(--ty,40px)));transition:transform 220ms var(--ease-out)}
+```
+```diff css/app.css
+-.modal{width:540px;max-width:100%;max-height:min(86dvh,740px);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
++.modal{width:540px;max-width:100%;max-height:min(86dvh,740px,100%);overflow:auto;overscroll-behavior:contain;border-radius:16px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);padding:20px 22px;display:flex;flex-direction:column;gap:14px;transform:scale(1);transition:transform 200ms var(--ease-out),opacity 180ms var(--ease-out)}
 ```
 ```diff css/app.css
 -.modal-scrim.drawer-mode .modal{width:560px;max-width:100vw;max-height:100dvh;height:100%;border-radius:16px 0 0 16px;padding:22px 24px;transition:transform 260ms var(--ease-drawer)}
@@ -530,6 +566,12 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 ```
 ```diff css/app.css
 +@media (max-width:640px){.m-foot .sp:not(:empty){flex-basis:100%;order:-1}.m-foot .sp:not(:empty)+.ghost{margin-left:auto}}
++.pp-form:has(>.m-scroll){display:contents}.modal .m-scroll{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;scroll-padding:min(76px,25%) 0;display:flex;flex-direction:column;gap:14px;margin:-14px -22px;padding:14px 22px}.m-scroll>*{flex:none}.modal:has(.m-scroll){scroll-padding:0}.modal:has(.m-scroll) .m-foot{position:static;box-shadow:none}
++.modal-scrim.drawer-mode .m-scroll{margin-inline:-24px calc(-24px - env(safe-area-inset-right,0px));padding-inline:24px calc(24px + env(safe-area-inset-right,0px))}
++@media (max-height:500px){.modal .m-scroll{min-height:112px;overscroll-behavior:auto}}.modal-scrim[data-kb] .m-scroll{min-height:72px;overscroll-behavior:auto}
++@media (pointer:coarse) and (min-height:501px){.m-head,.modal .m-foot{touch-action:pinch-zoom}}
++@media (pointer:coarse){.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}input[type=date].m-inp{appearance:none;min-width:0}.m-inp::-webkit-date-and-time-value{margin:0;text-align:left}}
++@media (max-width:560px){.modal-scrim.drawer-mode .modal{border-radius:0}}
 ```
 The U3 hunks go on.
 
@@ -538,6 +580,10 @@ The U3 hunks go on.
 -.confirm-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;width:256px;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top right}
 -.confirm-pop p{font-size:12.5px;line-height:1.45;color:var(--body);margin-bottom:10px}
 -.confirm-pop .cp-b{display:flex;justify-content:flex-end;gap:6px}
+```
+```diff css/app.css
+-.cmdk{width:568px;max-width:100%;max-height:min(70dvh,540px);display:flex;flex-direction:column;border-radius:14px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);overflow:hidden}
++.cmdk{width:568px;max-width:100%;max-height:min(70dvh,540px,100%);display:flex;flex-direction:column;border-radius:14px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);overflow:hidden}
 ```
 ```diff css/app.css
 -  .doc{padding:22px 20px 16px}.doc h1{font-size:24px;line-height:28px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:minmax(0,1fr);gap:20px}
@@ -582,7 +628,9 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +  .top-acts .seg.atabs{display:flex;order:1;flex:1 0 100%;margin-bottom:8px}.top-acts .seg.atabs .btn{flex:1;justify-content:center;text-align:center}
 ```
 ```diff css/app.css
+-  .ilist{border-right:0;padding:12px 14px 24px}
 -  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{flex-wrap:wrap;gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
++  .ilist{border-right:0;padding:0 0 24px}.ilist>:is(.health,.tabs,label.inc-search){margin-inline:14px}.ilist>.health{margin-top:12px}.inbox{padding-inline:14px}
 +  .doc{padding:16px 14px 16px}.doc h1{font-size:22px;line-height:26px}.facts{gap:14px 22px}.cols{grid-template-columns:1fr;gap:20px}
 ```
 ```diff css/app.css
@@ -672,7 +720,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
 +@container story (max-width: 330px){.actbar .btns.steady{grid-template-columns:minmax(0,1fr);width:100%}.actbar .btns.steady>*{grid-column:1}.steady .amute-wrap>.btn{min-height:36px}.steady .amenu{left:0;width:100%}}
 +@media (max-height:500px){@container story (min-width: 256px) and (max-width: 330px){.actbar{padding:8px 12px}.actbar .btns.steady{grid-template-columns:auto auto auto;gap:6px}.actbar .steady>[data-arg=ack]{grid-column:1}.actbar .steady>.amute-wrap{grid-column:2}.actbar .steady>:is([data-arg=resolved],[data-arg=open]){grid-column:3}.actbar .steady>.btn,.actbar .steady>.amute-wrap>.btn{min-width:0;padding:0 4px;font-size:12.5px;line-height:15px;white-space:normal;text-align:center}.steady .amenu{left:calc(50% - 118px);width:236px}}}
-+@media (max-width:640px){.mutes{margin:-2px 14px 6px}.ilist .mutes{margin:2px 0}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
++@media (max-width:640px){.mutes{margin:-2px 14px 6px}.split2.m-story:has(.steady),.split2.m-story .story:has(.steady){min-height:100%}.dhead .actions{position:relative}.dhead .amute-wrap{position:static}}
 +@container upage (max-width: 760px){.astat:has(.as-qe,.as-qv){overflow-x:auto;scrollbar-width:none}.astat:has(.as-qe,.as-qv)>.as-i:first-child{order:-2}.astat .as-q,.astat .as-qe,.astat .as-qv{order:-1}.astat .as-qe{margin-left:-6px}.astat>.as-hb.mu{display:none}.astat>.as-hb.warn-ink{order:-2;margin-left:0;min-height:44px;outline-offset:-2px}}
 +.a-ep{grid-template-columns:max-content minmax(0,max-content) max-content}.a-ep span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 +@container upage (min-width: 760.02px) and (max-width: 1100px){.astat{overflow-x:auto;scrollbar-width:none}.astat>.as-i:first-child{order:-2}.astat>.as-hb.warn-ink{order:-1;margin-left:0}}
@@ -845,6 +893,13 @@ The fold was a copy of the wide sidebar cut away with `clip-path`, and the rail 
 
 The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes of ARY-133, and then for one flowing paragraph. It is the runbook's own `commandsHTML`: one press copies and a toast says so, the same toast for the next one. The `pre` that a copy without HTTPS selects is not hidden with the rest of the app on a public page, or nothing would be copied. A command is now a `span` with `role="button"` instead of a `button`, because a browser never breaks a button across lines: it wraps at its spaces like the words around it, hover colours all of its pieces, and Enter and Space press it. Its ground is repeated on every piece, and a runbook step with a command has more space between lines. The setup page shows the toast, above the checkbox and Continue. The box of step 1 lost its grey ground so the thin ground of a command shows. The recovery key keeps its box, Copy key and Download. IDs: FR-SETUP-03, FR-INC-08.
 
+## Dialogs and drawers on a touch screen (ARY-143)
+
+On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, the date field looks like the time field, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
+## The incident list of a phone (ARY-144)
+
+On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it was resolved and when it opened on every screen, because the list is sorted by the opening. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is where it was, also when newer ones arrived above it, and is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
+
 ## New files
 
 | File | What it is | IDs |
@@ -867,3 +922,7 @@ The union of the subsets Google served for the prototype's font URL. The local f
 ## Uptime checks on real data (U5)
 
 The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's simulation. Differences from the prototype, all forced by what the hub knows: one probe, the hub, instead of Jakarta and Singapore; the bar is always the last 90 days, one tick a day, with a short grey tick for a day without data, and only the numbers follow 24h, 7d and 90d; the chart always shows 24 hours; the facts are uptime, median and slowest of 24 hours and the certificate, since the hub keeps no downtime minutes; a Slow tab; no Paused badge beside the name, the icon and the words say it. New and Edit gained the timeout, retries, slow limit and HTTP fields in a folded "More options", and Delete. The list no longer repeats `http://` before a target, and in a narrow list a name takes two lines and the Checked column leaves. Where the detail is a sheet it holds the range choice and the 90-day bar, and the four numbers of the strip stand two by two on a phone. On a phone the detail is a step in the browser history, so Back closes it. A minute without the live stream, the status bar says Updating every 5 s instead of Live, and what was read stays on screen. Every list scrolls to its open row only when that row changes, the page is not drawn again under marked text, and a read that began before an action is made again. IDs: FR-CHECK-08, FR-CHECK-09, FR-CHECK-10, FR-INC-08, FR-UI-01.
+
+## Big charts for a finger (ARY-145)
+
+The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.

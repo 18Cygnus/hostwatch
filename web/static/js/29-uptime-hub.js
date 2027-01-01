@@ -215,17 +215,20 @@ function chartHTML(c, series){
   const [from, to] = series ? [series.from, series.to].map(iso => Date.parse(iso)) : [0, 0];
   const lost = series?.down_since ? Math.min(W - 2, Math.max(0, (Date.parse(series.down_since) - from) / (to - from) * W)) : null;
   const latest = c.ms == null ? '' : html` <b class="mono">${fmtMs(c.ms)}</b>`;
-  return html`<div class="chart u-chart"><div class="row"><h3>Response time · last 24 hours</h3><span class="legend"><span><i style="background:var(--c-cpu)"></i>From the hub${latest}</span></span></div>
-    ${!series ? html`<p class="mu">Loading…</p>` : known.length < 2 ? html`<p class="mu">${known.length ? 'Too few results yet to draw a line.' : 'No answer in the last 24 hours to draw.'}</p>` : html`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" aria-label="Response time, last 24 hours">
+  const model = {times: values.map((_, n) => from + n * (series?.step_seconds ?? 0) * 1000), w: W, h: H, lo: 0, hi: top, tick: v => fmtMs(v),
+    series: [{name: 'Response time', path: 'probe', color: 'var(--c-cpu)', values, drawn: values.map(v => fin(v) ? Math.max(.02 * top, v) : null), said: v => fin(v) ? fmtMs(Math.round(v)) : 'no data'}]};
+  const plot = known.length > 1 ? plotModel(`check:${c.id}`, model) : null;
+  return html`<div class="chart u-chart"><div class="row"><h3>Response time · last 24 hours</h3><span class="legend"><span><i style="background:var(--c-cpu)"></i>From the hub${plot ? readSlot(0, model, c.ms == null ? '' : fmtMs(c.ms)) : latest}</span></span></div>
+    ${!series ? html`<p class="mu">Loading…</p>` : known.length < 2 ? html`<p class="mu">${known.length ? 'Too few results yet to draw a line.' : 'No answer in the last 24 hours to draw.'}</p>` : html`<div class="ch-plot" ${plot ? html`data-plot="${plot}"` : ''}><svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img" tabindex="0" data-focus-key="chart" aria-label="Response time, last 24 hours">
       ${[30, 60, 90].map(y => html`<line x1="0" x2="${W}" y1="${y}" y2="${y}" style="stroke:var(--line)" vector-effect="non-scaling-stroke"/>`)}
       ${lost == null ? '' : html`<rect data-m-fade x="${lost.toFixed(1)}" y="0" width="${(W - lost).toFixed(1)}" height="${H}" style="fill:var(--crit);opacity:.08"/>`}
       <g class="draw"><path data-m="probe-area" d="${areaPath(line, W, H)}" style="fill:var(--c-cpu);opacity:.08"/><path data-m="probe-line" d="${linePath(line, W, H)}" fill="none" style="stroke:var(--c-cpu)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></g>
-    </svg><div class="xaxis mono">${[from, from + (to - from) / 3, from + (to - from) * 2 / 3].map(at => html`<span>${clockText(at, hubZone()).slice(0, 5)}</span>`)}<span>now</span></div>`}</div>`;
+    </svg></div><div class="xaxis mono">${[from, from + (to - from) / 3, from + (to - from) * 2 / 3].map(at => html`<span>${clockText(at, hubZone()).slice(0, 5)}</span>`)}<span>now</span></div>`}</div>`;
 }
 function incidentsHTML(c){
   const items = HUB_UPTIME.incidents?.id === c.id ? HUB_UPTIME.incidents.items : null;
   if (!items) return '';
-  const said = i => `${{open: 'Open', ack: 'Acknowledged', resolved: 'Resolved'}[i.status]} · ${agoOf(i.resolved_at ?? i.opened_at)}`;
+  const said = i => `${{open: 'Open', ack: 'Acknowledged', resolved: 'Resolved'}[i.status]} · ${i.resolved_at ? `${agoOf(i.resolved_at)}, opened ` : ''}${agoOf(i.opened_at)}`;
   const inner = i => html`${i.status === 'resolved' ? ICON.ok : ICON[i.severity] ?? ICON.warn}<span><b>${i.title}</b><span>${said(i)}</span></span>`;
   return html`<div class="u-sec"><h3>Incidents from this check</h3>${items.length ? items.map(i => PENDING.has('incidents') ? html`<div class="u-inc">${inner(i)}</div>` : html`<button class="u-inc btn" data-act="toinc" data-arg="${i.id}">${inner(i)}${I.arrow}</button>`) : html`<p class="mu">None so far.</p>`}</div>`;
 }
