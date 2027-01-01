@@ -12,4 +12,6 @@ A domain package, `internal/uplink`. It dials through `netguard`, keeps its stat
 
 One rule decides: the hub has no internet when two machines outside that answered until now fall silent together and nothing outside answers. An address that stays silent while something else answers is dead, and counts no longer. Earlier versions had one exception per case found in review, and each one hid or raised alerts in another case. `TestFR_HUB_05_ARY110_RandomHomes` plays random homes whose truth is known, and holds the rule to it.
 
+The line is asked through addresses only. A lookup that fails says something about names and nothing about the line: when no name of two or more domains can be looked up, the checks of names wait and nothing else does. The two states are kept and told apart, each with its own record in `metrics_meta`. `TestFR_HUB_05_ARY152_RandomHomesWithoutNames` plays the same homes with a DNS that fails.
+
 No new dependency. Binary size: no library is added.

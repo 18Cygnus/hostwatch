@@ -777,6 +777,41 @@ func TestFR_CHECK_12_ARY110_C13_OnlyDNSOutIsTheHubOfflineAndAMissingNameIsNot(t 
 	})
 }
 
+func TestFR_ALERT_05_ARY152_WhatNeedsNoNameGoesOnWhileTheDNSIsOut(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		from := time.Now()
+		h.net.state(func(n *network) { n.noDNS = true })
+		h.run(20 * time.Minute)
+		h.net.state(func(n *network) { n.dead["vps-1"], n.dead["198.51.100.40"], n.dead["site0.example.net"] = true, true, true })
+		h.run(2 * time.Hour)
+		if got := h.incidents(); !slices.Equal(got, []string{"http://198.51.100.40/ open", "vps-1 open"}) {
+			t.Errorf("incidents %q", got)
+		}
+		for _, name := range []string{"vps-1", "198.51.100.40"} {
+			if got := h.since(from, "ntfy.lan", name); len(got) == 0 || got[0].at.Sub(from) > 25*time.Minute {
+				t.Errorf("%s at home %+v", name, got)
+			}
+		}
+		if got := h.since(from, mine, ""); len(got) > 0 {
+			t.Errorf("sent without a name %+v", got)
+		}
+		back := time.Now()
+		h.net.state(func(n *network) { n.noDNS = false })
+		h.run(20 * time.Minute)
+		if got := h.incidents(); len(got) != 3 {
+			t.Errorf("incidents %q", got)
+		}
+		for _, name := range []string{"vps-1", "198.51.100.40", "site0.example.net"} {
+			if got := h.since(back, mine, name); len(got) != 1 || got[0].at.Sub(back) > 5*time.Minute {
+				t.Errorf("%s on the phone %+v", name, got)
+			}
+		}
+		if got := h.since(back, mine, ""); len(got) > 4 {
+			t.Errorf("%d messages at once %+v", len(got), got)
+		}
+	})
+}
+
 func TestFR_ALERT_05_ARY110_C14_AFlappingLineRaisesNothingMoreAndADeadSiteIsStillReported(t *testing.T) {
 	flap := func(c cfg, during func(h *house)) (got []string, extra []message) {
 		settledHouse(t, c, func(h *house) {
