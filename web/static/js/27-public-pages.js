@@ -354,7 +354,7 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const time = ms => `${clockText(ms, zone).slice(0, 5)} ${zoneName(zone)}`;
   const since = iso => `since ${now - Date.parse(iso) < 86400000 ? '' : `${day(iso)} `}${time(Date.parse(iso))}`;
   if (cut) banners.unshift(['warn', 'The hub has no internet.', `Nothing outside your network has answered ${since(hub.offline_since)}. Until something does, servers and checks there are not judged and raise no alert.`]);
-  else if (nameless) banners.unshift(['warn', 'The hub cannot look up names.', `This has failed ${since(hub.dns_failing_since)}. Until it works, checks of a name are not judged and raise no alert; servers and checks of an IP address still are. Check the DNS of the machine the hub runs on.`]);
+  else if (nameless) banners.unshift(['warn', 'The hub cannot look up names.', `This has failed ${since(hub.dns_failing_since)}. Until it works, checks of a name outside your network are not judged and raise no alert; servers and checks of an IP address still are. Check the DNS of the machine the hub runs on.`]);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (failed && !here && (!hub.warnings?.includes('backup_stale') || onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const until = UNTIL[hub.heartbeat?.skipped_reason] ?? 'this is fixed';

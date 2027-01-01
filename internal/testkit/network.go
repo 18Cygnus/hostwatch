@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/net/dns/dnsmessage"
 
+	"github.com/18cygnus/hostwatch/internal/clock"
 	"github.com/18cygnus/hostwatch/internal/netguard"
 )
 
@@ -29,11 +30,13 @@ type nameServer struct {
 	asked  map[string]time.Time
 }
 
-var readResolvConfOutsideSynctest = func() bool {
+var _ = readResolvConfOutsideSynctest()
+
+func readResolvConfOutsideSynctest() error {
 	r := &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) { return nil, net.ErrClosed }}
 	_, err := r.LookupHost(context.Background(), "once.invalid")
-	return err != nil
-}()
+	return err
+}
 
 func Network(answer func(host string) Answer, connect func(context.Context, netip.AddrPort) (net.Conn, error)) *netguard.Guard {
 	s := &nameServer{answer: answer, asked: map[string]time.Time{}}
@@ -71,7 +74,7 @@ func (s *nameServer) serve(c net.Conn) {
 		select {
 		case <-gone:
 			return
-		case <-time.After(wait):
+		case <-clock.After(wait):
 		}
 	}
 	reply := dnsmessage.Message{Header: dnsmessage.Header{ID: header.ID, Response: true, RecursionDesired: true, RecursionAvailable: true}, Questions: []dnsmessage.Question{q}}
@@ -98,7 +101,7 @@ func (s *nameServer) serve(c net.Conn) {
 func (s *nameServer) wait(question string, after time.Duration) time.Duration {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
+	now := clock.Real{}.Now()
 	first, again := s.asked[question]
 	if !again || now.Sub(first) >= max(after, 0)+5*time.Second {
 		first = now

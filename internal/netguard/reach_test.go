@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"net/netip"
 	"testing"
 	"time"
@@ -73,6 +74,41 @@ func TestFR_CHECK_12_ARY110_AMissingNameIsToldFromALookupThatFailed(t *testing.T
 		if !errors.Is(err, c.want) {
 			t.Errorf("%s, dialled: %v, cause %v", name, err, errors.Unwrap(err))
 		}
+		if _, err = g.Lookup(ctx, "gone.test"); !errors.Is(err, c.want) {
+			t.Errorf("%s, looked up: %v, cause %v", name, err, errors.Unwrap(err))
+		}
+	}
+}
+
+func TestFR_CHECK_12_ARY152_ARequestSaysThatItWaitedForTheDNS(t *testing.T) {
+	silent := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	hangs := serve(t, "127.0.0.1", func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	_, port, _ := net.SplitHostPort(hangs.Listener.Addr().String())
+	for name, c := range map[string]struct {
+		resolver *net.Resolver
+		lookup   bool
+	}{
+		"the DNS is silent":  {silent, true},
+		"the site is silent": {fakeDNS(func(string) []string { return []string{"127.0.0.1"} }), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := PermitLoopback()
+			g.resolver = c.resolver
+			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, "GET", "http://site.test:"+port, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = g.Do(req, Options{})
+			var failed *Error
+			if errors.Is(err, ErrLookup) != c.lookup || !errors.As(err, &failed) || failed.Code != Timeout {
+				t.Errorf("%v, cause %v", err, errors.Unwrap(err))
+			}
+		})
 	}
 }
 

@@ -357,7 +357,9 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 		u.restore()
 	}
 	if mute {
-		u.names(true)
+		if found != busy {
+			u.names(true)
+		}
 		return true, false
 	}
 	u.mu.Lock()
@@ -447,19 +449,21 @@ func (u *Uplink) judge(q question) finding {
 	alone := len(u.asks) == 0
 	u.mu.Unlock()
 	list, fresh := choose(all, q)
-	_, machines := choose(all, question{})
 	switch last := lastProof(all); {
 	case alone:
 		return cannotTell
 	case last > u.clockAt(q.after):
 		return reached
 	case fresh > 1 || fresh == 1 && !q.old:
+		return u.ask(list, q.after)
 	case fresh == 0 && q.old || !u.unnamed(all):
 		return cannotTell
-	case machines < 2 && last > u.clockAt(u.Timers.Elapsed()-overdue):
-		return reached
 	}
-	return u.ask(list, q.after)
+	found := u.ask(list, q.after)
+	if found == silent && lastProof(all) > u.clockAt(u.Timers.Elapsed()-overdue) {
+		return busy
+	}
+	return found
 }
 
 func choose(all []witness, q question) (out []witness, fresh int) {
@@ -957,7 +961,7 @@ func (u *Uplink) names(gone bool) {
 	if !gone && u.mute {
 		u.mute, u.namedAt = false, u.Timers.Elapsed()
 	}
-	if u.nameless == gone || gone && u.down || u.ctx.Err() != nil {
+	if u.nameless == gone || gone && !u.mute || u.ctx.Err() != nil {
 		return
 	}
 	u.nameless = gone

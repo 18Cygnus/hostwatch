@@ -23,7 +23,8 @@ const errorWord = r => r.error === 'status' && r.status_code ? `status ${r.statu
 const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : r.error === 'tls' ? `${CHECK_ERRORS.tls[1]}, check the certificate` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
 const replyText = (type, r) => `${type === 'http' ? r.status_code : type === 'tcp' ? 'connected' : 'reply'} · ${fmtMs(r.latency_ms)}`;
 const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'manual';
-const nameless = c => c.config_error === 'hub_offline' && !!STORE.state.hub?.dns_failing_since;
+const isAddress = target => /^(\w+:\/\/)?(\[|\d+(\.\d+){3}(?![\w.-])|[\da-f]*:[\da-f]*:)/i.test(target);
+const nameless = c => c.config_error === 'hub_offline' && !!STORE.state.hub?.dns_failing_since && !isAddress(c.target);
 const wordOf = c => nameless(c) ? NO_DNS : HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
 function checkRow(c){
   const word = wordOf(c);

@@ -334,6 +334,11 @@ func (w *world) oneServerOutside() {
 		w.targets = append(w.targets, &target{name: "agent-a", machine: "a", host: true, key: "agent-a"})
 	}
 	w.away = nil
+	for i, a := range w.agents {
+		if a.name == "agent-a" {
+			w.agents[i].ip = machines["a"][0]
+		}
+	}
 	for _, t := range w.targets {
 		if t.machine == "a" {
 			t.died = 0
@@ -571,7 +576,7 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 		}
 		var steps []step
 		set := func(at time.Duration, f func(n *network)) { steps = append(steps, step{at, func() { h.net.state(f) }}) }
-		h.net.state(func(n *network) { n.router, n.dns = w.router, w.how })
+		h.net.state(func(n *network) { n.router, n.dns, n.quick = w.router, w.how, w.how.quick || len(w.primary) == 0 })
 		if w.missed {
 			h.config("UPDATE notification_channels SET last_error = 'connect_failed', last_error_at = last_success_at + 1")
 		}

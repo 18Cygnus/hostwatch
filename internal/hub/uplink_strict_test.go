@@ -62,10 +62,10 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			continue
 		}
 		from := t.died
-		if !t.host {
+		if only := w.single && t.machine == "a"; !t.host || only {
 			for range 9 {
 				for _, b := range w.dns {
-					if muted(w.dns, t.key, b.from) && strings.HasSuffix(t.key, b.domain) && b.from < from+w.usually(t)+20*time.Second && b.to > from {
+					if (only && b.domain == "" || muted(w.dns, t.key, b.from) && strings.HasSuffix(t.key, b.domain)) && b.from < from+w.usually(t)+20*time.Second && b.to > from {
 						from = b.to
 					}
 				}
