@@ -28,7 +28,7 @@ The current version is `0.1.0`, the first one that is not an alpha or a release 
 
 The first two are explained under [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet).
 
-Releases are not signed. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
+Releases after 0.1.0 are signed, and you can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
 The code and these pages are written by AI agents under the owner's review, see [How this is built](#how-this-is-built).
 
@@ -63,6 +63,16 @@ curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/ho
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
+
+You may skip this. From the release after 0.1.0 on, you can also check that the archive was built by the release workflow of this project. It needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer, and no GitHub account:
+
+```sh
+curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_$VERSION.sigstore.json
+gh attestation verify hostwatch_${VERSION}_linux_$ARCH.tar.gz --bundle hostwatch_$VERSION.sigstore.json --repo 18Cygnus/hostwatch \
+  --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v$VERSION
+```
+
+It prints `✓ Verification succeeded!`. If it says the verification failed, do not install the file. [What this does and does not show](docs/deploy/agent.md#check-who-built-a-release).
 
 Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks); the Compose file does this by itself.
 
