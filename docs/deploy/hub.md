@@ -308,7 +308,7 @@ The line can be there while the DNS of the hub is not, for example when the reso
 - checks of a name outside your network are not judged: no result is stored, their state and uptime stay, and no alert is opened. They run again within about half a minute after the DNS is back. A site that died meanwhile gets its alert then;
 - servers that report to the hub and checks of an IP address do not need names. They are judged as always, unless they are on the only machine outside that still answered: the alert about that one comes after the DNS is back, see the [limits above](#when-the-hub-loses-its-internet);
 - checks on your home network are judged as always too. When the resolver that fails also knows the names of your home network, a check such as `http://nas.lan/` cannot find its target and alerts. A check of the IP address does not;
-- a message to a channel with a name waits without using up a retry while that name cannot be looked up, and goes out within about a minute after it can. That is so for ntfy.sh or Telegram, and for a channel at home whose name has gone as well. When only the DNS of that channel fails, or every name the hub knows is under one domain, it can take 5 minutes more, because the hub asks for a name that stays away less and less often. A channel whose name can be looked up, or that you gave as an IP address, gets its message at once;
+- a message to a channel with a name waits without using up a retry while that name cannot be looked up, and goes out within about a minute after it can. That is so for ntfy.sh or Telegram, for a channel at home whose name has gone as well, and when only the DNS of that channel fails. A channel whose name can be looked up, or that you gave as an IP address, gets its message at once;
 - your heartbeat service gets no call either, and reports the hub as down after its grace time;
 - the page shows a banner that says so, and the event list gets one line when it starts and one when it ends. From 3 minutes on you get one message about it afterwards, under the same rules as after an outage of the internet.
 
@@ -316,16 +316,16 @@ What the hub asks stays small, also with many checks, so that a resolver with a 
 
 - a check whose name cannot be looked up while the hub knows that its DNS or its line is out is not tried a second time, and runs again after 5 to 10 minutes, or about 20 seconds after that ends;
 - to see whether the DNS is back, the hub looks up 4 names every 10 seconds. It looks up at most 16 names at once, also when it renews the addresses of your names once an hour;
-- a single name that fails is asked for after 10 seconds, then less and less often, down to once in 5 minutes. When another name comes back, it is asked for at once;
-- checks that fail within 5 seconds of each other ask together whether the line is there. The hub opens at most 8 connections in 10 seconds for this, and none while all is well.
+- the name of a channel or of the heartbeat that fails is asked for every 30 seconds. The name of a site is asked for by its own check only;
+- to see whether the line is there, the hub opens at most 8 connections in 10 seconds, and none while all is well.
 
-With 200 checks of names every minute that is about 400 questions a minute while all is well, and about 300 while the DNS is out. Only the first minute of an outage has more, because each check then still makes all its tries. A search domain in `/etc/resolv.conf` doubles the questions for a name that fails.
+With 200 checks of names every minute that is about 400 questions a minute while all is well, and about 300 while the DNS is out. Only the first minute of an outage has more, because each check then still makes all its tries. A search domain in `/etc/resolv.conf` doubles the questions for a name that fails. With more than one name server there, each of them gets these questions.
 
 Its limits:
 
 - A check on your home network that redirects to a name outside is judged by its own name, so it fails and alerts while the DNS is out.
 - When only the DNS of one domain fails, the checks of its names fail and alert as usual. When every name the hub knows is under one domain, it cannot tell its own DNS from the DNS of that domain, and does the same. A name under another domain, such as a heartbeat service, avoids this.
-- When two domains share one DNS provider, the hub knows no other, and that provider fails, it looks like the DNS of the hub, and those sites raise no alert until it is back.
+- When the DNS of two domains fails at the same time, for example because they share one provider, and the hub knows no other, it looks like the DNS of the hub, and those sites raise no alert until one of the two is back. That is so too when the first one failed long before.
 - A name that is still answered from a cache or from `/etc/hosts` counts as a DNS that works. Until the cache forgets it, a site whose name is already forgotten can be reported.
 - A message to a channel whose domain never comes back waits until you change or turn off the channel. Its last error is on the page of the channel.
 

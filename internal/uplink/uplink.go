@@ -898,26 +898,29 @@ func sample(all []witness, most int, order func(witness) time.Duration) (hosts [
 }
 
 func (u *Uplink) due(all []witness) (ask []string) {
+	var later []string
 	now, oldest := u.Timers.Elapsed(), func(w witness) time.Duration { return u.looked[w.Host].asked }
 	if u.mute {
 		ask = sample(all, few, oldest)
 	}
-	for _, primary := range []bool{true, false} {
-		for _, w := range slices.SortedStableFunc(slices.Values(all), func(a, b witness) int { return cmp.Compare(oldest(a), oldest(b)) }) {
-			l, wait := u.looked[w.Host], relearn
-			switch {
-			case !w.named || w.Primary != primary || u.mute && !primary || slices.Contains(ask, w.Host):
-				continue
-			case w.ips == nil || primary && (l.lost || u.down):
-				wait = redial
-			case primary && w.Failed > max(w.Answered, l.heard):
-				wait = 0
-			}
-			if l.asked == 0 && w.ips == nil || now-l.asked >= wait {
-				ask = append(ask, w.Host)
-			}
+	for _, w := range slices.SortedStableFunc(slices.Values(all), func(a, b witness) int { return cmp.Compare(oldest(a), oldest(b)) }) {
+		l, before := u.looked[w.Host]
+		wait := relearn
+		switch {
+		case !before && w.ips == nil, w.Primary && !l.lost && w.Failed > max(w.Answered, l.heard):
+			wait = 0
+		case w.ips == nil, w.Primary && (l.lost || u.down):
+			wait = redial
+		}
+		switch {
+		case !w.named || now-l.asked < wait || slices.Contains(slices.Concat(ask, later), w.Host):
+		case w.Primary:
+			ask = append(ask, w.Host)
+		case !u.mute:
+			later = append(later, w.Host)
 		}
 	}
+	ask = append(ask, later...)
 	return ask[:min(atOnce, len(ask))]
 }
 

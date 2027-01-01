@@ -78,7 +78,7 @@ func (w *world) budget(o outcomeOf) (wrong []string) {
 			until = w.end
 		}
 		switch {
-		case strings.Contains(line, "lost its internet") && len(machines) > 0 && w.downDuring(at-time.Minute, until) == 0:
+		case strings.Contains(line, "lost its internet") && len(machines) > 0 && w.downDuring(at-time.Minute, until+20*time.Second) == 0:
 			say("h: lost its internet at %d while the line is there and somebody answers", int(at.Seconds()))
 		case strings.Contains(line, "back online") && len(machines) > 0 && (len(machines) > 1 || w.domains(at) > 1) && w.downDuring(at-30*time.Second, at+30*time.Second) == time.Minute:
 			say("h: back online at %d while the line is out", int(at.Seconds()))
