@@ -212,7 +212,7 @@ func answerDNS(c net.Conn, table map[string][]string, delay time.Duration) {
 
 func prober() *Prober {
 	p := New(testkit.Guard(), clock.Real{})
-	p.routed = func() bool { return true }
+	p.Routed = func() bool { return true }
 	return p
 }
 

@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,12 +11,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -40,7 +43,7 @@ import (
 var lanNames = map[string]string{"nas.lan": "10.9.1.9", "ntfy.lan": "10.9.1.8"}
 
 var publicNames = map[string]string{
-	"beat.example.com": "198.51.100.21", "ntfy.example.com": "198.51.100.20",
+	"vps.example.com": "198.51.100.30", "beat.example.com": "198.51.100.21", "ntfy.example.com": "198.51.100.20",
 	"push.example.org": "198.51.100.22", "site0.example.net": "198.51.100.10", "site1.example.net": "198.51.100.11", "site2.example.net": "198.51.100.12",
 	"vps.example.net": "198.51.100.30", "alias.example.net": "198.51.100.30",
 	"app0.example.net": "198.51.100.30", "app1.example.net": "198.51.100.30", "app2.example.net": "198.51.100.30",
@@ -57,6 +60,9 @@ const tailscaleAtHome = "100.64.0.8"
 
 type network struct {
 	mu                   sync.Mutex
+	guard                *netguard.Guard
+	prober               *check.Prober
+	phone                *phone
 	down, noDNS, noRoute bool
 	router               bool
 	loss                 func() bool
@@ -66,11 +72,30 @@ type network struct {
 	heals                string
 	mute                 []string
 	early                bool
+	dns
+}
+
+type dns struct {
+	quick, home bool
+	slow        time.Duration
 }
 
 type dialled struct {
 	at      time.Time
 	address string
+}
+
+func newNetwork() *network {
+	n := &network{dead: map[string]bool{}}
+	n.phone = &phone{}
+	n.guard = testkit.Network(n.answer, n.connect)
+	n.prober = check.New(n.guard, clock.Real{})
+	n.prober.Routed = func() bool {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return !n.noRoute
+	}
+	return n
 }
 
 func (n *network) state(f func(n *network)) {
@@ -79,22 +104,27 @@ func (n *network) state(f func(n *network)) {
 	f(n)
 }
 
-func (n *network) resolve(host string) (netip.Addr, error) {
+func (n *network) answer(host string) (a testkit.Answer) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if ip, err := netip.ParseAddr(host); err == nil {
-		return ip, nil
-	}
+	out := n.down && !n.early || n.noDNS || n.noRoute || slices.ContainsFunc(n.mute, func(domain string) bool { return strings.HasSuffix(host, domain) })
 	if ip := lanNames[host]; ip != "" {
-		return netip.MustParseAddr(ip), nil
+		a.IPs, out = []netip.Addr{netip.MustParseAddr(ip)}, n.home && (n.noDNS || slices.Contains(n.mute, ""))
+	} else {
+		a.After = n.slow
 	}
-	if n.down && !n.early || n.noDNS || n.noRoute || slices.ContainsFunc(n.mute, func(domain string) bool { return strings.HasSuffix(host, domain) }) {
-		return netip.Addr{}, netguard.ErrLookup
+	for _, names := range []map[string]string{publicNames, publicNames6} {
+		if ip := names[host]; ip != "" {
+			a.IPs = append(a.IPs, netip.MustParseAddr(ip))
+		}
 	}
-	if ip := publicNames[host]; ip != "" {
-		return netip.MustParseAddr(ip), nil
+	if a.Fails = out; out {
+		a.After = testkit.Never
+		if n.quick {
+			a.After = 0
+		}
 	}
-	return netip.Addr{}, netguard.ErrNoSuchName
+	return a
 }
 
 func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
@@ -112,75 +142,78 @@ func (n *network) answers(host string, ip netip.Addr) (ok bool, rejected bool) {
 	return true, false
 }
 
-func (n *network) lookup(ctx context.Context, host string) ([]netip.Addr, error) {
-	ip, err := n.resolve(host)
-	if err != nil {
-		if errors.Is(err, netguard.ErrLookup) {
-			<-ctx.Done()
-		}
-		return nil, err
-	}
-	if second := publicNames6[host]; second != "" {
-		return []netip.Addr{ip, netip.MustParseAddr(second)}, nil
-	}
-	return []netip.Addr{ip}, nil
+func (n *network) dial(ctx context.Context, address string) (net.Conn, error) {
+	n.state(func(n *network) { n.dials = append(n.dials, dialled{time.Now(), address}) })
+	return n.guard.Dial(ctx, address)
 }
 
-type fakeConn struct {
+type wire struct {
 	net.Conn
 	remote net.Addr
 }
 
-func (c fakeConn) RemoteAddr() net.Addr { return c.remote }
-func (c fakeConn) Close() error         { return nil }
+func (w wire) RemoteAddr() net.Addr { return w.remote }
 
-func (n *network) dial(ctx context.Context, address string) (net.Conn, error) {
-	host, port, _ := net.SplitHostPort(address)
-	n.state(func(n *network) { n.dials = append(n.dials, dialled{time.Now(), address}) })
-	ip, err := n.resolve(host)
-	if err != nil {
-		<-ctx.Done()
-		return nil, err
-	}
-	ok, rejected := n.answers(host, ip)
-	if rejected {
-		return nil, errors.New("unreachable")
-	}
-	if !ok {
+func (n *network) connect(ctx context.Context, to netip.AddrPort) (net.Conn, error) {
+	ok, rejected := n.answers("", to.Addr())
+	switch {
+	case rejected:
+		return nil, os.NewSyscallError("connect", syscall.EHOSTUNREACH)
+	case !ok:
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
 	time.Sleep(20 * time.Millisecond)
-	p, _ := strconv.Atoi(port)
-	return fakeConn{remote: net.TCPAddrFromAddrPort(netip.AddrPortFrom(ip, uint16(p)))}, nil
+	client, server := net.Pipe()
+	go n.serve(server)
+	return wire{client, net.TCPAddrFromAddrPort(to)}, nil
+}
+
+func (n *network) serve(c net.Conn) {
+	defer c.Close()
+	r := bufio.NewReader(c)
+	req, err := http.ReadRequest(r)
+	if err != nil {
+		return
+	}
+	body, _ := io.ReadAll(req.Body)
+	host := netguard.HostOf("http://" + req.Host)
+	hangs := false
+	n.state(func(n *network) { hangs = n.dead[host] })
+	if hangs {
+		io.Copy(io.Discard, r)
+		return
+	}
+	switch {
+	case req.Method == http.MethodPost:
+		n.phone.mu.Lock()
+		n.phone.messages = append(n.phone.messages, message{time.Now(), host, req.Header.Get("Title"), string(body), req.Header.Get("Priority")})
+		n.phone.mu.Unlock()
+	case strings.HasPrefix(req.URL.Path, "/ping/"):
+		n.state(func(n *network) { n.beats++ })
+	}
+	io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 }
 
 func (n *network) probe(ctx context.Context, s check.Spec) check.Result {
 	host := netguard.HostOf(s.Target)
-	ip, err := n.resolve(host)
-	if errors.Is(err, netguard.ErrNoSuchName) {
-		return check.Result{Error: check.DNS}
+	ip, err := netip.ParseAddr(host)
+	n.state(func(n *network) {
+		if n.heals == host && n.down {
+			n.heals = ""
+			time.AfterFunc(s.Timeout/2, func() { n.state(func(n *network) { n.down = false }) })
+		}
+	})
+	if s.Type != check.ICMP || err != nil {
+		return n.prober.Probe(ctx, s)
 	}
-	if err != nil {
-		time.Sleep(s.Timeout)
-		return check.Result{Error: check.Timeout, Unanswered: true, Lookup: true}
-	}
-	n.mu.Lock()
-	noRoute := n.noRoute && netguard.Beyond(ip)
-	n.mu.Unlock()
 	ok, rejected := n.answers(host, ip)
 	switch {
-	case noRoute && s.Type == check.ICMP:
+	case !n.prober.Routed() && netguard.Beyond(ip):
 		return check.Result{Error: check.HubOffline, Unanswered: true}
 	case rejected:
 		return check.Result{Error: check.Unreachable, Unanswered: true}
 	case !ok:
-		n.state(func(n *network) {
-			if n.heals == host {
-				n.heals = ""
-				time.AfterFunc(s.Timeout/2, func() { n.state(func(n *network) { n.down = false }) })
-			}
-		})
 		time.Sleep(s.Timeout)
 		return check.Result{Error: check.Timeout, Unanswered: true}
 	}
@@ -195,30 +228,8 @@ type message struct {
 }
 
 type phone struct {
-	n        *network
 	mu       sync.Mutex
 	messages []message
-}
-
-func (p *phone) Do(req *http.Request, _ netguard.Options) (*http.Response, error) {
-	host := req.URL.Hostname()
-	ip, err := p.n.resolve(host)
-	ok := err == nil
-	if ok {
-		ok, _ = p.n.answers(host, ip)
-	}
-	if !ok {
-		return nil, &netguard.Error{Code: netguard.ConnectFailed}
-	}
-	if req.Method == http.MethodGet {
-		p.n.state(func(n *network) { n.beats++ })
-	} else {
-		body, _ := io.ReadAll(req.Body)
-		p.mu.Lock()
-		p.messages = append(p.messages, message{time.Now(), host, req.Header.Get("Title"), string(body), req.Header.Get("Priority")})
-		p.mu.Unlock()
-	}
-	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(""))}, nil
 }
 
 func (p *phone) on(channel string) (out []message) {
@@ -288,8 +299,8 @@ func newHouse(t *testing.T, c cfg) *house {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := &network{dead: map[string]bool{}}
-	h := &house{t: t, db: db, key: key, net: n, phone: &phone{n: n}, cfg: c}
+	n := newNetwork()
+	h := &house{t: t, db: db, key: key, net: n, phone: n.phone, cfg: c}
 	now := time.Now().Unix()
 	h.config("UPDATE hub_settings SET created_at = ?1, setup_completed_at = ?1, public_url = 'https://hub.example', timezone = 'UTC'", now)
 	h.config("UPDATE backup_settings SET last_success_at = ?", now+10*86400)
@@ -364,14 +375,14 @@ func (h *house) start() {
 	h.ctx, h.stop = ctx, stop
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	timers, publish := clock.RealTimers(), func(string, any) {}
-	outbox := notify.NewOutbox(h.db, h.key, h.phone, publish, &h.wall, log)
+	outbox := notify.NewOutbox(h.db, h.key, h.net.guard, publish, &h.wall, log)
 	up, err := uplink.New(ctx, uplink.Options{DB: h.db, Clock: &h.wall, Timers: timers, Witnesses: witnesses(h.db, h.key),
 		Returned: func() {
 			if !h.cfg.blind {
 				outbox.Wake()
 			}
 		},
-		Dial: h.net.dial, Lookup: h.net.lookup, Publish: publish, Log: log,
+		Dial: h.net.dial, Lookup: h.net.guard.Lookup, Publish: publish, Log: log,
 		Routed: func() bool {
 			h.net.mu.Lock()
 			defer h.net.mu.Unlock()
@@ -390,7 +401,7 @@ func (h *house) start() {
 		outbox.Blind, outbox.Reach = up.Blind, up.Reach
 	}
 	h.sched = check.NewScheduler(ctx, options)
-	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.phone, Publish: publish, Clock: &h.wall, Log: log,
+	pinger := &heartbeat.Sender{DB: h.db, Key: h.key, Client: h.net.guard, Publish: publish, Clock: &h.wall, Log: log,
 		Health: func(context.Context) (string, error) { return "", nil }}
 	h.work = sync.WaitGroup{}
 	for _, run := range []func(){
@@ -472,7 +483,7 @@ func (h *house) halt() {
 
 func (h *house) close() {
 	h.halt()
-	time.Sleep(5 * time.Second)
+	time.Sleep(time.Minute)
 }
 
 func (h *house) run(d time.Duration) {

@@ -26,7 +26,7 @@ func TestFR_CHECK_06_ARY110_AProbeSaysWhetherItWasUnansweredAndWhetherTheLookupF
 		return nil, errors.New("no name server")
 	}}
 	p := New(testkit.Guard(), clock.Real{})
-	p.routed = func() bool { return true }
+	p.Routed = func() bool { return true }
 	for _, c := range []struct {
 		spec               Spec
 		unanswered, lookup bool

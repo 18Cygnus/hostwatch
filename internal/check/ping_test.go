@@ -428,7 +428,7 @@ func TestFR_CHECK_05_06_ASendRefusedForWantOfARouteIsTheHubsProblem(t *testing.T
 	} {
 		n := &network{send: c.send, answer: echoBack(ipv4.ICMPTypeEchoReply)}
 		p := pinging(n)
-		p.routed = func() bool { return c.routed }
+		p.Routed = func() bool { return c.routed }
 		if got := p.Probe(t.Context(), pingSpec("203.0.113.9")); got.Error != c.reason {
 			t.Error(name, got.Error, "want", c.reason)
 		}

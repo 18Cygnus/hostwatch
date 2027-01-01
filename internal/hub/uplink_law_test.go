@@ -31,6 +31,7 @@ type street struct {
 	cuts     []span
 	restarts []time.Duration
 	dns      []blackout
+	how      dns
 	end      time.Duration
 }
 
@@ -132,7 +133,10 @@ func (s *street) withoutNames(seed uint64) *street {
 		return s
 	}
 	last := time.Duration(0)
-	s.dns, last = blackouts(rand.New(rand.NewPCG(seed, 152)), 2*time.Minute, s.cuts)
+	r := rand.New(rand.NewPCG(seed, 152))
+	s.how = someDNS(r)
+	s.dns, last = blackouts(r, 2*time.Minute, s.cuts)
+	s.how.takeHome(s.dns)
 	s.end = max(s.end, last+5*time.Minute)
 	for _, m := range s.houses {
 		for _, d := range m.deaths {
@@ -179,7 +183,7 @@ func (s *street) String() string {
 			}
 		}
 	}
-	fmt.Fprintf(&b, "\n  line out %v, names out %v, hub restarts %v", s.cuts, s.dns, s.restarts)
+	fmt.Fprintf(&b, "\n  line out %v, DNS %+v, names out %v, hub restarts %v", s.cuts, s.how, s.dns, s.restarts)
 	return b.String()
 }
 
@@ -277,6 +281,7 @@ func deathsOneByOne(t *testing.T, runs int, newStreet func(seed uint64) *street)
 				h.config("UPDATE alert_rules SET params_json = ?, remind_every_seconds = 0 WHERE kind = 'check_failing'", fmt.Sprintf(`{"fail_count":%d,"recover_count":1}`, s.fails))
 				h.config("UPDATE alert_rules SET remind_every_seconds = 0 WHERE kind = 'host_offline'")
 				h.config("UPDATE hub_settings SET group_interval_seconds = 0")
+				h.net.state(func(n *network) { n.dns = s.how })
 				type step struct {
 					at time.Duration
 					do func()

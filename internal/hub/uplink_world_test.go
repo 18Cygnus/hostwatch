@@ -41,6 +41,9 @@ type world struct {
 	off      time.Duration
 	away     []span
 	dns      []blackout
+	how      dns
+	missed   bool
+	single   bool
 	end      time.Duration
 	warm     time.Duration
 }
@@ -50,6 +53,7 @@ type span struct{ from, to time.Duration }
 type blackout struct {
 	span
 	domain string
+	home   bool
 }
 
 type told struct {
@@ -256,7 +260,7 @@ func blackouts(r *rand.Rand, warm time.Duration, cuts []span) (out []blackout, l
 	at := warm
 	for range 1 + r.IntN(2) {
 		at += between(r, 0, 4*time.Minute)
-		b := blackout{span{at, at + lasts()}, pick(r, "", "", ".example.com", ".example.net")}
+		b := blackout{span: span{at, at + lasts()}, domain: pick(r, "", "", ".example.com", ".example.net")}
 		if len(cuts) > 0 && r.IntN(2) == 0 {
 			c := pick(r, cuts...)
 			b.from = max(warm, c.from+pick(r, 0, between(r, -2*time.Minute, 2*time.Minute)))
@@ -273,7 +277,16 @@ func (w *world) withoutNames() *world {
 	}
 	r := rand.New(rand.NewPCG(w.seed, 152))
 	last := time.Duration(0)
-	w.dns, last = blackouts(r, w.warm, w.cuts)
+	w.how = someDNS(r)
+	if w.single = r.IntN(6) == 0; w.single {
+		w.oneServerOutside()
+	}
+	first := w.warm
+	if w.missed = r.IntN(4) == 0; w.missed {
+		first += 17 * time.Minute
+	}
+	w.dns, last = blackouts(r, first, w.cuts)
+	w.how.takeHome(w.dns)
 	w.end = max(w.end, last+5*time.Minute)
 	if t, b := pick(r, w.targets...), pick(r, w.dns...); t.machine != "den" && r.IntN(3) > 0 {
 		at := between(r, b.from, b.to)
@@ -291,10 +304,47 @@ func (w *world) withoutNames() *world {
 	return w
 }
 
+func someDNS(r *rand.Rand) dns {
+	return dns{quick: r.IntN(2) == 0, home: r.IntN(4) == 0, slow: pick(r, 0, 0, 0, 4*time.Second, 5*time.Second, 8*time.Second)}
+}
+
+func (d dns) takeHome(out []blackout) {
+	for i := range out {
+		out[i].home = d.home && out[i].domain == ""
+	}
+}
+
+func (w *world) oneServerOutside() {
+	outside := func(machine string) bool { return machine != "a" && machine != "nas" }
+	w.heartbeat, w.channels, w.lateness, w.late = "", []string{"http://vps.example.com", "http://ntfy.lan"}, "", 0
+	w.primary = []*target{{name: "channel", machine: "a", key: "vps.example.com", named: true}}
+	w.targets = slices.DeleteFunc(w.targets, func(t *target) bool { return outside(t.machine) })
+	w.checks = slices.DeleteFunc(w.checks, func(c string) bool {
+		return !slices.ContainsFunc(w.targets, func(t *target) bool { return !t.host && t.name == strings.TrimPrefix(c, "ping ") })
+	})
+	w.agents = slices.DeleteFunc(w.agents, func(a agent) bool {
+		return !slices.ContainsFunc(w.targets, func(t *target) bool { return t.name == a.name })
+	})
+	if !slices.ContainsFunc(w.targets, func(t *target) bool { return t.key == "app0.example.net" }) {
+		w.checks = append(w.checks, "http://app0.example.net/")
+		w.targets = append(w.targets, &target{name: "http://app0.example.net/", machine: "a", key: "app0.example.net", named: true})
+	}
+	if !slices.ContainsFunc(w.targets, func(t *target) bool { return t.name == "agent-a" }) {
+		w.agents = append(w.agents, agent{name: "agent-a", ip: machines["a"][0], queued: true})
+		w.targets = append(w.targets, &target{name: "agent-a", machine: "a", host: true, key: "agent-a"})
+	}
+	w.away = nil
+	for _, t := range w.targets {
+		if t.machine == "a" {
+			t.died = 0
+		}
+	}
+}
+
 func muted(dns []blackout, key string, at time.Duration) bool {
 	_, err := netip.ParseAddr(key)
-	return err != nil && !strings.HasSuffix(key, ".lan") && slices.ContainsFunc(dns, func(b blackout) bool {
-		return b.from <= at && at < b.to && strings.HasSuffix(key, b.domain)
+	return err != nil && slices.ContainsFunc(dns, func(b blackout) bool {
+		return b.from <= at && at < b.to && strings.HasSuffix(key, b.domain) && (b.home || !strings.HasSuffix(key, ".lan"))
 	})
 }
 
@@ -344,7 +394,10 @@ func (w *world) bound(t *target) time.Duration {
 	}
 	limit += w.confusion(t)
 	out := w.cuts
-	if !t.host {
+	switch {
+	case w.single && t.machine == "a":
+		out = union(w.cuts, slices.DeleteFunc(slices.Clone(w.dns), func(b blackout) bool { return b.domain != "" && !strings.HasSuffix(t.key, b.domain) }), "any.example.net")
+	case !t.host:
 		out = union(w.cuts, w.dns, t.key)
 	}
 	to := from + limit
@@ -409,6 +462,9 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 			start = c.from
 		}
 	}
+	if w.single {
+		return t.machine == "a"
+	}
 	return slices.ContainsFunc(w.primary, func(p *target) bool { return w.independent(p, t) && (p.died == 0 || p.died > start) })
 }
 
@@ -422,6 +478,10 @@ func (w *world) onlyItsNameFails(t *target, at time.Duration) bool {
 			return o.named && o.key != "nas.lan" && domainOf(o.key) != domainOf(t.key) && (o.died == 0 || o.died > at) &&
 				!slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain != "" && strings.HasSuffix(o.key, b.domain) && b.from < at })
 		})
+}
+
+func (w *world) recentlyMuted(t *target, at time.Duration) bool {
+	return overlap(union(nil, w.dns, t.key), at-time.Duration(w.fails*w.interval+12*w.retries+60)*time.Second, at) > 0
 }
 
 func domainOf(name string) string {
@@ -472,7 +532,7 @@ func (w *world) story() string {
 	for _, a := range w.agents {
 		fmt.Fprintf(&s, "\n  %s reports from %s", a.name, a.ip)
 	}
-	s.WriteString("\n  names out")
+	fmt.Fprintf(&s, "\n  DNS %+v, missed a message %v, one server outside %v, names out", w.how, w.missed, w.single)
 	for _, b := range w.dns {
 		fmt.Fprintf(&s, " %s-%s%s", sec(b.from), sec(b.to), b.domain)
 	}
@@ -511,7 +571,10 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 		}
 		var steps []step
 		set := func(at time.Duration, f func(n *network)) { steps = append(steps, step{at, func() { h.net.state(f) }}) }
-		h.net.state(func(n *network) { n.router = w.router })
+		h.net.state(func(n *network) { n.router, n.dns = w.router, w.how })
+		if w.missed {
+			h.config("UPDATE notification_channels SET last_error = 'connect_failed', last_error_at = last_success_at + 1")
+		}
 		for _, c := range w.cuts {
 			set(c.from, func(n *network) { n.down = true })
 			set(c.to, func(n *network) { n.down = false })
@@ -602,7 +665,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if t.machine == "den" && slices.ContainsFunc(w.away, func(a span) bool { return a.from < i.opened && i.opened < a.to+w.offline+2*time.Minute }) {
 				continue
 			}
-			if w.onlyItsNameFails(t, i.opened) {
+			if w.onlyItsNameFails(t, i.opened) || t.key == "nas.lan" && w.how.home && w.recentlyMuted(t, i.opened) {
 				continue
 			}
 			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) && !(t.host && w.noTimeToConnect(i.opened)) {
@@ -630,7 +693,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 				return false
 			}
 			if host == "ntfy.lan" {
-				return true
+				return !muted(w.dns, host, at)
 			}
 			late := w.late > 0 && w.lateness == host && at >= w.cuts[len(w.cuts)-1].from && at < w.cuts[len(w.cuts)-1].to+w.late
 			return !late && !muted(w.dns, host, at) && (self.died == 0 || at < self.died) && w.downDuring(at, at+time.Second) == 0
@@ -707,7 +770,7 @@ func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
 					wrong = append(wrong, fmt.Sprintf("d: without a witness %v %v, without the guard %v %v", o.incidents, o.told, before.incidents, before.told))
 				}
 			} else {
-				wrong = w.judge(o)
+				wrong = append(w.judge(o), w.strict(o)...)
 			}
 			limits := 0
 			for _, s := range wrong {
