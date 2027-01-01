@@ -1321,16 +1321,82 @@ func TestFR_CHECK_12_ARY110_WhenOneDomainIsAllTheHubKnowsItsAddressesAreAskedIns
 	}
 }
 
-func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *testing.T) {
+func offlineByName(t *testing.T, r *rig, machine string) []Witness {
+	t.Helper()
+	r.wire.names["push.mine.test"], r.wire.names["site.mine.test"], r.wire.names["site.other"] = "203.0.113.7", machine, "203.0.113.10"
+	mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
+	r.only(append(mine, Witness{Host: "site.other", Port: "80"})...)
+	r.up()
+	clear(r.wire.names)
+	if !r.fails("site.other", true) {
+		t.Fatal("not offline")
+	}
+	return mine
+}
+
+func TestFR_CHECK_12_ARY123_OnlyANameEndsAnOutageOfNames(t *testing.T) {
+	for name, c := range map[string]struct {
+		answers string
+		offline bool
+	}{
+		"an address answers": {"203.0.113.7:443", true},
+		"a name answers":     {"site.other:80", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				mine := offlineByName(t, r, "203.0.113.8")
+				if c.offline {
+					r.wire.mu.Lock()
+					r.wire.witnesses = mine
+					r.wire.mu.Unlock()
+				}
+				if !c.offline {
+					r.wire.names["site.other"] = "203.0.113.10"
+				}
+				later()
+				r.up(c.answers)
+				r.fails("site.mine.test", true)
+				if offline := r.outage().Cut != 0; offline != c.offline {
+					t.Errorf("offline %v, history %q", offline, r.history())
+				}
+			})
+		})
+	}
+}
+
+func TestFR_CHECK_12_ARY123_AnOutageFoundByAddressesEndsWhenAnAddressAnswers(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.7"
-		mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
-		r.only(append(mine, Witness{Host: "site.other", Port: "80"})...)
+		r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.8"
+		r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true}, Witness{Host: "site.mine.test", Port: "80"})
 		r.up()
 		clear(r.wire.names)
-		if !r.fails("site.other", true) {
+		if !r.fails("site.mine.test", true) {
 			t.Fatal("not offline")
 		}
+		later()
+		r.up("203.0.113.7:443", "203.0.113.8:80")
+		r.tick(t.Context())
+		if r.outage().Cut != 0 {
+			t.Errorf("the addresses answer, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_HUB_05_ARY123_ANameNeverResolvedDoesNotMakeOneSilentMachineAnOutage(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["push.mine.test"] = "203.0.113.7"
+		r.only(Witness{Host: "push.mine.test", Port: "443", Primary: true})
+		r.up()
+		clear(r.wire.names)
+		if r.fails("new.mine.test", true) || r.outage().Times != 0 {
+			t.Errorf("one silent machine, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		mine := offlineByName(t, r, "203.0.113.7")
 		r.wire.mu.Lock()
 		r.wire.witnesses = mine
 		r.wire.mu.Unlock()
