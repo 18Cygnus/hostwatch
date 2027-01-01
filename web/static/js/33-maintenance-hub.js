@@ -68,22 +68,21 @@ const segValue = (ui, id) => ui.$(`#${id} [aria-pressed=true]`).dataset.v;
 function openHubWindow(id){
   const old = STORE.state.mutes?.windows.find(w => w.id === id);
   const ui = sheet(old ? 'Edit maintenance window' : 'New maintenance window', 'Nothing is sent about what it covers while it is on.', {drawer: true}), {$, alive} = ui;
-  let rules = [], groups = [], start;
+  let rules = [], groups = [], start, range;
   loadInto(ui, async () => { [rules, groups] = await Promise.all([pages(hubGet, '/alert-rules'), pages(hubGet, '/groups')]); }, form);
 
   function form(){
     const affects = old?.affects ?? {rules: '*', hosts: '*'};
     const all = {hosts: affects.hosts === '*', rules: affects.rules === '*'};
     const soon = Math.ceil(hubNow() / 3600000) * 3600000;
-    const moment = (id, label, at) => {
-      const wall = toHubWall(at);
-      return html`<div class="m-sec"><label for="${id}-date">${label}</label><div class="m-when"><input class="m-inp mono" id="${id}-date" type="date" aria-describedby="mw-when" value="${wall.slice(0, 10)}"><label class="sr" for="${id}-time">${label}, time</label>${clockField(`${id}-time`, wall.slice(11))}</div></div>`;
-    };
+    const startsAt = old?.starts_at ? Date.parse(old.starts_at) : soon;
+    const [from, to] = [startsAt, old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000].map(at => toHubWall(Math.min(at, Date.UTC(9999, 10))));
+    range = {s: from.slice(0, 10), st: from.slice(11), e: to.slice(0, 10), et: to.slice(11)};
     const box = (name, items, on) => checks(name, {'mw-groups': 'Groups', 'mw-hosts': 'Hosts', 'mw-rules': 'Rules'}[name], items.map(x => [x.id, x.name]), on === '*' ? [] : on);
     ui.paint(html`
       <div class="m-sec"><label for="mw-name">Window name</label><input class="m-inp" id="mw-name" maxlength="100" placeholder="Monthly kernel patching" value="${old?.name ?? ''}" autocomplete="off"></div>
       <div class="m-stack" data-grow="mw-when-box"><div class="m-sec"><label>Schedule</label>${seg('mw-kind', 'Schedule', [['once', 'Once'], ['weekly', 'Every week']], old?.kind ?? 'once')}</div>
-      <div id="mw-once" class="m-grid">${moment('mw-starts', 'Starts', old?.starts_at ? Date.parse(old.starts_at) : soon)}${moment('mw-ends', 'Ends', old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000)}</div>
+      <div id="mw-once" class="m-sec"><span class="m-lbl" id="mw-range-l">Starts and ends</span><button type="button" class="msel-btn mw-range btn" id="mw-range" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="mw-range-l mw-range-v" aria-describedby="mw-when"><span class="msel-v" id="mw-range-v"></span>${I.caret}</button></div>
       <div id="mw-weekly" class="m-stack">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
         <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00')}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
       <p class="m-note" id="mw-when"></p></div>
@@ -103,6 +102,10 @@ function openHubWindow(id){
       sync();
     };
     ui.body.oninput = sync;
+    const trigger = $('#mw-range');
+    const pick = () => openRangeCalendar(trigger, range, next => { range = next; sync(); }, !!old);
+    trigger.onclick = pick;
+    trigger.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); pick(); } };
     $('#mw-cancel').onclick = closeModal;
     $('#mw-save').onclick = e => save(e.currentTarget);
     if (old) $('#mw-delete').onclick = remove;
@@ -111,11 +114,7 @@ function openHubWindow(id){
   }
   function values(){
     const kind = segValue(ui, 'mw-kind'), where = segValue(ui, 'mw-where'), mins = $('#mw-mins').value.trim();
-    const moment = id => {
-      const date = $(`#${id}-date`).value, time = clockValue($(`#${id}-time`).value);
-      return date && time ? `${date}T${time}` : '';
-    };
-    const when = kind === 'once' ? {starts_at: moment('mw-starts'), ends_at: moment('mw-ends')}
+    const when = kind === 'once' ? {starts_at: `${range.s}T${range.st}`, ends_at: `${range.e}T${range.et}`}
       : {weekdays: ticked(ui.body, 'mw-days'), start_time: clockValue($('#mw-start').value), duration_minutes: mins === '' ? NaN : Number(mins)};
     const affects = {rules: segValue(ui, 'mw-what') === 'all' ? '*' : ticked(ui.body, 'mw-rules'), hosts: where === 'all' ? '*' : ticked(ui.body, 'mw-hosts')};
     if (where === 'some' && ui.body.querySelector('#mw-groups input:checked')) affects.groups = ticked(ui.body, 'mw-groups');
@@ -129,14 +128,19 @@ function openHubWindow(id){
     $('#mw-what-some').hidden = v.affects.rules === '*';
     const counted = v.affects.rules === '*' || rules.some(r => r.kind === 'check_failing' && v.affects.rules.includes(r.id));
     $('#mw-uptime').textContent = counted ? 'Checks it covers are not counted against uptime while it is on.' : 'Uptime still counts them: no rule about a failing check is chosen.';
-    const [from, to] = [v.starts_at, v.ends_at].map(wall => /^2\d{3}-/.test(wall) ? fromHubWall(wall) : '');
-    $('#mw-when').textContent = `${from && to > from ? `${runText({starts_at: from, ends_at: to})}, in` : 'Times are in'} the hub’s time zone, ${hubZone()}.`;
+    const once = v.kind === 'once', backwards = once && !rangeEnds(range), zone = `the hub’s time zone, ${hubZone()}`;
+    setHTML($('#mw-range-v'), html`<span>${dayLabel(range.s)} ${range.st} →</span> <span>${dayLabel(range.e)} ${range.et}</span>`);
+    $('#mw-range').removeAttribute('aria-invalid');
+    $('#mw-range').setAttribute('aria-describedby', 'mw-when');
+    $('#mw-range-err')?.remove();
+    const said = $('#mw-when');
+    said.classList.toggle('bad', backwards);
+    setHTML(said, !once ? html`Times are in ${zone}.` : backwards ? html`It has to end after it starts.` : html`<b>${lengthText(range)}</b> · in ${zone}.`);
     $('#mw-err').hidden = true;
   }
   function problem(v){
     if (!v.name) return ['#mw-name', 'Give the window a name.'];
-    if (v.kind === 'once' && !(v.starts_at && v.ends_at)) return [v.starts_at ? '#mw-ends-time' : '#mw-starts-time', 'Set the date, and the time as HH:MM.'];
-    if (v.kind === 'once' && v.ends_at <= v.starts_at) return ['#mw-ends-time', 'It has to end after it starts.'];
+    if (v.kind === 'once' && !rangeEnds(range)) return [null, 'It has to end after it starts.'];
     if (v.kind === 'weekly' && !v.weekdays.length) return [null, 'Tick at least one day.'];
     if (v.kind === 'weekly' && !v.start_time) return ['#mw-start', 'Set when it starts, as HH:MM.'];
     if (v.kind === 'weekly' && !(Number.isInteger(v.duration_minutes) && v.duration_minutes >= 1 && v.duration_minutes <= 10080)) return ['#mw-mins', 'Lasts must be 1 to 10080 min.'];
@@ -160,7 +164,7 @@ function openHubWindow(id){
     catch (error) {
       if (old && error.status === 404) return gone();
       button.disabled = false;
-      const inputs = {name: '#mw-name', starts_at: '#mw-starts-time', ends_at: '#mw-ends-time', start_time: '#mw-start', duration_minutes: '#mw-mins'};
+      const inputs = {name: '#mw-name', starts_at: '#mw-range', ends_at: '#mw-range', start_time: '#mw-start', duration_minutes: '#mw-mins'};
       return showError(error, {button, inputs: Object.fromEntries(Object.entries(inputs).map(([field, selector]) => [field, $(selector)]))});
     }
     await STORE.readMutes();
