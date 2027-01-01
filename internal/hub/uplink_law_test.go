@@ -242,7 +242,7 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 					opened := max(alerts[i].from, d.from)
 					told := opened + 65*time.Second
 					for dark := opened; dark < told && told < s.end; dark += 5 * time.Second {
-						if muted(s.dns, channel, dark) || stillWaits(s.dns, channel, dark, s.oneDomain() || s.dns[0].from < time.Duration(s.interval)*time.Second) {
+						if muted(s.dns, channel, dark) || stillWaits(s.dns, channel, dark, s.oneDomain() || len(s.dns) > 0 && s.dns[0].from < time.Duration(s.interval)*time.Second) {
 							told = dark + 100*time.Second
 						}
 					}

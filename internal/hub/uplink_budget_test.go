@@ -65,7 +65,7 @@ func (w *world) budget(o outcomeOf) (wrong []string) {
 		at *= time.Second
 		machines := map[string]bool{}
 		for _, t := range everyone {
-			if !t.host && !t.ping && t.machine != "nas" && t.machine != "den" && (t.died == 0 || t.died > at+3*time.Minute) {
+			if !t.host && !t.ping && t.machine != "nas" && t.machine != "den" && t.died == 0 {
 				machines[t.machine] = true
 			}
 		}
