@@ -548,7 +548,7 @@ func TestFR_CHECK_12_ARY152_WhenTheHubSaysItCannotLookUpNames(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, r *rig) {
 				r.wire.names["site.other"] = "203.0.113.10"
-				r.only(two...)
+				r.only(slices.Clone(two)...)
 				r.up(beat, "203.0.113.1:443")
 				time.Sleep(proofAge)
 				clear(r.wire.names)
