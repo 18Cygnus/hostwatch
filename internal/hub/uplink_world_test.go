@@ -829,19 +829,20 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 	return wrong
 }
 
-func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, 200, newWorld) }
+func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, 200, newWorld, 2120000180) }
 
 func TestFR_HUB_05_ARY152_RandomHomesWithoutNames(t *testing.T) {
 	withoutRace(t)
-	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames(false) })
+	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames(false) },
+		7, 192, 208, 388, 506, 1710000501, 1710000574, 1720000146, 1720000489, 1730000363, 2010000055, 2010000092, 2210000137, 2210000249, 2210000497)
 }
 
 func TestFR_HUB_05_ARY152_RandomHomesWithManyChecks(t *testing.T) {
 	withoutRace(t)
-	randomHomes(t, 8, func(seed uint64) *world { return newWorld(seed).withoutNames(true) })
+	randomHomes(t, 8, func(seed uint64) *world { return newWorld(seed).withoutNames(true) }, 1800000029, 1800000045, 3300000002, 3400000041)
 }
 
-func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
+func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world, known ...uint64) {
 	t.Helper()
 	first, longest := uint64(1), 14*time.Minute
 	if raceEnabled {
@@ -859,6 +860,9 @@ func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
 		seeds = nil
 	}
 	seeds = slices.DeleteFunc(seeds, func(seed uint64) bool { return newWorld(seed).end > 2*time.Hour || newWorld(seed).crowd > 0 })
+	if seeds = append(seeds, known...); os.Getenv("WORLD_RUNS") != "" || raceEnabled {
+		seeds = nil
+	}
 	for seed := first; runs > 0; seed++ {
 		if w := newWorld(seed); w.crowd > 0 || w.end <= longest {
 			seeds, runs = append(seeds, seed), runs-1

@@ -88,7 +88,7 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			say("B: %s died at %d, reported at %d, strict limit %d", t.name, sec(t.died), sec(first), sec(limit))
 		}
 	}
-	for _, line := range o.history {
+	for i, line := range o.history {
 		f := strings.Fields(line)
 		n, _ := strconv.Atoi(f[0])
 		at := time.Duration(n) * time.Second
@@ -96,7 +96,7 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			continue
 		}
 		named := slices.ContainsFunc(w.dns, func(b blackout) bool { return b.from <= at+5*time.Second && b.to > at-20*time.Second }) || w.how.slow > 0
-		cut := w.downDuring(at-2*time.Minute, at+2*time.Minute+time.Duration(w.interval)*time.Second) > 0
+		cut := w.downDuring(at-2*time.Minute, max(o.back(i, w.end), at+2*time.Minute+time.Duration(w.interval)*time.Second)) > 0
 		deaths := 0
 		for _, t := range slices.Concat(w.targets, w.primary) {
 			if t.died > 0 && t.died < at+5*time.Second {

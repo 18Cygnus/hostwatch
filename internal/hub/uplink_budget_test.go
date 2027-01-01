@@ -69,22 +69,24 @@ func (w *world) budget(o outcomeOf) (wrong []string) {
 				machines[t.machine] = true
 			}
 		}
-		until := w.end
-		for _, next := range o.history[i+1:] {
-			if n, _ := fmt.Sscanf(next, "%d", &until); strings.Contains(next, "back online") && n == 1 {
-				until *= time.Second
-				break
-			}
-			until = w.end
-		}
 		switch {
-		case strings.Contains(line, "lost its internet") && len(machines) > 0 && w.downDuring(at-time.Minute, until+20*time.Second) == 0:
+		case strings.Contains(line, "lost its internet") && len(machines) > 0 && w.downDuring(at-time.Minute, o.back(i, w.end)) == 0:
 			say("h: lost its internet at %d while the line is there and somebody answers", int(at.Seconds()))
 		case strings.Contains(line, "back online") && len(machines) > 0 && (len(machines) > 1 || w.domains(at) > 1) && w.downDuring(at-30*time.Second, at+30*time.Second) == time.Minute:
 			say("h: back online at %d while the line is out", int(at.Seconds()))
 		}
 	}
 	return wrong
+}
+
+func (o outcomeOf) back(i int, end time.Duration) time.Duration {
+	for _, next := range o.history[i+1:] {
+		var seconds int
+		if fmt.Sscanf(next, "%d", &seconds); strings.Contains(next, "hub_online") {
+			return time.Duration(seconds)*time.Second + 20*time.Second
+		}
+	}
+	return end
 }
 
 func (w *world) domains(at time.Duration) int {

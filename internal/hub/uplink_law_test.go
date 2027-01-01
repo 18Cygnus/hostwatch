@@ -261,16 +261,18 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 	return wrong
 }
 
-func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) { deathsOneByOne(t, 150, newStreet) }
-
-func TestFR_HUB_05_ARY152_DeathsOneByOneWithoutNamesLoseNoAlert(t *testing.T) {
-	deathsOneByOne(t, 60, func(seed uint64) *street { return newStreet(seed).withoutNames(seed) })
+func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) {
+	deathsOneByOne(t, 150, newStreet, 2120000618)
 }
 
-func deathsOneByOne(t *testing.T, runs int, newStreet func(seed uint64) *street) {
+func TestFR_HUB_05_ARY152_DeathsOneByOneWithoutNamesLoseNoAlert(t *testing.T) {
+	deathsOneByOne(t, 60, func(seed uint64) *street { return newStreet(seed).withoutNames(seed) }, 1530000133, 1580000381, 1810000010, 1810000068, 1810000069)
+}
+
+func deathsOneByOne(t *testing.T, runs int, newStreet func(seed uint64) *street, known ...uint64) {
 	t.Helper()
 	withoutRace(t)
-	first, longest, seeds := uint64(1), 25*time.Minute, []uint64{128, 166, 298}
+	first, longest, seeds := uint64(1), 25*time.Minute, append(known, 128, 166, 298)
 	if s := os.Getenv("WORLD_SEED"); s != "" {
 		first, _ = strconv.ParseUint(s, 10, 64)
 	}
