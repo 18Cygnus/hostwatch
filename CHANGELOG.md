@@ -8,7 +8,7 @@
 - **The hub says that it is stalling:** a banner, also without a heartbeat URL, and a line in the log each time the counts start again.
 - An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
 - **When only the DNS of the hub fails**, everything that needs no names goes on: a server that stops reporting and a check of an IP address alert as always. Checks of a name outside your network wait until names can be looked up again, and so does a message to a channel whose name cannot be looked up, without using up a retry. The page, the event list and the message afterwards say that the hub cannot look up names, no longer that it has no internet. See **When the hub cannot look up names** in the hub guide.
-- **With a single server outside**, a cut line is now told from a dead server by the DNS that fails with it, when your names are in two domains or more.
+- **With a single server outside**, a cut line is now told from a dead server by the DNS that fails with it, when your names are in two domains or more. When that server dies while only the DNS is out, its alert comes after the DNS is back.
 
 ## 0.1.1
 

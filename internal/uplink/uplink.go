@@ -97,9 +97,9 @@ type question struct {
 }
 
 type look struct {
-	asked, since time.Duration
-	lost         bool
-	heard        int64
+	asked, since, again time.Duration
+	lost                bool
+	heard               int64
 }
 
 type finding int
@@ -949,7 +949,7 @@ func (u *Uplink) lookFor(a *attempt, hosts []string) {
 func (u *Uplink) askAgain() {
 	for host, l := range u.looked {
 		if l.lost {
-			l.asked, l.since = 0, u.Timers.Elapsed()
+			l.asked, l.again = 0, u.Timers.Elapsed()
 			u.looked[host] = l
 		}
 	}
@@ -973,7 +973,7 @@ func (u *Uplink) due(all []witness, now time.Duration) map[string]bool {
 		case len(ask) >= atOnce-few:
 			continue
 		case l.lost && witnesses, w.ips == nil:
-			wait = min(rarely, l.asked-l.since)
+			wait = min(rarely, l.asked-l.again)
 		case witnesses && w.Failed > max(w.Answered, l.heard):
 			wait = 0
 		case u.down || u.mute:
@@ -1012,7 +1012,7 @@ func (u *Uplink) listen() {
 		if len(found[host]) > 0 {
 			l.since = 0
 		} else if l.since == 0 {
-			l.since = now
+			l.since, l.again = now, now
 		}
 		u.looked[host] = l
 		unheard, heard = unheard || outside && l.lost, heard || outside && !l.lost
