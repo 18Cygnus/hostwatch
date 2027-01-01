@@ -76,7 +76,7 @@ function openHubWindow(id){
     const all = {hosts: affects.hosts === '*', rules: affects.rules === '*'};
     const soon = Math.ceil(hubNow() / 3600000) * 3600000;
     const startsAt = old?.starts_at ? Date.parse(old.starts_at) : soon;
-    const [from, to] = [startsAt, old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000].map(toHubWall);
+    const [from, to] = [startsAt, old?.ends_at ? Date.parse(old.ends_at) : soon + 3600000].map(at => toHubWall(Math.min(at, Date.UTC(9999, 10))));
     range = {s: from.slice(0, 10), st: from.slice(11), e: to.slice(0, 10), et: to.slice(11)};
     const box = (name, items, on) => checks(name, {'mw-groups': 'Groups', 'mw-hosts': 'Hosts', 'mw-rules': 'Rules'}[name], items.map(x => [x.id, x.name]), on === '*' ? [] : on);
     ui.paint(html`

@@ -397,3 +397,23 @@ test('FR_ALERT_09 ARY140 the arrow keys on the button open the calendar and do n
   assert.equal(a.key('ArrowDown').defaultPrevented, true);
   assert.equal(a.focused(), '2026-12-29');
 });
+
+test('FR_ALERT_09 ARY140 a window made over the API with no real end still opens in Edit, and its end is not sent back', async (t) => {
+  const a = await open(t, { windows: once('2026-12-30T03:00:00Z', '9999-12-31T23:59:59Z') });
+  assert.match(a.button(), /^Wed 30 Dec 10:00 → .* 9999 /);
+  await a.calendar();
+  await a.press('.cal-pop [data-step=e]');
+  assert.deepEqual(a.months(), ['November 9999', 'December 9999']);
+  await a.press('.cal-pop [data-done]');
+  a.named('Forever');
+  assert.deepEqual(await a.sent('PATCH'), { name: 'Forever' });
+});
+
+test('FR_ALERT_09 ARY140 turning the month says which months are shown, and a wrong time is told with its field', async (t) => {
+  const a = await open(t);
+  await a.calendar();
+  await a.press('.cal-pop [data-go="1"]');
+  assert.equal(a.text('.cal-said'), 'January 2027 and February 2027');
+  a.time('e', '25:00');
+  assert.equal(a.text(`#${a.$('.cal-pop [data-time=e]').getAttribute('aria-describedby')}`), 'Set the time as HH:MM.');
+});

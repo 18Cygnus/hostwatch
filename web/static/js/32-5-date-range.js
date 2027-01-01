@@ -12,6 +12,7 @@ const utcText = (day, options) => new Intl.DateTimeFormat('en-GB', {timeZone: 'U
 const hubToday = () => toHubWall(hubNow()).slice(0, 10);
 const dayLabel = day => `${utcText(day, {weekday: 'short'})} ${utcText(day, {day: 'numeric', month: 'short', ...(Math.abs(daysBetween(hubToday(), day)) > 183 ? {year: 'numeric'} : {})})}`;
 const spokenDay = day => `${utcText(day, {weekday: 'long'})} ${utcText(day, {day: 'numeric', month: 'long', year: 'numeric'})}`;
+const monthTitle = month => utcText(`${month}-01`, {month: 'long', year: 'numeric'});
 const WEEK = Array.from({length: 7}, (_, i) => addDays('2024-01-01', i));
 
 const wallOf = (day, time) => Date.parse(`${day}T${time}Z`);
@@ -42,8 +43,8 @@ function openRangeCalendar(button, value, onChange){
   let range = value, step = 's', focus = value.s, month = monthOf(value.s), hover = null, painted = '', away = true;
   const layer = document.createElement('div');
   layer.className = 'cal-layer';
-  const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
-  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-months"></div><div class="cal-foot"><span class="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
+  const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" aria-describedby="cal-long" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
+  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-months"></div><div class="cal-foot"><span class="cal-long" id="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
   const pop = layer.firstElementChild, $ = selector => pop.querySelector(selector), all = selector => [...pop.querySelectorAll(selector)];
   const today = hubToday, floor = () => monthOf(range.s < today() ? range.s : today());
   const lowest = () => step === 'e' && range.s > today() ? range.s : today();
@@ -57,7 +58,7 @@ function openRangeCalendar(button, value, onChange){
   const monthHTML = (m, i, months) => {
     const first = `${m}-01`, start = addDays(first, -weekday(first));
     const arrow = (go, name, icon) => html`<button type="button" class="cal-nav btn" data-go="${go}" aria-label="${name}">${icon}</button>`;
-    return html`<div><div class="cal-h"><b id="cal-title-${i}" aria-live="polite">${utcText(first, {month: 'long', year: 'numeric'})}</b>${i === 0 ? arrow(-1, 'Previous month', I.back) : ''}${i === months - 1 ? arrow(1, 'Next month', I.chev) : ''}</div><table class="cal-grid" role="grid" aria-labelledby="cal-title-${i}"><thead><tr>${WEEK.map(d => html`<th scope="col" abbr="${utcText(d, {weekday: 'long'})}">${utcText(d, {weekday: 'short'}).slice(0, narrow() ? 3 : 2)}</th>`)}</tr></thead><tbody>${Array.from({length: 6}, (_, row) => html`<tr>${WEEK.map((_, column) => {
+    return html`<div><div class="cal-h"><b id="cal-title-${i}">${monthTitle(m)}</b>${i === 0 ? arrow(-1, 'Previous month', I.back) : ''}${i === months - 1 ? arrow(1, 'Next month', I.chev) : ''}</div><table class="cal-grid" role="grid" aria-labelledby="cal-title-${i}"><thead><tr>${WEEK.map(d => html`<th scope="col" abbr="${utcText(d, {weekday: 'long'})}">${utcText(d, {weekday: 'short'}).slice(0, narrow() ? 3 : 2)}</th>`)}</tr></thead><tbody>${Array.from({length: 6}, (_, row) => html`<tr>${WEEK.map((_, column) => {
       const day = addDays(start, row * 7 + column);
       return monthOf(day) === m ? html`<td role="gridcell"><button type="button" class="cal-day btn" data-day="${day}">${Number(day.slice(8))}</button></td>` : html`<td></td>`;
     })}</tr>`)}</tbody></table></div>`;
@@ -116,16 +117,16 @@ function openRangeCalendar(button, value, onChange){
     $('.cal-said').textContent = starting ? `Starts ${dayLabel(range.s)}. Now choose the end day.` : `Ends ${dayLabel(range.e)}.`;
   }
   function turn(go){
-    const next = addMonths(month, go);
-    month = next;
+    month = addMonths(month, go);
     if (!shown().includes(monthOf(focus))) focus = monthOf(lowest()) === month ? lowest() : `${month}-01`;
     paint(); place();
     $(`[data-go="${go}"]`).focus({preventScroll: true});
+    $('.cal-said').textContent = shown().map(monthTitle).join(' and ');
   }
   function place(){
-    const frame = layer.getBoundingClientRect(), anchor = button.getBoundingClientRect(), edge = frame.width <= 340 ? 2 : 8;
-    pop.style.width = narrow() ? `${Math.min(420, frame.width - (edge === 2 ? 4 : 28))}px` : '';
-    pop.style.left = `${Math.max(edge, Math.min(anchor.left - frame.left, frame.width - pop.offsetWidth - edge))}px`;
+    const frame = layer.getBoundingClientRect(), anchor = button.getBoundingClientRect();
+    pop.style.width = narrow() ? `${Math.min(420, Math.max(328, anchor.width))}px` : '';
+    pop.style.left = `${modal.offsetLeft + anchor.left - modal.getBoundingClientRect().left + Math.min(0, (anchor.width - pop.offsetWidth) / 2)}px`;
     pop.style.top = `${Math.max(8, Math.min(anchor.bottom - frame.top + 6, frame.height - pop.offsetHeight - 10))}px`;
   }
   const resized = () => {
