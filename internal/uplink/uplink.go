@@ -255,7 +255,7 @@ func (u *Uplink) returned() bool {
 		if w.Port != "" {
 			quiet = append(quiet, w.address)
 		}
-		if u.byName && !domains[domain(w.Host)] || !slices.ContainsFunc(seen, on(w.ips)) {
+		if u.byName && !domains[domain(w.Host)] || !u.byName && !slices.ContainsFunc(seen, on(w.ips)) {
 			machines++
 		}
 		seen, domains[domain(w.Host)] = append(seen, w.ips...), true
@@ -304,7 +304,7 @@ func (u *Uplink) watch() {
 
 func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excused, doubtful bool) {
 	u.mu.Lock()
-	over := !u.down && began < u.backAt
+	over, nameless := !u.down && began < u.backAt, u.byName
 	u.mu.Unlock()
 	switch {
 	case over:
@@ -328,17 +328,17 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 			old, failing, known = old || w.dead, failing || w.Failed > w.Answered, w.ips
 		}
 	}
-	byName := lookup
-	found := u.judge(question{byName, host, ips, began, old})
-	if byName && found == cannotTell && len(known) > 0 {
-		byName = false
-		found = u.judge(question{byName, host, known, began, old})
+	old = old || lookup && len(known) == 0
+	found := u.judge(question{lookup, host, ips, began, old})
+	if lookup && found == cannotTell && !nameless {
+		lookup = false
+		found = u.judge(question{lookup, host, known, began, old})
 	}
 	switch found {
 	case silent:
-		u.cut(began, byName)
+		u.cut(began, lookup)
 	case reached:
-		u.restore(byName)
+		u.restore(lookup)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -464,10 +464,10 @@ func choose(all []witness, q question) (out []witness, fresh int) {
 				spare = append(spare, w)
 				continue
 			}
-			out, taken = append(out, w), append(taken, w.ips...)
-			if !w.dead {
+			if !w.dead && (!q.byName || !slices.ContainsFunc(out, func(o witness) bool { return domain(o.Host) == domain(w.Host) })) {
 				fresh++
 			}
+			out, taken = append(out, w), append(taken, w.ips...)
 		}
 	}
 	out = append(out, spare...)

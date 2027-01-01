@@ -299,21 +299,21 @@ func (w *world) noTimeToConnect(at time.Duration) bool {
 }
 
 func (w *world) confusion(t *target) (d time.Duration) {
-	together, onlyPings := false, len(w.cuts) > 0
+	together, nobodyToAsk := false, len(w.cuts) > 0
 	for _, o := range slices.Concat(w.targets, w.primary) {
 		switch {
 		case o.machine == "nas" || o.machine == "den" || o.machine == t.machine:
 		case o.died > 0:
 			together = together || (t.died-o.died).Abs() < 3*time.Minute
-		case !o.ping && o.machine != "tail":
-			onlyPings = false
+		case !o.ping && !o.host:
+			nobodyToAsk = false
 		}
 	}
 	if together {
 		d += 2*time.Minute + 20*time.Second
 	}
-	if onlyPings {
-		d += time.Duration(w.interval) * time.Second
+	if nobodyToAsk {
+		d += time.Duration(max(60, w.interval)) * time.Second
 	}
 	return d
 }
@@ -571,7 +571,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 		runs, _ = strconv.Atoi(s)
 		longest = 24 * time.Hour
 	}
-	seeds := []uint64{110113, 111123, 120256, 130239, 140033, 140517, 220140, 230090, 304217, 403219, 403402, 700144, 702123, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134}
+	seeds := []uint64{110113, 111123, 120256, 130239, 140033, 140517, 220140, 230090, 304217, 403219, 403402, 700144, 702123, 21567, 1527, 2019, 3396, 31209, 61120, 63505, 63775, 72134, 123000319}
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}

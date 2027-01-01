@@ -883,6 +883,8 @@ func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing
 		if r.fails("app.mine.test", true) {
 			t.Error("the DNS of one domain is down and the hub calls itself offline")
 		}
+		r.wire.names["app.theirs.test"] = "203.0.113.3"
+		r.only(append(r.wire.witnesses, Witness{Host: "app.theirs.test", Port: "80"})...)
 		later()
 		if !r.fails("app.theirs.test", true) {
 			t.Error("another domain is judged by it")
@@ -1404,6 +1406,32 @@ func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *
 			t.Errorf("judged while the hub has no internet, history %q", r.history())
 		}
 	})
+}
+
+func TestFR_CHECK_12_ARY123_TheLookupOfADeadOrNewNameDoesNotKeepTheHubOffline(t *testing.T) {
+	for name, known := range map[string]bool{"its site is dead": true, "it never answered": false} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.8"
+				mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
+				if r.only(mine...); known {
+					r.wire.names["old.theirs.test"] = "203.0.113.10"
+					r.only(append(mine, Witness{Host: "old.theirs.test", Port: "80"})...)
+					r.dies("old.theirs.test")
+				}
+				r.up("203.0.113.7:443", "203.0.113.8:80")
+				clear(r.wire.names)
+				if r.fails("old.theirs.test", true) || r.fails("site.mine.test", true) || r.outage().Times > 0 {
+					t.Errorf("the line is there and only the DNS of one domain is not, history %q", r.history())
+				}
+				r.up()
+				later()
+				if !r.fails("site.mine.test", true) {
+					t.Error("the line is out and a healthy site is judged")
+				}
+			})
+		})
+	}
 }
 
 func TestFR_CHECK_12_ARY110_TwoMachinesOfOneDomainKeepTheHubOfflineWhileLookupsFail(t *testing.T) {
