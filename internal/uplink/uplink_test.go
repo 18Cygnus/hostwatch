@@ -1176,6 +1176,25 @@ func TestFR_NOTIF_04_ARY152_AChannelIsHeldAmongManyNames(t *testing.T) {
 	})
 }
 
+func TestFR_HUB_05_ARY152_AddressesInDoubtLeaveRoomForOtherQuestions(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.street(40, 1)
+		for i := range 2 * few {
+			r.wire.witnesses = slices.Insert(r.wire.witnesses, 0, Witness{Host: "10.0.0.9", Port: strconv.Itoa(8000 + i)})
+		}
+		for i, w := range r.wire.witnesses {
+			if !w.Primary {
+				r.wire.witnesses[i].Failed = time.Now().Unix()
+			}
+		}
+		time.Sleep(time.Minute)
+		r.wire.witnesses[2*few].Answered = time.Now().Unix()
+		if r.follow(); len(r.wire.asked()) != few {
+			t.Errorf("%d of %d connections in use, want %d", len(r.dials), most, few)
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY152_AWitnessThatMovedWhileTheLineWasOutIsFound(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		start := time.Now().Unix()

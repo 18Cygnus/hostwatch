@@ -834,7 +834,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, 200, newWor
 func TestFR_HUB_05_ARY152_RandomHomesWithoutNames(t *testing.T) {
 	withoutRace(t)
 	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames(false) },
-		7, 192, 208, 388, 506, 1710000501, 1710000574, 1720000146, 1720000489, 1730000363, 2010000055, 2010000092, 2210000137, 2210000249, 2210000497)
+		7, 192, 208, 388, 506, 1710000501, 1710000574, 1720000146, 1720000489, 1730000363, 2010000055, 2010000092, 2210000137, 2210000249, 2210000497, 2310000420)
 }
 
 func TestFR_HUB_05_ARY152_RandomHomesWithManyChecks(t *testing.T) {

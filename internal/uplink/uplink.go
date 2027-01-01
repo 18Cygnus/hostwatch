@@ -590,7 +590,7 @@ func (u *Uplink) follow() {
 	if u.backAt > 0 && now-u.backAt < settling {
 		pause = tickEvery / 2
 	}
-	woken, call := false, []string{}
+	woken, call, doubts := false, []string{}, 0
 	dead, proof := map[string]int64{}, lastProof(all)
 	for _, w := range all {
 		if w.Port == "" || len(w.ips) == 0 {
@@ -623,8 +623,9 @@ func (u *Uplink) follow() {
 		case !open || proof <= u.clockAt(since):
 		case silent && twice && seen > doubted:
 			dead[w.address], due = u.Clock.Now().Unix(), false
-		default:
-			u.doubted[w.address], due = now, w.proof
+		case w.proof && doubts < few:
+			doubts++
+			u.doubted[w.address], due = now, true
 			delete(u.since, w.address)
 		}
 		if due {
