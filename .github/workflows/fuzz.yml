@@ -39,7 +39,10 @@ jobs:
       - uses: ./.github/actions/go
         with:
           cache: test-homes
-      - run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 WORLD_RUNS=${{ matrix.runs }} go test -count=1 -timeout 55m -run '_RandomHomes${{ matrix.names }}$' ./internal/hub
+      - env:
+          NAMES: ${{ matrix.names }}
+          WORLD_RUNS: ${{ matrix.runs }}
+        run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 go test -count=1 -timeout 55m -run "_RandomHomes${NAMES}\$" ./internal/hub
 
   deaths:
     strategy:
@@ -56,4 +59,7 @@ jobs:
       - uses: ./.github/actions/go
         with:
           cache: test-homes
-      - run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 WORLD_RUNS=${{ matrix.runs }} go test -count=1 -timeout 55m -run '_DeathsOneByOne${{ matrix.names }}LoseNoAlert$' ./internal/hub
+      - env:
+          NAMES: ${{ matrix.names }}
+          WORLD_RUNS: ${{ matrix.runs }}
+        run: WORLD_SEED=${GITHUB_RUN_NUMBER}00000 go test -count=1 -timeout 55m -run "_DeathsOneByOne${NAMES}LoseNoAlert\$" ./internal/hub

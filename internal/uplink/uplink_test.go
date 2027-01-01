@@ -474,7 +474,9 @@ func TestFR_CHECK_12_ARY152_FailedLookupsSayNothingAboutTheLine(t *testing.T) {
 			t.Errorf("an address or a restart ended it, history %q", r.history())
 		}
 		began := r.Timers.Elapsed()
+		r.wire.mu.Lock()
 		maps.Copy(r.wire.names, names)
+		r.wire.mu.Unlock()
 		later()
 		r.tick(t.Context())
 		if r.noNames() || !r.Online() {
