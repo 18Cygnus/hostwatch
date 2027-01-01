@@ -112,7 +112,7 @@ function fireHTML(metric, scope, threshold, verb){
   if (p.data.no_hosts_in_scope) return {hot: false, text: 'No host in this scope yet.'};
   const hits = p.data.firing_now.filter(f => metric === 'mem_available' ? f.value < threshold : f.value > threshold);
   const named = hits.flatMap(f => {
-    const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => !d.file_manager && d.used_pct > threshold) : null;
+    const disks = metric === 'disk' ? STORE.state.hosts.get(f.host.id)?.latest?.disks?.filter(d => !d.file_manager && !STORE.state.hosts.get(f.host.id).alerts_off_mounts?.includes(d.mount) && d.used_pct > threshold) : null;
     return disks?.length ? disks.map(d => ({name: d.mount === '/' ? f.host.name : `${f.host.name} ${shortMount(d.mount)}`, value: d.used_pct})) : [{name: f.host.name, value: f.value}];
   });
   return {hot: hits.length > 0, text: hits.length ? html`${verb} ${joinHTML(named.slice(0, 5).map(n => html`<b class="mono">${n.name}</b> (${nearText(n.value, threshold, metric === 'disk')}%)`), ', ')}${named.length > 5 ? ` and ${named.length - 5} more` : ''}.` : 'Nothing in scope is over the line right now.'};
@@ -194,6 +194,13 @@ function hubWhoHTML(r){
   return html`<div class="u-sec"><h3>Who hears about it</h3>${seg}<div id="adest" class="a-dest">${where}</div>
     ${urgency === 'log' ? '' : html`<div class="a-opts"><span>${remind_every_seconds ? remindsText(remind_every_seconds) : 'No reminders'}</span><span>${notify_on_clear ? 'Tells you when it clears' : 'Says nothing when it clears'}</span></div>`}</div>`;
 }
+const ruleCovers = (scope, h) => scope.type === 'all' || scope.id === (scope.type === 'group' ? h.group.id : h.id);
+function unwatchedHTML({kind, params, scope}){
+  if (kind !== 'disk_forecast' && params.metric !== 'disk') return '';
+  const off = [...STORE.state.hosts.values()].filter(h => ruleCovers(scope, h))
+    .flatMap(h => (h.alerts_off_mounts ?? []).map(mount => `${shortMount(mount)} on ${h.name}`)).sort();
+  return off.length ? html`<p class="a-off">${I.belloff}<span>Not watched: ${off.join(', ')}</span></p>` : '';
+}
 function hubDetHTML(r){
   if (!r) return emptyHTML('No rules here', RULES.length ? 'Try another filter.' : CAN_WRITE ? 'New rule adds the first one.' : 'An admin can add one.');
   const draft = AL.draft?.id === r.id ? AL.draft : null;
@@ -204,6 +211,7 @@ function hubDetHTML(r){
     ${CAN_WRITE ? html`<div class="u-acts">${muteButtonHTML('rule', r.id, {off: !r.on})}<button class="ghost btn" data-act="aedit" data-arg="${r.id}">Edit</button>${r.api.is_system ? '' : html`<button class="ghost btn" data-act="adup" data-arg="${r.id}">Duplicate</button>`}<span class="sp"></span><button class="a-sw btn" data-act="atoggle" data-arg="${r.id}" role="switch" aria-checked="${r.on}" aria-label="${r.on ? 'Turn off' : 'Turn on'} this rule"><i></i></button></div>` : ''}
     <div class="a-sent-ed" id="asent">${sentHTML(sent)}</div>
     <p class="a-err" id="aerr" ${error ? '' : html`hidden`}>${error}</p>
+    ${unwatchedHTML(r.api)}
     ${hubGuardHTML(r)}
     ${hubHistoryHTML(r)}
     ${hubWhoHTML(r)}

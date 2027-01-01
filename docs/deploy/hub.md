@@ -212,6 +212,8 @@ docker compose up -d
 
 A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the backup made before the update, see [The same machine](restore.md#the-same-machine). Coming from 0.1.0-alpha.2 or older, restore the copy you made by hand.
 
+The version after 0.1.1 changes `hostwatch.db`. 0.1.1 and older say `database was written by a newer hostwatch` and do not start, and they cannot restore a backup made after the update. Going back needs a backup from before the update, and what you changed since then is lost.
+
 ## What removing leaves behind
 
 The commands in the README remove the hub and its data. These stay until you delete them yourself:
@@ -300,6 +302,12 @@ Its limits:
 ## Disks of a server
 
 A server with more than one disk has one row of boxes on its page, under the four cards: a box per disk, as wide as the disk is large, the largest first, filled as far as it is used. The order is made when you open the page and then stays; a new disk comes last. What does not fit is folded into **+N**, the smallest first, but never `/`, the disk you picked or a disk from 85 % on. Press a box and the **Disk** card shows that disk, with its size. The browser keeps that choice for the server; at first the card shows `/`. `/boot` and `/boot/efi` count as another disk only from 85 % on. The line in the card goes back as far as the hub keeps the history of one disk, 3 days unless you changed it.
+
+### Alerts of one disk
+
+Some disks are full on purpose. The bell on the **Disk** card lists the disks of the server, each with a switch. A disk that is off is watched by no disk rule, neither **Disk almost full**, **Disk will fill** nor a disk rule you made. Its box and the card show a crossed bell, it is not the fullest disk of the server, and its numbers and history are kept. It stays off when you unplug it and mount it at the same folder again.
+
+Switching a disk off closes its open alerts at once, with no recovery message, and their timeline says who did it. **Undo**, or the switch, turns the alerts on again: the disk is judged from the start, and a new alert opens if it is still full. The page of a disk rule names what is not watched. Only an admin can change this.
 
 ### Disks opened from the file manager
 

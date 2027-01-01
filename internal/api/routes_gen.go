@@ -58,6 +58,7 @@ var routes = []Route{
 	{"DELETE", "/api/v1/hosts/{host_id}", "deleteHost", "admin", false, "write", "default"},
 	{"GET", "/api/v1/hosts/{host_id}", "getHost", "viewer", false, "read", "default"},
 	{"PATCH", "/api/v1/hosts/{host_id}", "updateHost", "admin", false, "write", "default"},
+	{"PUT", "/api/v1/hosts/{host_id}/disk-alerts", "setDiskAlerts", "admin", false, "write", "default"},
 	{"GET", "/api/v1/hosts/{host_id}/series", "getHostSeries", "viewer", false, "read", "default"},
 	{"POST", "/api/v1/hub/heartbeat/test", "testHeartbeat", "admin", false, "write", "test"},
 	{"GET", "/api/v1/hub/settings", "getHubSettings", "viewer", false, "read", "default"},

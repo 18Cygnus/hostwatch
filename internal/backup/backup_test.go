@@ -24,7 +24,7 @@ func TestFR_BACKUP_02_1_2_5_AnArchiveHoldsTheWholeConfigurationDatabaseAndItsMan
 	w.must(w.backup())
 	run := w.last()
 	if run.Status != "ok" || run.Trigger != "manual" || *run.LocalPath != "backups/backup-20270101T000000Z-00112233.tar.gz" ||
-		*run.MasterKeyID != "00112233aabbccdd" || run.SchemaVersion != 1 {
+		*run.MasterKeyID != "00112233aabbccdd" || run.SchemaVersion != 2 {
 		t.Fatalf("%+v", run)
 	}
 	if got := files(t, w.folder()); !slices.Equal(got, []string{"backup-20270101T000000Z-00112233.tar.gz"}) {
@@ -37,7 +37,7 @@ func TestFR_BACKUP_02_1_2_5_AnArchiveHoldsTheWholeConfigurationDatabaseAndItsMan
 	content := entries(t, path)
 	m := manifestOf(t, content)
 	instance := scalar[string](w, "SELECT instance_id FROM hub_settings")
-	if m.FormatVersion != 1 || !m.CreatedAt.Equal(w.clock.Now()) || m.AppVersion != run.AppVersion || m.SchemaVersion != 1 ||
+	if m.FormatVersion != 1 || !m.CreatedAt.Equal(w.clock.Now()) || m.AppVersion != run.AppVersion || m.SchemaVersion != 2 ||
 		m.InstanceID != instance || m.MasterKeyID != "00112233aabbccdd" || m.Trigger != "manual" || len(content) != 2 {
 		t.Fatalf("%+v", m)
 	}
