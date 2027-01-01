@@ -36,7 +36,7 @@ func TestFR_ALERT_16_ARY125_NothingStillWaitingIsSentForADiskSwitchedOff(t *test
 				if _, err := storeconfig.SetDiskAlerts(s.ctx, tx, host, "/data", false, "", s.clock.Now().Unix()); err != nil {
 					return err
 				}
-				_, err := storeconfig.CloseUnwatchedDisk(s.ctx, tx, host, "/data", storeconfig.Closing{Reason: "out_of_scope", Event: "resolved", Text: "off", At: s.clock.Now()})
+				_, err := storeconfig.CloseUnwatchedDisk(s.ctx, tx, host, "/data", storeconfig.Closing{ActorLabel: "Ada", At: s.clock.Now()})
 				return err
 			}); err != nil {
 				t.Fatal(err)

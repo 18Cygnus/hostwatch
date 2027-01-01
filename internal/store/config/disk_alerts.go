@@ -14,6 +14,19 @@ func SetDiskAlerts(ctx context.Context, tx *sqlitex.Tx, hostID, mount string, on
 		hostID, mount, userID, now))
 }
 
+const (
+	turnedOff        = " turned off alerts for this disk"
+	closedForOffDisk = "(i.resolve_reason IS 'out_of_scope' AND i.lede LIKE '%" + turnedOff + ".')"
+)
+
 func CloseUnwatchedDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string, c Closing) ([]IncidentRef, error) {
-	return closeIncidents(ctx, tx, "subject_type = 'host' AND substr(dedup_key, instr(dedup_key, '|host:') + 6) = ?1", hostID+"|mount:"+mount, c)
+	c.Reason, c.Event, c.Text = "out_of_scope", "resolved", "Closed because "+c.ActorLabel+turnedOff
+	closed, err := closeIncidents(ctx, tx, "subject_type = 'host' AND substr(dedup_key, instr(dedup_key, '|host:') + 6) = ?1", hostID+"|mount:"+mount, c)
+	for i := range closed {
+		if _, err := tx.ExecContext(ctx, "UPDATE incidents SET lede = ? WHERE id = ?", c.Text+".", closed[i].ID); err != nil {
+			return nil, err
+		}
+		closed[i].Said = closed[i].Title + " closed. " + c.ActorLabel + turnedOff + "."
+	}
+	return closed, err
 }

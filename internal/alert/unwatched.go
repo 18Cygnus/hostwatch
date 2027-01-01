@@ -16,10 +16,6 @@ func (e *Engine) SetDiskAlerts(ctx context.Context, tx *sqlitex.Tx, hostID, moun
 	if on {
 		return true, nil, nil
 	}
-	closed, err = storeconfig.CloseUnwatchedDisk(ctx, tx, hostID, mount, storeconfig.Closing{Reason: "out_of_scope", Event: "resolved",
-		Text: "Closed because " + by + " turned off alerts for this disk", ActorUserID: userID, ActorLabel: by, At: at})
-	for i := range closed {
-		closed[i].Said = closed[i].Title + " closed. " + by + " turned off alerts for this disk."
-	}
+	closed, err = storeconfig.CloseUnwatchedDisk(ctx, tx, hostID, mount, storeconfig.Closing{ActorUserID: userID, ActorLabel: by, At: at})
 	return true, closed, err
 }

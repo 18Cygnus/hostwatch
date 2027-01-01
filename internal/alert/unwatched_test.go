@@ -57,6 +57,7 @@ func TestFR_ALERT_16_ARY125_SwitchingADiskOffClosesItsAlertsOfEveryDiskRuleAndNo
 	w.want(open, closed...)
 	w.want("SELECT DISTINCT text || ' ' || actor_label FROM incident_events WHERE type = 'resolved'", "Closed because Ada turned off alerts for this disk Ada")
 	w.want("SELECT manual_latch FROM incidents WHERE manual_latch = 1")
+	w.want("SELECT DISTINCT lede FROM incidents WHERE resolve_reason = 'out_of_scope'", "Closed because Ada turned off alerts for this disk.")
 	lines := w.metricColumn("SELECT text FROM hub_events WHERE kind = 'incident_resolved' ORDER BY rowid")
 	if len(lines) != 2 || !strings.HasPrefix(lines[0], "web disk /data at 96% closed. Ada turned off alerts for this disk.") {
 		t.Error(lines)
@@ -77,6 +78,16 @@ func TestFR_ALERT_16_ARY125_SwitchingADiskOffClosesItsAlertsOfEveryDiskRuleAndNo
 	w.want("SELECT count(*) FROM incidents WHERE status = 'open' AND dedup_key LIKE '%/data' AND rule_id <> '"+own+"'", "0")
 	w.wait(time.Minute)
 	w.want(open, "/data 0 open -", "/data 0 resolved out_of_scope", "/data 1 open -", "/data 1 resolved out_of_scope", "/var 0 open -", "/var 1 open -")
+	w.diskAlerts(h, "/data", false)
+	w.diskAlerts(h, "/data", true)
+	w.admin(func(tx *sqlitex.Tx) ([]storeconfig.IncidentRef, error) {
+		i, err := storeconfig.IncidentByID(context.Background(), tx, w.column("SELECT id FROM incidents WHERE resolve_reason = 'out_of_scope' AND rule_id = '" + own + "' LIMIT 1")[0])
+		if err != nil {
+			return nil, err
+		}
+		return nil, storeconfig.ReopenIncident(context.Background(), tx, i, w.clock.Now())
+	})
+	w.want("SELECT lede FROM incidents WHERE status = 'open' AND dedup_key LIKE '%/data' AND rule_id = '"+own+"'", "/data on web is above 50% used.")
 }
 
 func TestFR_ALERT_16_ARY125_ADiskThatIsOffNeverSendsAnything(t *testing.T) {
