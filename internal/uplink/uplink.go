@@ -120,7 +120,6 @@ type Uplink struct {
 	mu            sync.Mutex
 	known         storemetrics.Witnesses
 	tried         map[string]*attempt
-	proven        time.Duration
 	dials         []time.Duration
 	down          bool
 	cutAt, backAt time.Duration
@@ -707,12 +706,7 @@ func (u *Uplink) answer(address string, after time.Duration) finding {
 			return busy
 		}
 		<-a.done
-		u.mu.Lock()
-		outdated := a.at < u.proven
-		u.mu.Unlock()
 		switch {
-		case !a.ok && outdated:
-			return busy
 		case !a.ok:
 			return silent
 		case a.at >= after:
@@ -752,7 +746,7 @@ func (u *Uplink) attempt(address string, after time.Duration) *attempt {
 				u.turned[netguard.HostOf(address)] = u.Timers.Elapsed()
 				defer u.Returned()
 			}
-			u.answered[address], u.proven = u.Timers.Elapsed(), max(u.proven, a.at)
+			u.answered[address] = u.Timers.Elapsed()
 			delete(u.silent, address)
 		} else if a.at >= u.backAt {
 			u.silent[address] = u.Timers.Elapsed()

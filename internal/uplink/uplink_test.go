@@ -1032,27 +1032,6 @@ func (r *rig) street(sites, domains int) {
 	r.wire.lookups = 0
 }
 
-func TestFR_HUB_05_ARY152_ASilenceIsExplainedByAnAnswerAfterIt(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.up(beat, push)
-		if r.answer(other, r.Timers.Elapsed()) != silent || r.answer(beat, r.Timers.Elapsed()) != reached {
-			t.Fatal("one machine is dead and the line is there")
-		}
-		time.Sleep(time.Second)
-		r.dials = slices.Repeat([]time.Duration{r.Timers.Elapsed()}, most)
-		if r.fails("198.51.100.1", false) || r.outage().Times > 0 {
-			t.Errorf("one dead machine and no connection left to ask the others, history %q", r.history())
-		}
-		later()
-		r.wire.delay[beat] = 1500 * time.Millisecond
-		go r.answer(beat, r.Timers.Elapsed())
-		time.Sleep(time.Second)
-		if r.answer(other, r.Timers.Elapsed()) != silent {
-			t.Error("an answer to an older question explains nothing")
-		}
-	})
-}
-
 func TestFR_CHECK_06_ARY152_AFailureOfAKnownAddressAsksNoDNS(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.street(4, 2)
