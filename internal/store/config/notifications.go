@@ -100,6 +100,7 @@ type Subject struct {
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
 	Reminds, Acked           bool
+	Unwatched                bool
 	ResolvedAt, NotifiedAt   int64
 	HostID, CheckID          *string
 	HeldSince                int64
@@ -114,7 +115,8 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), ''),
-		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.acked_at IS NOT NULL, `+troubleColumns+`
+		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.acked_at IS NOT NULL,
+		EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = i.host_id AND mount = `+mountOfKey+`), `+troubleColumns+`
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?2))`,
 		now.Add(-staleReading).Unix(), string(wanted))
 	if err != nil {
@@ -126,7 +128,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []
 		var id string
 		var s Subject
 		if err := rows.Scan(append([]any{&id, &s.Status, &s.Reason, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency,
-			&s.NotifyOnClear, &s.Reminds, &s.Bound, &s.ResolvedAt, &s.NotifiedAt, &s.HeldSince, &s.Acked}, s.columns()...)...); err != nil {
+			&s.NotifyOnClear, &s.Reminds, &s.Bound, &s.ResolvedAt, &s.NotifiedAt, &s.HeldSince, &s.Acked, &s.Unwatched}, s.columns()...)...); err != nil {
 			return nil, err
 		}
 		out[id] = s

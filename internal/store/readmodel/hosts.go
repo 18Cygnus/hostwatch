@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/v2"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
@@ -93,6 +94,7 @@ type Host struct {
 	Presence          Presence   `json:"presence"`
 	Latest            *Latest    `json:"latest"`
 	OpenIncidentCount int        `json:"open_incident_count"`
+	AlertsOffMounts   []string   `json:"alerts_off_mounts,omitzero"`
 	CreatedAt         time.Time  `json:"created_at"`
 	TokenID           string     `json:"-"`
 	FirstSeenAt       *time.Time `json:"-"`
@@ -214,11 +216,52 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 	}, `SELECT host_id, urgency, title FROM incidents
 		WHERE status IN ('open', 'ack') AND urgency IN ('wake', 'today') AND host_id IS NOT NULL AND (?1 = '' OR host_id = ?1)
 		ORDER BY opened_at, id`, id)
+	if err != nil {
+		return nil, err
+	}
+	err = each(ctx, tx, func(rows *sql.Rows) error {
+		var hostID, mount string
+		if err := rows.Scan(&hostID, &mount); err != nil {
+			return err
+		}
+		if h := byID[hostID]; h != nil {
+			h.AlertsOffMounts = append(h.AlertsOffMounts, mount)
+		}
+		return nil
+	}, "SELECT host_id, mount FROM disk_alerts_off WHERE ?1 = '' OR host_id = ?1 ORDER BY host_id, mount", id)
 	at := now.In(loc)
 	for _, h := range out {
 		h.derive(at)
+		if err == nil {
+			err = h.fullestWatched(ctx, tx)
+		}
 	}
 	return out, err
+}
+
+func (h *Host) fullestWatched(ctx context.Context, tx *sqlitex.Tx) error {
+	l := h.Latest
+	if l == nil || l.DiskWorstMount == nil || !slices.Contains(h.AlertsOffMounts, *l.DiskWorstMount) {
+		return nil
+	}
+	l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = nil, nil, nil, nil
+	sampled := l.SampledAt.Unix()
+	return each(ctx, tx, func(rows *sql.Rows) error {
+		var d Disk
+		if err := rows.Scan(&d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
+			return err
+		}
+		if l.DiskWorstMount == nil && !proto.FromFileManager(d.Mount) && !slices.Contains(h.AlertsOffMounts, d.Mount) {
+			l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = &d.UsedPct, &d.UsedBytes, &d.TotalBytes, &d.Mount
+		}
+		return nil
+	}, "SELECT mount, used_bytes, total_bytes, used_pct FROM metrics.host_disks_1m WHERE host_id = ? AND ts = ? ORDER BY used_pct DESC, mount",
+		h.ID, sampled-sampled%60)
+}
+
+func KnowsDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (known bool, err error) {
+	return known, tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2)
+		OR EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = ?1 AND mount = ?2)`, hostID, mount).Scan(&known)
 }
 
 func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostID, mount string) *int64) error {

@@ -71,6 +71,7 @@ type EngineView struct {
 	Checks                       []EngineCheck
 	Incidents                    []EngineIncident
 	Held                         map[Held]bool
+	Unwatched                    map[string]bool
 	Reopened                     map[string]int64
 	Reboots                      map[string]int64
 	MutedRules                   map[string]bool
@@ -142,6 +143,9 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 		UNION ALL SELECT id, dedup_key, coalesce(rule_id, ''), rule_kind, coalesce(host_id, ''), urgency, severity, coalesce(metric_key, ''), status, opened_at, title, coalesce(check_name, ''), lede, 0
 			FROM incidents INDEXED BY idx_incidents_latch WHERE manual_latch = 1 AND status = 'resolved'
 		ORDER BY opened_at, id`); err != nil {
+		return v, err
+	}
+	if v.Unwatched, err = unwatched(ctx, tx, ""); err != nil {
 		return v, err
 	}
 	v.Held = map[Held]bool{}
@@ -219,5 +223,21 @@ func ReadSubjects(ctx context.Context, tx *sqlitex.Tx, hostID, checkID *string) 
 	if err == nil {
 		err = tx.QueryRowContext(ctx, "SELECT s3_enabled FROM backup_settings WHERE id = 1").Scan(&v.S3On)
 	}
+	if err == nil && hostID != nil {
+		v.Unwatched, err = unwatched(ctx, tx, *hostID)
+	}
 	return v, err
+}
+
+func unwatched(ctx context.Context, tx *sqlitex.Tx, hostID string) (map[string]bool, error) {
+	out := map[string]bool{}
+	err := each(ctx, tx, func(rows *sql.Rows) error {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return err
+		}
+		out[key] = true
+		return nil
+	}, "SELECT host_id || '|mount:' || mount FROM disk_alerts_off WHERE ?1 = '' OR host_id = ?1", hostID)
+	return out, err
 }

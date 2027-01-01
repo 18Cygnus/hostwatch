@@ -576,9 +576,42 @@ func TestFR_HUB_08_L10_ADatabaseAtTheSecondMigrationIsUpgradedWithItsRowsKept(t 
 	upgraded(t, dir, hostwatch)
 }
 
+func TestFR_HUB_08_ARY125_AKillInTheDiskAlertsMigrationLosesNothing(t *testing.T) {
+	dir := t.TempDir()
+	without := fstest.MapFS{}
+	for _, name := range []string{"hostwatch/0001_init.sql", "metrics/0001_init.sql", "metrics/0002_cert_not_after.sql", "metrics/0003_disk_free.sql", "metrics/0004_hub_internet.sql"} {
+		data, err := fs.ReadFile(migrations.FS, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		without[name] = &fstest.MapFile{Data: data}
+	}
+	old, err := open(t.Context(), Options{Dir: dir}, without)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Hostwatch.Writer.Do(t.Context(), execFn("UPDATE hub_settings SET timezone = 'Asia/Jakarta'")); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	cmd, _ := startChild(t, dir, hangingUpgrade+"=hostwatch/0002_")
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	cmd.Wait()
+	db := openDB(t, Options{Dir: dir, PreUpgrade: func(context.Context, File) error { return nil }})
+	got := scalar[string](t, db.Hostwatch.Reader, `SELECT timezone || ' ' || (SELECT group_concat(version) FROM schema_migrations) || ' ' ||
+		(SELECT count(*) FROM pragma_table_info('disk_alerts_off')) FROM hub_settings`)
+	if got != "Asia/Jakarta 1,2 4" {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_HUB_08_AnUpgradeKilledHalfwayIsRunAgain(t *testing.T) {
 	dir, hostwatch := alphaData(t)
-	cmd, _ := startChild(t, dir, hangingUpgrade+"=1")
+	cmd, _ := startChild(t, dir, hangingUpgrade+"=metrics/0003_")
 	if err := cmd.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}

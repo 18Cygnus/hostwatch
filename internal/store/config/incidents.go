@@ -13,6 +13,7 @@ import (
 type IncidentRef struct {
 	ID, RuleID, Severity, Title, Kind, Reason string
 	HostID, CheckID                           *string
+	Said                                      string
 }
 
 func RetitleIncident(ctx context.Context, tx *sqlitex.Tx, id, was, title, lede string) (status string, incident IncidentRef, err error) {
@@ -157,7 +158,8 @@ type Alarm struct {
 
 const stillJudged = `r.id = @rule AND r.enabled
 	AND (@type <> 'host' OR EXISTS (SELECT 1 FROM hosts WHERE id = @host AND paused_at IS NULL))
-	AND (@type <> 'check' OR EXISTS (SELECT 1 FROM checks WHERE id = @check AND paused_at IS NULL AND coalesce(host_id, '') = @host))`
+	AND (@type <> 'check' OR EXISTS (SELECT 1 FROM checks WHERE id = @check AND paused_at IS NULL AND coalesce(host_id, '') = @host))
+	AND NOT EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = @host AND @key = r.id || '|host:' || @host || '|mount:' || mount)`
 
 func (a Alarm) args(id string) []any {
 	return []any{sql.Named("id", id), sql.Named("rule", a.RuleID), sql.Named("key", a.Key), sql.Named("type", a.SubjectType),

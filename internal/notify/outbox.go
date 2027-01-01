@@ -326,6 +326,8 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case q.IncidentID == "":
 		case !exists:
 			why = "the incident no longer exists"
+		case subject.Unwatched:
+			why = "alerts are off for this disk"
 		case subject.RuleKnown && subject.Urgency == "log":
 			why = "the rule no longer sends notifications"
 		case subject.RuleKnown && !strings.Contains(subject.Bound, channelID):
