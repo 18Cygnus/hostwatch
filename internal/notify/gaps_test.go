@@ -1,11 +1,16 @@
 package notify_test
 
 import (
+	"encoding/json/v2"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/18cygnus/hostwatch/internal/ids"
+	"github.com/18cygnus/hostwatch/internal/notify"
+	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 )
 
@@ -115,14 +120,145 @@ func TestFR_ALERT_10_D5_TheDigestDoesNotWaitForTheHostsIntervalNorStartOne(t *te
 	want(t, "no interval after the digest", got[len(got)-1:], []string{"8h1m30s phone p3 after the digest"})
 }
 
-func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigest(t *testing.T) {
+func TestFR_ALERT_10_S4_AnAcknowledgedAlertIsStillInTheDigestOfOthersAndMarked(t *testing.T) {
 	t.Parallel()
 	s := newQuietSender(t)
-	incident := s.fire(diskFull, "web", "disk")
-	s.minutes(5)
-	s.ack(incident)
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	s.fire(diskFull, "db", "db disk at 95%")
+	gone := s.fire(diskFull, "api", "api disk at 99%")
+	s.minutes(30)
+	s.ack(seen)
+	s.ack(gone)
+	s.recover(gone)
 	s.until(8*time.Hour + 2*time.Minute)
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention, 1 acknowledged, 1 recovered"})
+	body := "\n" + s.net.received()[0].body
+	from := 0
+	for _, part := range []string{"\nSince 1 Jan 00:00 UTC: db disk at 95%", "\nAcknowledged. Since 1 Jan 00:00 UTC: web disk at 91%",
+		"\nAcknowledged. Recovered 1 Jan 00:30 UTC: api disk at 99%"} {
+		at := strings.Index(body[from:], part)
+		if at < 0 {
+			t.Fatalf("no %q after byte %d in\n%s", part, from, body)
+		}
+		from += at + len(part)
+	}
+	s.recover(seen)
+	s.until(9 * time.Hour)
+	want(t, "who was told in a digest is told of the recovery", titlesOf(s.sent())[1:], []string{"Recovered: web disk at 91%"})
+}
+
+func TestFR_ALERT_10_S4_ADigestOfOnlyAcknowledgedAlertsIsNotSent(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	gone := s.fire(diskFull, "api", "api disk at 99%")
+	s.minutes(30)
+	s.ack(seen)
+	s.ack(gone)
+	s.recover(gone)
+	s.until(9 * time.Hour)
+	s.recover(seen)
+	s.until(10 * time.Hour)
+	want(t, "messages", s.sent(), nil)
+	for _, incident := range []string{seen, gone} {
+		want(t, "timeline", s.timeline(incident), []string{unsentPhone})
+	}
+}
+
+func TestFR_ALERT_10_S4_TheRecoveryOfAnAcknowledgedAlertThatArrivedStillComesInTheMorning(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE hub_settings SET quiet_start = '00:10'")
+	seen := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(5)
+	s.ack(seen)
+	s.minutes(20)
+	s.recover(seen)
+	s.until(9 * time.Hour)
+	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%", "The overnight alert recovered"})
+}
+
+func TestFR_ALERT_10_S4_AReopenedAlertIsNewsAgainInTheDigest(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(30)
+	s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'acknowledged', 'Acknowledged')",
+		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())
+	s.ack(incident)
+	s.recover(incident)
+	s.reopenIncident(incident)
+	s.until(9 * time.Hour)
 	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention"})
+	if body := s.net.received()[0].body; strings.Contains(body, "Acknowledged") {
+		t.Fatal(body)
+	}
+}
+
+func TestFR_ALERT_10_S4_WhatNobodyAcknowledgedStillSendsTheDigest(t *testing.T) {
+	t.Parallel()
+	for title, other := range map[string]func(s *sender){
+		"1 acknowledged, 1 recovered": func(s *sender) { s.recover(s.fire(diskFull, "db", "db disk at 95%")) },
+		"1 acknowledged, 1 closed": func(s *sender) {
+			s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual' WHERE id = ?",
+				s.clock.Now().Unix(), s.fire(diskFull, "db", "db disk at 95%"))
+		},
+		"1 acknowledged": func(s *sender) {
+			s.wentOut(10*time.Minute, 20*time.Minute, 1, 10*time.Minute)
+		},
+	} {
+		t.Run(title, func(t *testing.T) {
+			s := newQuietSender(t)
+			seen := s.fire(diskFull, "web", "web disk at 91%")
+			s.ack(seen)
+			other(s)
+			s.until(9 * time.Hour)
+			if got := s.net.received(); len(got) != 1 || !strings.Contains(got[0].body, "Acknowledged. Since 1 Jan 00:00 UTC: web disk at 91%") {
+				t.Fatal(titlesOf(s.sent()))
+			}
+			want(t, "title", titlesOf(s.sent()), []string{title})
+		})
+	}
+}
+
+func TestFR_ALERT_10_S4_WhatNobodyAcknowledgedIsNamedBeforeALongListOfWhatSomeoneDid(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	for i := range 34 {
+		host := fmt.Sprintf("host-number-%d", i)
+		s.ack(s.fire(diskFull, host, host+" disk at 91%"))
+	}
+	open := s.fire(diskFull, "db", "db disk at 99%")
+	s.until(9 * time.Hour)
+	got := s.net.received()
+	want(t, "messages", titlesOf(s.sent()), []string{"1 still needs attention, 34 acknowledged"})
+	if !strings.Contains(got[0].body, open) || !strings.Contains(got[0].body, "more not shown") {
+		t.Fatal(got[0].body)
+	}
+}
+
+func TestFR_NOTIF_07_ARY142_AWebhookIsToldOfAnAcknowledgementInItsOwnField(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	channel := s.scalar(s.db.Hostwatch, "SELECT id FROM notification_channels")
+	s.config("UPDATE notification_channels SET type = 'webhook', config_enc = ?",
+		s.key.Seal(secrets.ChannelConfig(channel), []byte(`{"url":"https://hooks.example/hw","format":"json"}`)))
+	s.ack(s.fire(diskFull, "web", "web disk at 91%"))
+	s.fire(diskFull, "db", "db disk at 95%")
+	s.until(9 * time.Hour)
+	got := s.net.received()
+	if len(got) != 1 {
+		t.Fatal(got)
+	}
+	var m notify.Message
+	if err := json.Unmarshal([]byte(got[0].body), &m); err != nil || len(m.Alerts) != 2 {
+		t.Fatal(err, got[0].body)
+	}
+	for i, acknowledged := range []bool{false, true} {
+		if a := m.Alerts[i]; a.Acknowledged != acknowledged || a.When != "Since 1 Jan 00:00 UTC" {
+			t.Fatal(i, got[0].body)
+		}
+	}
 }
 
 func TestFR_ALERT_08_S2_AClockSetBackToTheSecondOfAnEarlierMuteStillSpeaksForTheNewOne(t *testing.T) {

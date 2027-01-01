@@ -22,16 +22,17 @@ type Message struct {
 }
 
 type Alert struct {
-	Title       string `json:"title"`
-	When        string `json:"when,omitzero"`
-	Host        string `json:"host,omitzero"`
-	Detail      string `json:"detail,omitzero"`
-	Value       string `json:"value,omitzero"`
-	Threshold   string `json:"threshold,omitzero"`
-	Seconds     int64  `json:"duration_seconds,omitzero"`
-	SinceOpened bool   `json:"since_opened,omitzero"`
-	Recovered   bool   `json:"recovered,omitzero"`
-	Closed      bool   `json:"closed,omitzero"`
-	Link        string `json:"link,omitzero"`
-	Runbook     string `json:"runbook,omitzero"`
+	Title        string `json:"title"`
+	When         string `json:"when,omitzero"`
+	Host         string `json:"host,omitzero"`
+	Detail       string `json:"detail,omitzero"`
+	Value        string `json:"value,omitzero"`
+	Threshold    string `json:"threshold,omitzero"`
+	Seconds      int64  `json:"duration_seconds,omitzero"`
+	SinceOpened  bool   `json:"since_opened,omitzero"`
+	Recovered    bool   `json:"recovered,omitzero"`
+	Closed       bool   `json:"closed,omitzero"`
+	Acknowledged bool   `json:"acknowledged,omitzero"`
+	Link         string `json:"link,omitzero"`
+	Runbook      string `json:"runbook,omitzero"`
 }

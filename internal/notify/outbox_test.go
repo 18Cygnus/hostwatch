@@ -271,7 +271,7 @@ func (w *queueWorld) resolve(incident string) {
 }
 
 func (w *queueWorld) reopen(incident string) {
-	w.config("UPDATE incidents SET status = 'open', resolved_at = NULL, resolve_reason = NULL WHERE id = ?", incident)
+	w.config("UPDATE incidents SET status = 'open', acked_at = NULL, resolved_at = NULL, resolve_reason = NULL WHERE id = ?", incident)
 }
 
 func (w *queueWorld) ack(incident string) {
@@ -965,14 +965,14 @@ func TestFR_NOTIF_02_N5_L6_4_WhatCannotOrMustNotBeSentIsDroppedWithATrace(t *tes
 	}
 }
 
-func TestFR_NOTIF_04_N5_AcknowledgedAlertsStillSendAndRecoveryFollowsOnlyWhereTheAlertArrived(t *testing.T) {
+func TestFR_NOTIF_04_N5_RecoveryOfAnAcknowledgedAlertFollowsOnlyWhereTheAlertArrived(t *testing.T) {
 	t.Parallel()
 	w := newQueueWorld(t)
 	phone, pager := w.channel("phone"), w.channel("pager")
 	incident := w.incident("wake")
-	w.ack(incident)
 	w.enqueue(phone, incident, "firing", 0)
 	w.step()
+	w.ack(incident)
 	w.resolve(incident)
 	w.enqueue(phone, incident, "resolved", 0)
 	w.enqueue(pager, incident, "resolved", 0)
