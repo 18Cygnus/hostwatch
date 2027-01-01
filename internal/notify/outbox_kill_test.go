@@ -74,6 +74,7 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 		name, trigger   string
 		hostwatch, drop bool
 		sending, ack    bool
+		ackAfter        bool
 		deliveries      int
 	}{
 		{name: "after the receiver has the message", sending: true, deliveries: 2},
@@ -83,6 +84,7 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 		{name: "between the two databases", trigger: "BEFORE UPDATE ON notification_outbox", deliveries: 2},
 		{name: "inside the queue update", trigger: "AFTER UPDATE ON notification_outbox", deliveries: 2},
 		{name: "while dropping", trigger: "BEFORE UPDATE ON notification_outbox", drop: true},
+		{name: "ARY142_2 acknowledged after a message that arrived and was not crossed off", trigger: "BEFORE UPDATE ON notification_outbox", ackAfter: true, deliveries: 1},
 		{name: "ARY142_6 while writing that it was acknowledged", trigger: "AFTER INSERT ON incident_events", hostwatch: true, ack: true},
 		{name: "ARY142_6 between writing it and dropping the message", trigger: "BEFORE UPDATE ON notification_outbox", ack: true},
 	} {
@@ -128,6 +130,9 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 					w.metrics("DROP TRIGGER die")
 				}
 			}
+			if c.ackAfter {
+				w.ack(first)
+			}
 			to := &journal{path: filepath.Join(dir, "sent"), status: 200}
 			w.out = notify.NewOutbox(w.db, w.key, to, w.publish, w.clock, discard)
 			w.step()
@@ -139,7 +144,7 @@ func TestNFR_10_N2_L6_AHubKilledAtAnyStepOfADeliveryLosesNoMessage(t *testing.T)
 			if count(first) != c.deliveries || count(second) != 1 {
 				t.Fatalf("deliveries %d and %d:\n%s", count(first), count(second), sent)
 			}
-			state := map[bool]string{true: "dropped", false: "sent"}[c.drop || c.ack]
+			state := map[bool]string{true: "dropped", false: "sent"}[c.drop || c.ack || c.ackAfter]
 			want(t, "rows", w.rows(w.db.Metrics, "SELECT state FROM notification_outbox ORDER BY id"), []string{state, "sent"})
 			if got := w.timeline(first); len(got) == 0 {
 				t.Fatal("no trace")

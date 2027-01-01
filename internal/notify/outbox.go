@@ -315,7 +315,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		switch {
 		case i < 0:
 			why = "its channel was deleted"
-		case q.Kind == string(Firing) && !q.Digest && subject.WasAcked && !strings.Contains(subject.Told, channelID):
+		case q.Kind == string(Firing) && !q.Digest && subject.WasAcked:
 			why = storeconfig.Acknowledged
 		case q.Held && (q.Kind == string(Resolved) || q.HeldSince >= unmuted[q.IncidentID] && (subject.HeldSince == 0 || q.HeldSince == subject.HeldSince)):
 			continue

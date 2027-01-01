@@ -117,6 +117,16 @@ func TestFR_INC_05_ARY142_5_AnAcknowledgementBeforeAnythingWasQueuedIsSaidOnce(t
 	}
 }
 
+func TestFR_INC_05_ARY142_5_WithNoChannelThereIsNothingThatWasNotSent(t *testing.T) {
+	t.Parallel()
+	s := newSender(t)
+	s.config("UPDATE hub_settings SET restored_at = ?, restore_grace_seconds = 600", s.clock.Now().Unix())
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.ack(incident)
+	s.minutes(20)
+	want(t, "timeline", s.timeline(incident), nil)
+}
+
 func TestFR_ALERT_06_ARY142_3_OnlyAChannelThatHeardTheAlertHearsThatItRecovered(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
