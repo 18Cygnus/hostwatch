@@ -50,6 +50,8 @@ type world struct {
 
 type span struct{ from, to time.Duration }
 
+const proofLasts = 14 * time.Minute
+
 type blackout struct {
 	span
 	domain string
@@ -468,7 +470,9 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 		}
 	}
 	if w.single {
-		return t.machine == "a"
+		short := slices.ContainsFunc(w.cuts, func(c span) bool { return c.from == start && c.to-c.from < 45*time.Second })
+		oneDomain := slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain != "" && b.from < at-proofLasts && b.to > start })
+		return t.machine == "a" && !short && !oneDomain
 	}
 	return slices.ContainsFunc(w.primary, func(p *target) bool { return w.independent(p, t) && (p.died == 0 || p.died > start) })
 }
