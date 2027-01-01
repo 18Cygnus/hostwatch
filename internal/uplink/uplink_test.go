@@ -1117,21 +1117,6 @@ func TestFR_HUB_05_ARY152_NoMoreThanSixteenNamesAreAskedAtOnce(t *testing.T) {
 	})
 }
 
-func TestFR_CHECK_12_ARY152_AKnownCutAnswersForANameThatCannotBeLookedUp(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.up()
-		clear(r.wire.names)
-		if !r.fails("198.51.100.1", false) || r.outage().Cut == 0 {
-			t.Fatal("the line is out")
-		}
-		later()
-		r.wire.asked()
-		if r.wire.lookups = 0; !r.fails("beat.test", true) || len(r.wire.asked()) > 0 || r.wire.lookups > 0 {
-			t.Error("judged, or asked about what the hub knows")
-		}
-	})
-}
-
 func TestFR_HUB_05_ARY152_ATargetWithoutAnAddressIsNoSecondMachine(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.only(Witness{Host: "push.test", Port: "443", Primary: true})

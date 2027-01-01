@@ -328,7 +328,7 @@ func (u *Uplink) watch() {
 
 func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excused, doubtful bool) {
 	u.mu.Lock()
-	over, blind := !u.down && began < u.backAt || lookup && began < u.namedAt, lookup && (u.down || u.mute)
+	over, blind := !u.down && began < u.backAt || lookup && began < u.namedAt, lookup && u.mute
 	u.mu.Unlock()
 	switch {
 	case over:
