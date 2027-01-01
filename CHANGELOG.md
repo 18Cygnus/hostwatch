@@ -2,7 +2,7 @@
 
 ## 0.1.1
 
-Fixes for phones and tablets, from using 0.1.0 on an iPhone, and signed releases. **Update if you open hostwatch on a phone or a tablet.** Otherwise there is little new for you. The databases do not change, and the agent is the same but for its version number.
+hostwatch is self-hosted monitoring for a few servers. This version brings fixes for phones and tablets, from using 0.1.0 on an iPhone, and signed releases. **Update if you open hostwatch on a phone or a tablet.** Otherwise there is little new for you. The databases do not change, and the agent is the same but for its version number.
 
 [Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#set-up-your-backup)
 
@@ -16,7 +16,7 @@ Fixes for phones and tablets, from using 0.1.0 on an iPhone, and signed releases
 ### On every screen
 
 - A resolved incident says when it opened too: "Resolved · 2 d ago, opened 3 d ago". The list is sorted by opening time.
-- The arrow keys move along the charts.
+- The arrow keys now move along the charts of an incident and a check too.
 
 ### Signed releases
 
@@ -25,14 +25,14 @@ From 0.1.1 on you can check that an archive, `checksums.txt` or a Docker image w
 ### Coming from 0.1.0
 
 - [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#update) the hub, then the agents. The agents can follow later: a 0.1.0 agent reports to a 0.1.1 hub as before.
-- Reload hostwatch afterwards, or close the Home Screen app and open it again.
+- An open page reloads by itself. If the Home Screen app still looks old, close it and open it again.
 - To go back, install 0.1.0 the same way. There is no backup to restore, and nothing is lost.
 
 Coming from older than 0.1.0, read the notes of [0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) too.
 
 ### Known limits
 
-The [known limits of 0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) still apply.
+What is not there yet and the known limits are the same as in the [notes of 0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0).
 
 ## 0.1.0
 
