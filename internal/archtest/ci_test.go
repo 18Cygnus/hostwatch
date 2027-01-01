@@ -163,6 +163,10 @@ func TestCI_WorkflowsAreSafeForAPublicRepository(t *testing.T) {
 		if strings.HasSuffix(file, "release.yml") {
 			tokens = strings.Replace(text, workflowJobs(t, "release.yml")["publish"], "", 1)
 		}
+		if strings.HasSuffix(file, "codeql.yml") {
+			analyze := workflowJobs(t, "codeql.yml")["analyze"]
+			tokens = strings.Replace(text, analyze, strings.Replace(analyze, "security-events: write\n", "", 1), 1)
+		}
 		if strings.Contains(file, "workflows") && (!strings.Contains(text, "\npermissions:\n  contents: read\n") || regexp.MustCompile(`: write\b|write-all`).MatchString(tokens)) {
 			t.Errorf("%s: the token must only read contents", file)
 		}
@@ -199,6 +203,30 @@ func TestCI_HeavyRunsOnlyByHandAsAnotherUserAndSavesNoCache(t *testing.T) {
 		if !strings.Contains(heavy, want) {
 			t.Errorf("heavy.yml lacks %s", want)
 		}
+	}
+}
+
+func TestCI_ARY147_CodeQLScansBothLanguagesBesideCI(t *testing.T) {
+	codeql := repoFile(t, ".github/workflows/codeql.yml")
+	_, on, _ := strings.Cut(codeql, "\non:\n")
+	on, _, _ = strings.Cut(on, "\npermissions:")
+	if triggers := submatches(`(?m)^  (\w+):`, on); !slices.Equal(triggers, []string{"pull_request", "push", "schedule"}) {
+		t.Errorf("codeql.yml is triggered by %v", triggers)
+	}
+	if !strings.Contains(on, "  push:\n    branches: [main]\n") || !regexp.MustCompile(`cron: '\d+ \d+ \* \* [0-6]'`).MatchString(on) || strings.Contains(on, "paths") {
+		t.Errorf("codeql.yml does not run on every pull request, on main and weekly:\n%s", on)
+	}
+	analyze := workflowJobs(t, "codeql.yml")["analyze"]
+	for _, want := range []string{
+		"language: go\n", "language: javascript-typescript\n", "persist-credentials: false\n", "timeout-minutes: ",
+		"    permissions:\n      contents: read\n      security-events: write\n",
+	} {
+		if !strings.Contains(analyze, want) {
+			t.Errorf("the analyze job lacks %q", want)
+		}
+	}
+	if strings.Contains(analyze, "needs:") {
+		t.Error("the scan waits for another job")
 	}
 }
 
