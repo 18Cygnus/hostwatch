@@ -34,7 +34,7 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 	sec := func(d time.Duration) int { return int(d.Seconds()) }
 	quietLine := func(from, to time.Duration) bool { return w.downDuring(from, to) == 0 }
 	settled := func(at time.Duration) bool {
-		return w.restart == 0 || at < w.restart || at > w.restart+w.off+10*time.Minute
+		return w.restart == 0 || at < w.restart-10*time.Minute || at > w.restart+w.off+10*time.Minute
 	}
 	for _, t := range w.targets {
 		for _, i := range o.incidents {
@@ -93,7 +93,7 @@ func (w *world) strict(o outcomeOf) (wrong []string) {
 			continue
 		}
 		named := slices.ContainsFunc(w.dns, func(b blackout) bool { return b.from <= at+5*time.Second && b.to > at-20*time.Second }) || w.how.slow > 0
-		cut := w.downDuring(at-2*time.Minute, at+2*time.Minute) > 0
+		cut := w.downDuring(at-2*time.Minute, at+2*time.Minute+time.Duration(w.interval)*time.Second) > 0
 		deaths := 0
 		for _, t := range slices.Concat(w.targets, w.primary) {
 			if t.died > 0 && t.died < at+5*time.Second {

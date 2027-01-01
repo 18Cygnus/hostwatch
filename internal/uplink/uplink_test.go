@@ -874,6 +874,9 @@ func TestFR_HUB_05_ARY152_TheOnlyServerOutsideAndTheNames(t *testing.T) {
 				r.wire.witnesses[2].Answered = time.Now().Add(-c.reported).Unix()
 				r.up(c.answers...)
 				clear(r.wire.names)
+				if c.cut && !r.fails("203.0.113.7", false) {
+					t.Error("a healthy server is judged by its address")
+				}
 				if !r.fails("site.other", true) || (r.outage().Cut > 0) != (c.cut && c.reported > overdue) || r.noNames() == c.cut {
 					t.Errorf("history %q", r.history())
 				}

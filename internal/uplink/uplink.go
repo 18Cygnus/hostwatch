@@ -99,6 +99,7 @@ const (
 	silent
 	unread
 	busy
+	tooEarly
 )
 
 type gap struct{ from, to time.Duration }
@@ -355,13 +356,13 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	case silent:
 		u.cut(began)
 		return true, false
+	case tooEarly:
+		return true, false
 	case reached:
 		u.restore()
 	}
 	if mute {
-		if found != busy {
-			u.names(true)
-		}
+		u.names(true)
 		return true, false
 	}
 	u.mu.Lock()
@@ -463,7 +464,7 @@ func (u *Uplink) judge(q question) finding {
 	}
 	found := u.ask(list, q.after)
 	if found == silent && lastProof(all) > u.clockAt(u.Timers.Elapsed()-overdue) {
-		return busy
+		return tooEarly
 	}
 	return found
 }
