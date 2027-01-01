@@ -541,6 +541,25 @@ func TestFR_CHECK_12_ARY152_WhenTheHubSaysItCannotLookUpNames(t *testing.T) {
 				r.t.Error("judged after a while")
 			}
 		}, true, false},
+		"the line was out for long before": {func(r *rig) {
+			r.wire.witnesses[0].Answered = time.Now().Unix()
+			time.Sleep(time.Second)
+			r.up()
+			r.cut(r.Timers.Elapsed())
+			r.wire.witnesses[0].Failed = time.Now().Unix()
+			time.Sleep(2 * proofAge)
+			r.up("203.0.113.1:443", beat)
+			r.restore()
+			if !r.fails("site.other", true) {
+				r.t.Error("judged while no name can be looked up")
+			}
+		}, true, false},
+		"a domain that fails for long is no witness": {func(r *rig) {
+			r.wire.witnesses[0].Failed = time.Now().Unix()
+			if r.fails("site.other", true) {
+				r.t.Error("the DNS of one domain is taken for that of the hub")
+			}
+		}, false, false},
 		"nothing with a name is left": {func(r *rig) {
 			r.fails("site.other", true)
 			r.wire.witnesses = []Witness{{Host: "203.0.113.9", Port: "80"}}

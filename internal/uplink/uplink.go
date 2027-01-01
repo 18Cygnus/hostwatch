@@ -834,9 +834,13 @@ func (u *Uplink) unheard(hosts []string) map[string]bool {
 }
 
 func (u *Uplink) unnamed(all []witness) bool {
-	domains, now := map[string]string{}, u.Clock.Now().Unix()
+	u.mu.Lock()
+	now := u.Timers.Elapsed()
+	long, settled := u.clockAt(now-proofAge), u.backAt == 0 || now-u.backAt > proofAge
+	u.mu.Unlock()
+	domains := map[string]string{}
 	for _, w := range all {
-		failedLong := w.Failed > w.Answered && now-w.Answered > int64(proofAge/time.Second)
+		failedLong := settled && w.Failed > w.Answered && w.Answered < long
 		if w.named && w.proof && !failedLong {
 			domains[domain(w.Host)] = w.Host
 		}

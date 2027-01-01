@@ -411,12 +411,10 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 
 func (w *world) onlyItsNameFails(t *target, at time.Duration) bool {
 	since := at - time.Duration(w.fails*w.interval+12*w.retries+60)*time.Second
-	if !t.named || !slices.ContainsFunc(w.dns, func(b blackout) bool {
-		return b.from < at && b.to > since && strings.HasSuffix(t.key, b.domain)
-	}) {
-		return false
+	out := func(domain string) bool {
+		return t.named && strings.HasSuffix(t.key, domain) && slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain == domain && b.from < at && b.to > since })
 	}
-	return !slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain == "" && b.from < at && b.to > since }) ||
+	return out(".example.com") || out(".example.net") || out("") &&
 		!slices.ContainsFunc(slices.Concat(w.targets, w.primary), func(o *target) bool {
 			return o.named && o.key != "nas.lan" && domainOf(o.key) != domainOf(t.key) && (o.died == 0 || o.died > at) &&
 				!slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain != "" && strings.HasSuffix(o.key, b.domain) && b.from < at })
