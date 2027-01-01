@@ -570,7 +570,7 @@ ARY-96: on a phone, the reason a dialog's buttons are held takes its own line ab
 +.modal-scrim.drawer-mode .m-scroll{margin-inline:-24px calc(-24px - env(safe-area-inset-right,0px));padding-inline:24px calc(24px + env(safe-area-inset-right,0px))}
 +@media (max-height:500px){.modal .m-scroll{min-height:112px;overscroll-behavior:auto}}.modal-scrim[data-kb] .m-scroll{min-height:72px;overscroll-behavior:auto}
 +@media (pointer:coarse) and (min-height:501px){.m-head,.modal .m-foot{touch-action:pinch-zoom}}
-+@media (pointer:coarse){.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}input[type=date].m-inp{appearance:none;min-width:0}.m-inp::-webkit-date-and-time-value{margin:0;text-align:left}}
++@media (pointer:coarse){.modal-scrim.drawer-mode .modal{padding-bottom:max(14px,env(safe-area-inset-bottom,0px))}.modal-scrim.drawer-mode[data-kb] .modal{padding-bottom:14px}}
 +@media (max-width:560px){.modal-scrim.drawer-mode .modal{border-radius:0}}
 ```
 The U3 hunks go on.
@@ -714,7 +714,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.actbar .amenu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.actbar .btns .amenu .btn{flex:none;justify-content:flex-start;min-height:0}
 +@media (max-height:500px){.actbar .amenu{max-height:calc(100dvh - var(--sb-h) - 130px);overflow:auto}}@container story (max-width: 255px){.actbar .amenu{max-height:max(152px,calc(100dvh - var(--sb-h) - 182px))}}
 +button.as-i{color:inherit}.as-qe{margin-left:-12px}button.as-hb{display:inline-flex;align-items:center;gap:6px}
-+.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-when{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:6px}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
++.a-when{display:flex;flex-direction:column;gap:2px;margin-top:6px}.amenu p.amenu-was{margin:4px 10px 6px;padding:0;border:0;color:var(--body)}.as-v{color:var(--muted)}.m-stack{display:flex;flex-direction:column;gap:14px}.m-stack[hidden]{display:none}
 +.dhead .amenu{left:auto;right:0;transform-origin:top right}
 +@media (pointer:coarse){.amute-wrap[data-for] .amenu .btn{height:44px}}
 +@container story (max-width: 600px){.actbar .btns.steady{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.actbar .btns.steady>.btn{padding:0 4px}.steady [data-arg=ack]{grid-column:1}.steady .amute-wrap{grid-column:2}.steady [data-arg=resolved],.steady [data-arg=open]{grid-column:3}.steady .amute-wrap>.btn{width:100%;height:100%}.steady .amenu{left:calc(50% - 118px)}}
@@ -877,7 +877,7 @@ The name of the disk or server gives way with an ellipsis and is whole in its ti
 
 ## The dates of a window on a phone
 
-The sentence under the dates of a one-off window keeps two lines of room up to 640 px, so the fields below do not move while a date or a time is being written. It describes both date fields to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
+The sentence under the range of a one-off window keeps two lines of room up to 640 px, so the fields below do not move when the range changes. It describes the button of the range to a screen reader, and names the year of a date more than 183 days away. IDs: FR-ALERT-09, FR-UI-08.
 
 ## A comma and one mark on an incident
 
@@ -929,7 +929,7 @@ The owner asked for the look of a runbook on steps 1 and 2 instead of the boxes 
 
 ## Dialogs and drawers on a touch screen (ARY-143)
 
-On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, the date field looks like the time field, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
+On a touch screen the head and the buttons of a dialog stay where they are and only the part between them scrolls, so nothing can show under the buttons. A drawer that fills the screen has square corners, under its buttons there is only the safe area, and with the keyboard up the dialog ends above it. With a mouse nothing changes.
 ## The incident list of a phone (ARY-144)
 
 On a phone every incident is the same card with a chevron: the title first, then the server, then the state and the age. A resolved one says when it was resolved and when it opened on every screen, because the list is sorted by the opening. No row looks chosen, the edges of Fleet health, the tabs and the cards are one line, and back from an incident its card is where it was, also when newer ones arrived above it, and is lit for a second. On a touch screen a finger tints the row, a resolved one is quiet, and a row of Uptime checks or Alert rules looks chosen only while its detail is on screen (`css/app.css`, hunks above). IDs: FR-INC-07, FR-INC-08, FR-UI-09.
@@ -963,4 +963,4 @@ The server, incident and check charts share `js/40-chart-touch.js`. On a touch s
 
 ## Maintenance window: one range, two months (ARY-140)
 
-**Starts** and **Ends** of a one-off window are one button, `.mw-range`, that opens a dialog over the form (`js/32-5-date-range.js`, classes `cal-*` in `app.css`, in the last block of the overview and host detail hunks above). Two months stand side by side, one up to 600 px wide, Monday first, always six rows. The first press moves the window and keeps its length, the second sets the end day; the times are typed in the dialog. **Done** keeps it; Escape, a press outside and closing the form put back what was there. The dialog traps Tab, the form behind it is inert, and the grid follows the WAI-ARIA date picker keys. Days before today in the hub's time zone are off, and a start that has passed stays shown. It opens with a 150 ms scale for a pointer only. Cells are 44 px high on a touch screen or a narrow one. IDs: FR-ALERT-09, FR-UI-01.
+**Starts** and **Ends** of a one-off window are one button, `.mw-range`, that opens a dialog over the form (`js/32-5-date-range.js`, classes `cal-*` in `app.css`, in the last block of the overview and host detail hunks above). Two months stand side by side, one up to 600 px wide, Monday first, always six rows. The first press moves the window and keeps its length, the second sets the end day; the times are typed in the dialog. **Done** keeps it; Escape, a press outside and closing the form put back what was there. The dialog traps Tab, the form behind it is inert, and the grid follows the WAI-ARIA date picker keys. Days before today in the hub's time zone are off, and a start that has passed stays shown. It opens with a 150 ms scale for a pointer only. Cells are 44 px high on a touch screen or a narrow one. On a phone it is as wide as the button, and 328 px when that is too narrow for 44 px cells. IDs: FR-ALERT-09, FR-UI-01.
