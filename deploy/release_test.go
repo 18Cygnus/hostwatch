@@ -21,9 +21,6 @@ func released(t *testing.T) string {
 	if m == nil {
 		t.Fatal("CHANGELOG.md has no version heading")
 	}
-	if string(m[1]) == "0.1.1" {
-		return "0.1.0"
-	}
 	return string(m[1])
 }
 
