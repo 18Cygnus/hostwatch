@@ -2,15 +2,45 @@
 
 ## Unreleased
 
-- **Releases are signed from this version on.** If you want, check with one command that an archive, `checksums.txt` or a Docker image was built by the release workflow of this project, see **Check who built a release** in the agent guide. Installing and updating work as before.
-- Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
-- On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.
-- **Dialogs on a phone or tablet:** the title and the buttons stay put while the part between them scrolls, nothing shows under the buttons, a drawer that fills the screen has square corners, the date of a maintenance window looks like the other fields on an iPhone, and the buttons stay above the keyboard.
-- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and age. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
-- **A resolved incident says when it opened too.** The list is sorted by when an incident opened but showed only when it was resolved, so the times looked shuffled. A row now reads "Resolved · 2 d ago, opened 3 d ago", also under **Incidents from this check**, on every screen.
-- **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
+- **A hub that keeps stalling no longer looks healthy.** Every time the machine of the hub stalls for more than 30 seconds, waiting alerts start counting again. A hub that stalled every 5 to 7 minutes could therefore never report a server that was down, and still called the heartbeat service. It now holds the heartbeat back until it has run as long without a stall as its slowest alert needs, from 5 up to 7 minutes. The same wait applies to a hub that keeps restarting, which waited 5 minutes before.
+- **A hub that stalls often can still miss an alert that needs more than 7 minutes** while it keeps calling the heartbeat service, if it stalls every 7 to 10 minutes or so: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
+- **The hub says that it is stalling:** a banner, also without a heartbeat URL, and a line in the log each time the counts start again.
 - An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
 - **When only the DNS of the hub fails**, everything that needs no names goes on: a server that stops reporting and a check of an IP address alert as always. Checks of a name wait until names can be looked up again, and so do messages to a channel such as ntfy.sh or Telegram, without using up a retry. A channel on your home network hears at once. The page, the event list and the message afterwards say that the hub cannot look up names, no longer that it has no internet. See **When the hub cannot look up names** in the hub guide.
+
+## 0.1.1
+
+hostwatch is self-hosted monitoring for a few servers. This version brings fixes for phones and tablets, from using 0.1.0 on an iPhone, and signed releases. **Update if you open hostwatch on a phone or a tablet.** Otherwise there is little new for you. The databases do not change, and the agent is the same but for its version number.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#set-up-your-backup)
+
+### On a phone or tablet
+
+- **Charts work with a finger** on a server, an incident and a check: hold and drag to read a point, pinch to zoom in time, drag sideways to move along, tap twice for the whole range. Swiping up or down still scrolls the page.
+- **Incidents on a phone are cards** you can see you can press, and none looks chosen. Going back, the list is where you left it. **Uptime checks** and **Alert rules** no longer show the first row as chosen.
+- **Dialogs** keep the title and the buttons in place while the rest scrolls, and the buttons stay above the keyboard.
+- The **Disk** and **Network** cards of a server with several disks are no longer taller than the others on a phone.
+
+### On every screen
+
+- A resolved incident says when it opened too: "Resolved · 2 d ago, opened 3 d ago". The list is sorted by opening time.
+- The arrow keys now move along the charts of an incident and a check too.
+
+### Signed releases
+
+From 0.1.1 on you can check that an archive, `checksums.txt` or a Docker image was built by the release workflow of this project: [Check who built a release](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/docs/deploy/agent.md#check-who-built-a-release). You may skip it, and `install.sh` does not do it.
+
+### Coming from 0.1.0
+
+- [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#update) the hub, then the agents. The agents can follow later: a 0.1.0 agent reports to a 0.1.1 hub as before.
+- An open page reloads by itself. If the Home Screen app still looks old, close it and open it again.
+- To go back, install 0.1.0 the same way. There is no backup to restore, and nothing is lost.
+
+Coming from older than 0.1.0, read the notes of [0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) too.
+
+### Known limits
+
+What is not there yet and the known limits are the same as in the [notes of 0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0).
 
 ## 0.1.0
 

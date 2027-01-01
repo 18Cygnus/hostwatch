@@ -271,7 +271,7 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTestIsSentCallsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(t, "DELETE FROM sessions")
-	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
 	rec := httptest.NewRecorder()
 	ctx := w.auth.Guard(context.WithValue(t.Context(), principalKey{}, p), p, "testHeartbeat", true, auth.Client{})
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, "POST", heartbeatTest, nil))
@@ -291,7 +291,7 @@ func TestFR_HUB_05_ATestIsAuditedAlthoughTheBrowserLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, nil, w.clock, slog.New(slog.DiscardHandler))["testHeartbeat"]
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.WithValue(ctx, principalKey{}, p), "POST", heartbeatTest, nil))
 	if n := w.strings(t, "SELECT count(*) || '' FROM audit_events WHERE action = 'hub.heartbeat_test'")[0]; n != "1" {
 		t.Fatal(n)
@@ -308,7 +308,7 @@ func TestFR_HUB_05_B4_07_TheOldResultIsForgottenAlthoughTheBrowserLeft(t *testin
 		t.Fatal(err)
 	}
 	ctx, leave := context.WithCancel(context.WithValue(t.Context(), principalKey{}, p))
-	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
+	handler := HubHandlers(w.db, w.auth, w.key, testkit.Guard(), nil, nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
 	release := w.holdMetrics(t)
 	done := make(chan struct{})
 	go func() {
@@ -347,7 +347,7 @@ func TestFR_HUB_05_AnAdminRevokedWhileTheTargetIsCheckedSavesNothing(t *testing.
 		t.Fatal(err)
 	}
 	guard := whileResolving{testkit.Guard(), func() { w.exec(t, "DELETE FROM sessions WHERE user_id = ?", p.User.ID) }}
-	handler := HubHandlers(w.db, w.auth, w.key, guard, nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
+	handler := HubHandlers(w.db, w.auth, w.key, guard, nil, nil, w.clock, slog.New(slog.DiscardHandler))["updateHubSettings"]
 	rec := httptest.NewRecorder()
 	ctx := w.auth.Guard(context.WithValue(t.Context(), principalKey{}, p), p, "updateHubSettings", true, auth.Client{})
 	r := httptest.NewRequestWithContext(ctx, "PATCH", settingsPath, strings.NewReader(`{"heartbeat_url":"https://hc.example.test/x"}`))

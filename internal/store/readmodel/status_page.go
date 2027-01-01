@@ -21,7 +21,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
 	UNION ALL SELECT 'heartbeat_failing' WHERE EXISTS (SELECT 1 FROM hub_settings WHERE heartbeat_url_enc IS NOT NULL AND NOT heartbeat_needs_reentry)
 		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
-	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)))`
+	UNION ALL SELECT 'max_hosts_reached' WHERE (SELECT count(*) FROM hosts) >= (SELECT max_hosts FROM hub_settings)
+	UNION ALL SELECT 'hub_stalling' WHERE @stalling))`
 
 const backupStale = `(SELECT enabled AND (coalesce(iif(last_success_at > @now + 3600, NULL, last_success_at), (SELECT created_at FROM hub_settings)) < @now - stale_after_hours * 3600
 	OR ` + s3Stale + `) FROM backup_settings)`
@@ -32,6 +33,7 @@ type StatusInput struct {
 	Version         string
 	Insecure, Admin bool
 	Held            string
+	Stalling        bool
 	WithoutMetrics  bool
 }
 
@@ -47,7 +49,7 @@ func (in StatusInput) over(query string) string {
 
 func (in StatusInput) args() []any {
 	return []any{sql.Named("now", in.Now), sql.Named("started", in.StartedAt), sql.Named("uptime", in.Uptime), sql.Named("version", in.Version),
-		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin), sql.Named("held", in.Held)}
+		sql.Named("insecure", in.Insecure), sql.Named("admin", in.Admin), sql.Named("held", in.Held), sql.Named("stalling", in.Stalling)}
 }
 
 func Warnings(ctx context.Context, tx *sqlitex.Tx, in StatusInput) (list jsontext.Value, err error) {

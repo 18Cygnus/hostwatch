@@ -17,4 +17,4 @@ Only the newest release gets security fixes. There is no long-term support line.
 - Keep the recovery key in a password manager, and your backups private: they are [not encrypted](docs/deploy/s3.md#what-the-copy-holds).
 - Something leaked? [If a secret leaked](docs/deploy/hub.md#if-a-secret-leaked).
 
-Releases after 0.1.0 are signed. You can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not signed. The install script checks only the checksum, see [what the download check protects](docs/deploy/agent.md#what-the-download-check-protects).
+Releases are signed from 0.1.1 on. You can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not signed. The install script checks only the checksum, see [what the download check protects](docs/deploy/agent.md#what-the-download-check-protects).
