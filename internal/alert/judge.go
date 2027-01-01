@@ -228,6 +228,17 @@ func offlineAfter(r Rule, h *readmodel.EngineHost) time.Duration {
 	return max(time.Duration(r.ForSeconds)*time.Second, 3*time.Duration(h.IntervalSeconds)*time.Second, graceFloor)
 }
 
+func waits(r Rule, s subject) time.Duration {
+	holdFor, _ := periods(r)
+	switch params := r.Params.(type) {
+	case *HostOfflineParams:
+		return offlineAfter(r, s.host)
+	case *CheckFailingParams:
+		return holdFor + time.Duration(params.FailCount*s.check.IntervalSeconds)*time.Second
+	}
+	return holdFor
+}
+
 func eligible(v readmodel.EngineView, h *readmodel.EngineHost) bool {
 	return h.Seen || h.CreatedAt < v.RestoredAt || slices.ContainsFunc(v.Incidents, func(i readmodel.EngineIncident) bool {
 		return i.Kind == string(HostOffline) && i.HostID == h.ID && i.Status != "resolved"
@@ -428,6 +439,11 @@ func (e *Engine) judgeRule(p *pass, r Rule) {
 		return
 	}
 	judged := subjects(r, p.view)
+	if r.Urgency != "log" {
+		for _, s := range judged {
+			p.longest = max(p.longest, waits(r, s))
+		}
+	}
 	if perDisk(r) {
 		judged = e.eachDisk(r, p, slices.DeleteFunc(judged, func(s subject) bool { return !p.includes(s.id, false) }))
 	}

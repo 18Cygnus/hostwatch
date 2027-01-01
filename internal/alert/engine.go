@@ -26,7 +26,8 @@ const (
 	pairGap       = 37 * time.Second
 	sampleMaxAge  = 10 * time.Minute
 	graceFloor    = 60 * time.Second
-	steadyAfter   = 5 * time.Minute
+	steadyLeast   = 5 * time.Minute
+	steadyMost    = 15 * time.Minute
 	maxAwaited    = 300 * time.Second
 	reconnectTime = 2 * time.Minute
 )
@@ -141,6 +142,8 @@ type Engine struct {
 	tickWall, startWall       time.Time
 	graceDue, restarted       bool
 	jumped, unsteady          bool
+	steady                    time.Duration
+	calming                   atomic.Int64
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
@@ -194,11 +197,22 @@ func (e *Engine) round(ctx context.Context, tick bool) {
 	if !tick {
 		return
 	}
-	if e.faults.Load() == faults && !e.restarted && !(e.unsteady && e.tickAt-e.startAt < steadyAfter) {
-		e.Beat()
+	if e.faults.Load() == faults {
+		var need time.Duration
+		if e.unsteady && e.tickAt-e.startAt < e.steady {
+			need = e.steady
+		}
+		if was := e.calming.Swap(int64(need)); (was == 0) != (need == 0) {
+			e.send("hub.status_changed", struct{}{})
+		}
+		if need == 0 && !e.restarted {
+			e.Beat()
+		}
 	}
 	e.restarted = false
 }
+
+func (e *Engine) Calming() time.Duration { return time.Duration(e.calming.Load()) }
 
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
 	e.faults.Add(1)
@@ -345,6 +359,7 @@ type pass struct {
 	rules   []Rule
 	view    readmodel.EngineView
 	covered map[string]string
+	longest time.Duration
 
 	byKey, offline map[string][]*readmodel.EngineIncident
 	mounts         map[string][]string
@@ -371,8 +386,14 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		}
 		e.hosts[id] = h
 	}
-	if now-e.tickAt > gapLimit || wall.Sub(e.tickWall).Abs() > gapLimit {
-		e.jumped, e.unsteady = true, e.jumped && now-e.startAt < steadyAfter
+	if gap, moved := now-e.tickAt, wall.Sub(e.tickWall); gap > gapLimit || moved.Abs() > gapLimit {
+		need := max(e.steady, steadyLeast)
+		e.unsteady, e.jumped = e.jumped && e.tickAt-e.startAt < need, true
+		said := "the hub stalled or its clock jumped, so waiting alerts start counting again"
+		if e.unsteady {
+			said = "the hub keeps stalling, so alerts that wait may not be raised until it runs long enough without a stall"
+		}
+		e.log.Warn(said, "not_judged_for", gap.Round(time.Second), "clock_moved", moved.Round(time.Second), "needed_without_a_stall", need)
 		e.restart(now, wall)
 	}
 	e.before = e.tickAt
@@ -410,6 +431,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		e.closeUncovered(p, offline)
 	}
 	if tick {
+		e.steady = min(steadyMost, max(steadyLeast, e.graceEnd-e.startAt+p.longest))
 		e.expireDisks(p)
 	}
 	e.forget(p)
