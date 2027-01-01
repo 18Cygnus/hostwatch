@@ -133,20 +133,25 @@ func perDisk(r Rule) bool { return seriesOf(r).key == "disk" }
 
 func (e *Engine) eachDisk(r Rule, p *pass, hosts []subject) (out []subject) {
 	for _, s := range hosts {
-		mounts := map[string]*proto.Disk{}
+		mounts, off := map[string]*proto.Disk{}, false
+		watched := func(mount string) bool {
+			unwatched := p.view.Unwatched[s.id+mountKey+mount]
+			off = off || unwatched
+			return !unwatched && !proto.FromFileManager(mount)
+		}
 		if s.host.Latest != nil {
 			for _, d := range e.hosts[s.id].disks {
-				if !proto.FromFileManager(d.Mount) {
+				if watched(d.Mount) {
 					mounts[d.Mount] = &d
 				}
 			}
 		}
 		for _, mount := range p.mounts[s.key(r.ID)] {
-			if mounts[mount] == nil && !proto.FromFileManager(mount) {
+			if mounts[mount] == nil && watched(mount) {
 				mounts[mount] = nil
 			}
 		}
-		if len(mounts) == 0 {
+		if len(mounts) == 0 && !off {
 			out = append(out, s)
 		}
 		for _, mount := range slices.Sorted(maps.Keys(mounts)) {
@@ -192,6 +197,9 @@ func unjudged(rules []Rule, v readmodel.EngineView, i storeconfig.Incident) stri
 	whole, mount, _ := strings.Cut(i.Key, mountKey)
 	if proto.FromFileManager(mount) {
 		return notAlerted
+	}
+	if v.Unwatched[strings.TrimPrefix(whole, r.ID+"|host:")+mountKey+mount] {
+		return "Alerts are off for this disk."
 	}
 	if r.Kind == string(MetricThreshold) && seriesOf(r).key != i.Metric {
 		return "The alert rule now watches another metric."

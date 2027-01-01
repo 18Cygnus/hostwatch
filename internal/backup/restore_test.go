@@ -398,7 +398,7 @@ func TestFR_BACKUP_10_B3_06_AnOlderDatabaseIsMigratedForward(t *testing.T) {
 	}
 	got := &world{t: t, data: data, clock: testkit.NewClock(), log: &text{}, migrations: newer(t, addTable)}
 	got.open()
-	if schema(got) != "1,2" || scalar[int](got, "SELECT count(*) FROM hosts") != 3 || scalar[int](got, "SELECT count(*) FROM backup_runs") != 1 {
+	if schema(got) != "1,2,3" || scalar[int](got, "SELECT count(*) FROM hosts") != 3 || scalar[int](got, "SELECT count(*) FROM backup_runs") != 1 {
 		t.Fatal(schema(got))
 	}
 }
@@ -850,13 +850,13 @@ func TestFR_BACKUP_10_AnInterruptedCheckWritesNothing(t *testing.T) {
 func TestFR_BACKUP_10_6_AManifestThatNamesAnotherSchemaThanTheDatabaseIsRefused(t *testing.T) {
 	w := newWorld(t)
 	config := keyed(t, w)
-	w.exec("INSERT INTO schema_migrations (version, name, checksum, app_version, duration_ms) VALUES (2, 'data only', printf('%064d', 0), 'x', 0)")
+	w.exec("INSERT INTO schema_migrations (version, name, checksum, app_version, duration_ms) VALUES (3, 'data only', printf('%064d', 0), 'x', 0)")
 	content := entries(t, w.archive())
 	m := manifestOf(t, content)
-	m.SchemaVersion = 1
+	m.SchemaVersion = 2
 	archive := filepath.Join(t.TempDir(), "backup.tar.gz")
 	w.must(os.WriteFile(archive, packed(t, asMembers(t, m, content["hostwatch.db"])...), 0o600))
-	if _, err := Restore(t.Context(), options(archive, t.TempDir(), config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "the manifest says schema 1, the database has 2") {
+	if _, err := Restore(t.Context(), options(archive, t.TempDir(), config)); !errors.Is(err, errArchive) || !strings.Contains(err.Error(), "the manifest says schema 2, the database has 3") {
 		t.Fatal(err)
 	}
 }

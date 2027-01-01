@@ -1,6 +1,7 @@
 package migrations_test
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
@@ -40,7 +41,7 @@ func TestFR_BACKUP_07_ASetUpHubOfTheFirstReleaseStillOpens(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "hostwatch.db"), released, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: dir})
+	db, err := sqlitex.Open(t.Context(), sqlitex.Options{Dir: dir, PreUpgrade: func(context.Context, sqlitex.File) error { return nil }})
 	if err != nil {
 		t.Fatalf("a hub of the first release would not start on this version: %v", err)
 	}

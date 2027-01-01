@@ -316,7 +316,11 @@ func (e *Engine) judged(incidentID string, firing bool, at time.Time) {
 func (e *Engine) cancelled(key pairKey) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.reset[key.rule] || e.reset[key.subject]
+	return e.wasReset(key)
+}
+
+func (e *Engine) wasReset(key pairKey) bool {
+	return e.reset[key.rule] || e.reset[key.subject] || e.reset[key.subject+mountKey+key.mount]
 }
 
 func (e *Engine) settle(ctx context.Context) error {
@@ -333,7 +337,7 @@ func (e *Engine) forgetReset() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for key := range e.pairs {
-		if e.reset[key.rule] || e.reset[key.subject] {
+		if e.wasReset(key) {
 			delete(e.pairs, key)
 		}
 	}
@@ -748,7 +752,7 @@ func (e *Engine) Closed(ctx context.Context, closed []storeconfig.IncidentRef) {
 	for _, i := range closed {
 		e.touch(i.RuleID)
 		e.Changed("resolved", "resolved", i)
-		line := logged{kind: "incident_resolved", level: "ok", text: "Resolved: " + i.Title, incident: i}
+		line := logged{kind: "incident_resolved", level: "ok", text: cmp.Or(i.Said, "Resolved: "+i.Title), incident: i}
 		switch {
 		case i.Reason != "recovered":
 		case i.Kind == string(HostOffline):

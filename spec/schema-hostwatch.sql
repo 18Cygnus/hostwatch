@@ -619,6 +619,14 @@ CREATE TABLE backup_runs (
 CREATE INDEX idx_backup_runs_started ON backup_runs(started_at DESC);
 CREATE INDEX idx_backup_runs_status  ON backup_runs(status, finished_at DESC);
 
+CREATE TABLE disk_alerts_off (
+  host_id TEXT NOT NULL REFERENCES hosts(id) ON DELETE CASCADE,
+  mount   TEXT NOT NULL CHECK (length(mount) > 0),
+  off_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
+  off_at  INTEGER NOT NULL,
+  PRIMARY KEY (host_id, mount)
+) STRICT, WITHOUT ROWID;
+
 -- ---- 7. seed data -----------------------------------------------------------
 -- Singleton rows.
 INSERT INTO hub_settings (id) VALUES (1);

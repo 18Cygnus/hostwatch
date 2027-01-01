@@ -376,6 +376,19 @@ export function fakeHub({ hosts = [host('web-1')], events = [], role = 'admin', 
       found.verified_at = at();
       return json({ backup_id: id, ok: true, integrity_check: 'ok', master_key_id: found.master_key_id, sha256_matches_manifest: true, verified_at: found.verified_at });
     }
+    if (kind === 'hosts' && leaf === 'disk-alerts') {
+      const found = hub.hosts.find((h) => h.id === id), { mount, alerts } = body;
+      const others = (found.alerts_off_mounts ?? []).filter((m) => m !== mount);
+      found.alerts_off_mounts = alerts ? others : [...others, mount];
+      if (!found.alerts_off_mounts.length) delete found.alerts_off_mounts;
+      const closed = alerts ? [] : hub.incidents.filter((i) => i.host?.id === id && i.mount === mount && i.status !== 'resolved');
+      for (const i of closed) {
+        Object.assign(i, { status: 'resolved', resolved_at: at(), resolve_reason: 'out_of_scope' });
+        hub.events.unshift({ id: 900 + hub.events.length, ts: at(), kind: 'incident_resolved', level: 'ok', host: { id, name: found.name }, text: `${i.title} closed. ${hub.name} turned off alerts for this disk.` });
+        Object.assign(found, { status: 'ok', status_reason: null, open_incident_count: 0 });
+      }
+      return json({ mount, alerts, closed_incidents: closed.length });
+    }
     if (kind === 'hosts' && id) {
       const found = hub.hosts.find((h) => h.id === id);
       if (!found) return problem(404, 'not_found');

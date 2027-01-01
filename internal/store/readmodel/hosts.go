@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/netguard"
@@ -93,6 +95,7 @@ type Host struct {
 	Presence          Presence   `json:"presence"`
 	Latest            *Latest    `json:"latest"`
 	OpenIncidentCount int        `json:"open_incident_count"`
+	AlertsOffMounts   []string   `json:"alerts_off_mounts,omitzero"`
 	CreatedAt         time.Time  `json:"created_at"`
 	TokenID           string     `json:"-"`
 	FirstSeenAt       *time.Time `json:"-"`
@@ -214,6 +217,19 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 	}, `SELECT host_id, urgency, title FROM incidents
 		WHERE status IN ('open', 'ack') AND urgency IN ('wake', 'today') AND host_id IS NOT NULL AND (?1 = '' OR host_id = ?1)
 		ORDER BY opened_at, id`, id)
+	if err != nil {
+		return nil, err
+	}
+	err = each(ctx, tx, func(rows *sql.Rows) error {
+		var hostID, mount string
+		if err := rows.Scan(&hostID, &mount); err != nil {
+			return err
+		}
+		if h := byID[hostID]; h != nil {
+			h.AlertsOffMounts = append(h.AlertsOffMounts, mount)
+		}
+		return nil
+	}, "SELECT host_id, mount FROM disk_alerts_off WHERE ?1 = '' OR host_id = ?1 ORDER BY host_id, mount", id)
 	at := now.In(loc)
 	for _, h := range out {
 		h.derive(at)
@@ -221,10 +237,23 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 	return out, err
 }
 
+func KnowsDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (known bool, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT TRUE FROM metrics.host_disks_1m WHERE host_id = ?1 AND mount = ?2
+		UNION ALL SELECT TRUE FROM disk_alerts_off WHERE host_id = ?1 AND mount = ?2 LIMIT 1`, hostID, mount).Scan(&known)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return known, err
+}
+
 func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostID, mount string) *int64) error {
-	latest, minutes := map[string]*Latest{}, map[string]int64{}
+	latest, minutes, off := map[string]*Latest{}, map[string]int64{}, map[string][]string{}
 	for _, h := range hosts {
-		if h.Latest != nil {
+		if l := h.Latest; l != nil {
+			if l.DiskWorstMount != nil && slices.Contains(h.AlertsOffMounts, *l.DiskWorstMount) {
+				off[h.ID] = h.AlertsOffMounts
+				l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = nil, nil, nil, nil
+			}
 			sampled := h.Latest.SampledAt.Unix()
 			latest[h.ID], minutes[h.ID] = h.Latest, sampled-sampled%60
 		}
@@ -240,7 +269,11 @@ func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostI
 			return err
 		}
 		d.FullIn, d.FileManager = fullIn(hostID, d.Mount), proto.FromFileManager(d.Mount)
-		latest[hostID].Disks = append(latest[hostID].Disks, d)
+		l := latest[hostID]
+		l.Disks = append(l.Disks, d)
+		if len(off[hostID]) > 0 && !d.FileManager && !slices.Contains(off[hostID], d.Mount) && (l.DiskUsedPct == nil || d.UsedPct > *l.DiskUsedPct) {
+			l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = &d.UsedPct, &d.UsedBytes, &d.TotalBytes, &d.Mount
+		}
 		return nil
 	}, `WITH RECURSIVE m(host, minute, mount) AS (
 			SELECT key, value, (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = key) FROM json_each(?1)

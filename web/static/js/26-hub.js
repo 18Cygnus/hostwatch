@@ -63,7 +63,7 @@ function paintStore(){
   Object.assign(TEAM, s.me ? teamOf(s.me.user) : {name: '', oncall: '', role: '', initials: ''});
   Object.assign(LIVE, {state: s.connection, attempt: STORE.stream.attempt, dataAt: s.settings ? wallTime(s.freshAt + s.offset, zone) : 0, retryAt: STORE.stream.retryAt && appNow() + STORE.stream.retryAt - Date.now()});
   const frame = [s.phase, s.connection, NOTICE, CAN_WRITE, HUB_VERSION, TEAM.name, TEAM.role, JSON.stringify(ONBOARDING), openIncidents(), s.hub?.backup?.stale, JSON.stringify([...INC, ...s.incidents?.items ?? []].map(i => [i.id, i.status, i.title, i.subject, i.held?.until])), s.error?.message,
-    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && [heartbeatState().set, heartbeatState().bad, s.hub?.heartbeat?.skipped_reason, s.hub?.heartbeat?.last_error], mutesUnread(), S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)])].join('|');
+    JSON.stringify([mutedNow().map(c => [c.silence?.id ?? c.window.id, c.until, c.what]), s.mutes?.windows, s.settings, S.route === 'alerts' && [heartbeatState().set, heartbeatState().bad, s.hub?.heartbeat?.skipped_reason, s.hub?.heartbeat?.last_error], mutesUnread(), S.route === 'incidents' && HUB_INC?.detail?.incident && incidentHeldText(HUB_INC.detail)]), JSON.stringify([...s.hosts.values()].flatMap(h => h.alerts_off_mounts ? [h.id, h.alerts_off_mounts] : []))].join('|');
   const same = frame === painted && !deleted;
   if (same && s.screen !== paintedScreen && paintedData && paintedData === alertsShown()){ paintedScreen = s.screen; paintGuards(); }
   if (same && (s.screen === paintedScreen || picksText())){ syncStatusBar(); paintLive(); return; }
