@@ -13,7 +13,7 @@ const CHECK_ERRORS = {
   blocked: ['blocked', 'the hub does not connect to this address'],
   internal: ['hub error', 'the hub could not run the check'],
 };
-const HUB_PROBLEMS = {icmp_not_permitted: 'not permitted', hub_offline: 'hub offline'};
+const HUB_PROBLEMS = {icmp_not_permitted: 'not permitted', hub_offline: 'hub offline'}, NO_DNS = 'hub without DNS';
 const INTERVALS = [[30, '30 s'], [60, '60 s'], [300, '5 min']];
 const CERT_SOON_DAYS = 14;
 
@@ -23,7 +23,8 @@ const errorWord = r => r.error === 'status' && r.status_code ? `status ${r.statu
 const errorSentence = r => r.error === 'status' && r.status_code ? `unexpected status ${r.status_code}` : r.error === 'tls' ? `${CHECK_ERRORS.tls[1]}, check the certificate` : CHECK_ERRORS[r.error]?.[1] ?? 'it failed';
 const replyText = (type, r) => `${type === 'http' ? r.status_code : type === 'tcp' ? 'connected' : 'reply'} · ${fmtMs(r.latency_ms)}`;
 const manualFailure = c => resultOf(c)?.ok === false && resultOf(c).trigger === 'manual';
-const wordOf = c => HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
+const nameless = c => c.config_error === 'hub_offline' && !!STORE.state.hub?.dns_failing_since;
+const wordOf = c => nameless(c) ? NO_DNS : HUB_PROBLEMS[c.config_error] ?? (resultOf(c) ? resultOf(c).ok ? null : errorWord(resultOf(c)) + (manualFailure(c) ? ' on Run now' : '') : 'waiting');
 function checkRow(c){
   const word = wordOf(c);
   return {id: c.id, name: c.name, type: TYPE_NAMES[c.type] ?? c.type, target: c.target, host: c.host?.id ?? null, group: c.group.name, st: c.config_error && !c.paused ? 'pending' : c.status, paused: c.paused, word, ms: word ? null : resultOf(c).latency_ms, api: c};
@@ -177,6 +178,7 @@ function certNotice(c){
 }
 function noticesHTML(c){
   if (c.config_error === 'icmp_not_permitted') return [html`<div class="m-warn"><b>Ping is not allowed on the hub’s machine.</b> The target may well be up: the hub cannot send the ping that would tell.</div>`, PING_STEPS];
+  if (nameless(c)) return html`<div class="m-warn"><b>The hub cannot look up names,</b> so this check is not judged and the target is not counted as down. Check the DNS of the machine the hub runs on.</div>`;
   if (c.config_error === 'hub_offline') return html`<div class="m-warn"><b>The hub has no internet,</b> so this check is not judged and the target is not counted as down. Check the hub’s network and its internet line.</div>`;
   if (isBlocked(c)) return html`<div class="m-warn"><b>The hub does not connect to the address this target points to.</b> Point the check at an address the hub may reach. ${REFUSALS.never}${STORE.state.settings?.allow_private_targets === false ? ` ${PRIVATE_NOTE}` : ''}</div>`;
   return certNotice(c);

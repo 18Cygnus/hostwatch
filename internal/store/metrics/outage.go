@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	outageKey  = "hub.outage"
-	witnessKey = "hub.witnesses"
+	LineOutage  = "hub.outage"
+	NamesOutage = "hub.names"
+	witnessKey  = "hub.witnesses"
 )
 
 type Outage struct {
@@ -23,7 +24,6 @@ type Outage struct {
 	Seconds int64 `json:"seconds"`
 	Told    int64 `json:"told"`
 	Times   int   `json:"times"`
-	Names   bool  `json:"names"`
 }
 
 func meta(ctx context.Context, tx *sqlitex.Tx, key string, into any) error {
@@ -44,12 +44,12 @@ func saveMeta(ctx context.Context, tx *sqlitex.Tx, key string, value any, now in
 	return errors.Join(err, setMeta(ctx, tx, key, string(data), now))
 }
 
-func ReadOutage(ctx context.Context, tx *sqlitex.Tx) (o Outage, err error) {
-	return o, meta(ctx, tx, outageKey, &o)
+func ReadOutage(ctx context.Context, tx *sqlitex.Tx, key string) (o Outage, err error) {
+	return o, meta(ctx, tx, key, &o)
 }
 
-func SaveOutage(ctx context.Context, tx *sqlitex.Tx, o Outage, now int64) error {
-	return saveMeta(ctx, tx, outageKey, o, now)
+func SaveOutage(ctx context.Context, tx *sqlitex.Tx, key string, o Outage, now int64) error {
+	return saveMeta(ctx, tx, key, o, now)
 }
 
 type Witnesses struct {

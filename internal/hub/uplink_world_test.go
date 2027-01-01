@@ -40,11 +40,17 @@ type world struct {
 	restart  time.Duration
 	off      time.Duration
 	away     []span
+	dns      []blackout
 	end      time.Duration
 	warm     time.Duration
 }
 
 type span struct{ from, to time.Duration }
+
+type blackout struct {
+	span
+	domain string
+}
 
 type told struct {
 	at    time.Duration
@@ -243,12 +249,79 @@ func (w *world) atHome(r *rand.Rand, host func(string, int), checked func(string
 	}
 }
 
-func (w *world) downDuring(from, to time.Duration) (d time.Duration) {
-	for _, c := range w.cuts {
+func blackouts(r *rand.Rand, warm time.Duration, cuts []span) (out []blackout, last time.Duration) {
+	lasts := func() time.Duration {
+		return pick(r, between(r, 2*time.Minute, 10*time.Minute), between(r, 2*time.Minute, 10*time.Minute), between(r, 10*time.Minute, time.Hour), between(r, time.Hour, 6*time.Hour))
+	}
+	at := warm
+	for range 1 + r.IntN(2) {
+		at += between(r, 0, 4*time.Minute)
+		b := blackout{span{at, at + lasts()}, pick(r, "", "", ".example.com", ".example.net")}
+		if len(cuts) > 0 && r.IntN(2) == 0 {
+			c := pick(r, cuts...)
+			b.from = max(warm, c.from+pick(r, 0, between(r, -2*time.Minute, 2*time.Minute)))
+			b.to = max(b.from+10*time.Second, c.to+pick(r, between(r, -5*time.Minute, 0), between(r, 0, time.Minute), lasts()))
+		}
+		out, at = append(out, b), max(at, b.to)
+	}
+	return out, at
+}
+
+func (w *world) withoutNames() *world {
+	r := rand.New(rand.NewPCG(w.seed, 152))
+	last := time.Duration(0)
+	w.dns, last = blackouts(r, w.warm, w.cuts)
+	w.end = max(w.end, last+5*time.Minute)
+	if t, b := pick(r, w.targets...), pick(r, w.dns...); r.IntN(3) > 0 {
+		at := between(r, b.from, b.to)
+		for _, o := range slices.Concat(w.targets, w.primary) {
+			if o.machine == t.machine && o.died == 0 {
+				o.died = at
+			}
+		}
+	}
+	for _, t := range w.targets {
+		if t.died > 0 {
+			w.end = max(w.end, w.bound(t)+3*time.Minute)
+		}
+	}
+	return w
+}
+
+func muted(dns []blackout, key string, at time.Duration) bool {
+	_, err := netip.ParseAddr(key)
+	return err != nil && !strings.HasSuffix(key, ".lan") && slices.ContainsFunc(dns, func(b blackout) bool {
+		return b.from <= at && at < b.to && strings.HasSuffix(key, b.domain)
+	})
+}
+
+func union(cuts []span, dns []blackout, key string) []span {
+	all := slices.Clone(cuts)
+	for _, b := range dns {
+		if muted(dns, key, b.from) && strings.HasSuffix(key, b.domain) {
+			all = append(all, b.span)
+		}
+	}
+	slices.SortFunc(all, func(a, b span) int { return cmp.Compare(a.from, b.from) })
+	out := all[:0]
+	for _, c := range all {
+		if n := len(out); n > 0 && c.from <= out[n-1].to {
+			out[n-1].to = max(out[n-1].to, c.to)
+		} else {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func overlap(spans []span, from, to time.Duration) (d time.Duration) {
+	for _, c := range spans {
 		d += max(0, min(c.to, to)-max(c.from, from))
 	}
 	return d
 }
+
+func (w *world) downDuring(from, to time.Duration) time.Duration { return overlap(w.cuts, from, to) }
 
 func (w *world) usually(t *target) time.Duration {
 	if t.host {
@@ -267,14 +340,18 @@ func (w *world) bound(t *target) time.Duration {
 		limit += time.Duration(w.interval)*time.Second + 90*time.Second
 	}
 	limit += w.confusion(t)
+	out := w.cuts
+	if !t.host {
+		out = union(w.cuts, w.dns, t.key)
+	}
 	to := from + limit
-	for range 20 {
-		drops := len(slices.DeleteFunc(slices.Clone(w.cuts), func(c span) bool { return c.to <= from-90*time.Second || c.from >= to }))
+	for range 500 {
+		drops := len(slices.DeleteFunc(slices.Clone(out), func(c span) bool { return c.to <= from-90*time.Second || c.from >= to }))
 		grace := time.Duration(max(0, drops-1)) * 20 * time.Second
 		if drops > 0 {
 			grace += 2 * time.Minute
 		}
-		to = from + limit + grace + w.downDuring(from, to) + w.late
+		to = from + limit + grace + overlap(out, from, to) + w.late
 	}
 	return to
 }
@@ -319,11 +396,7 @@ func (w *world) confusion(t *target) (d time.Duration) {
 }
 
 func (w *world) independent(p, t *target) bool {
-	sameDomain := func() bool {
-		labels := func(s string) string { p := strings.Split(s, "."); return strings.Join(p[max(0, len(p)-2):], ".") }
-		return t.named && (!p.named || labels(p.key) == labels(t.key))
-	}
-	return p.machine != t.machine && !sameDomain()
+	return p.machine != t.machine && !(t.named && (!p.named || domainOf(p.key) == domainOf(t.key)))
 }
 
 func (w *world) guarded(t *target, at time.Duration) bool {
@@ -334,6 +407,25 @@ func (w *world) guarded(t *target, at time.Duration) bool {
 		}
 	}
 	return slices.ContainsFunc(w.primary, func(p *target) bool { return w.independent(p, t) && (p.died == 0 || p.died > start) })
+}
+
+func (w *world) onlyItsNameFails(t *target, at time.Duration) bool {
+	since := at - time.Duration(w.fails*w.interval+12*w.retries+60)*time.Second
+	if !t.named || !slices.ContainsFunc(w.dns, func(b blackout) bool {
+		return b.from < at && b.to > since && strings.HasSuffix(t.key, b.domain)
+	}) {
+		return false
+	}
+	return !slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain == "" && b.from < at && b.to > since }) ||
+		!slices.ContainsFunc(slices.Concat(w.targets, w.primary), func(o *target) bool {
+			return o.named && o.key != "nas.lan" && domainOf(o.key) != domainOf(t.key) && (o.died == 0 || o.died > at) &&
+				!slices.ContainsFunc(w.dns, func(b blackout) bool { return b.domain != "" && strings.HasSuffix(o.key, b.domain) && b.from < at })
+		})
+}
+
+func domainOf(name string) string {
+	labels := strings.Split(name, ".")
+	return strings.Join(labels[max(0, len(labels)-2):], ".")
 }
 
 func (w *world) undecidable(t *target) bool {
@@ -379,6 +471,10 @@ func (w *world) story() string {
 	for _, a := range w.agents {
 		fmt.Fprintf(&s, "\n  %s reports from %s", a.name, a.ip)
 	}
+	s.WriteString("\n  names out")
+	for _, b := range w.dns {
+		fmt.Fprintf(&s, " %s-%s%s", sec(b.from), sec(b.to), b.domain)
+	}
 	s.WriteString("\n  line out")
 	for _, c := range w.cuts {
 		fmt.Fprintf(&s, " %s-%s", sec(c.from), sec(c.to))
@@ -418,6 +514,13 @@ func (w *world) play(t *testing.T, blind bool) (out outcomeOf) {
 		for _, c := range w.cuts {
 			set(c.from, func(n *network) { n.down = true })
 			set(c.to, func(n *network) { n.down = false })
+		}
+		for _, b := range w.dns {
+			set(b.from, func(n *network) { n.mute = append(n.mute, b.domain) })
+			set(b.to, func(n *network) {
+				i := slices.Index(n.mute, b.domain)
+				n.mute = slices.Delete(slices.Clone(n.mute), i, i+1)
+			})
 		}
 		if w.late > 0 {
 			set(w.cuts[len(w.cuts)-1].from, func(n *network) { n.dead[w.lateness] = true })
@@ -498,6 +601,9 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 			if t.machine == "den" && slices.ContainsFunc(w.away, func(a span) bool { return a.from < i.opened && i.opened < a.to+w.offline+2*time.Minute }) {
 				continue
 			}
+			if w.onlyItsNameFails(t, i.opened) {
+				continue
+			}
 			if t.machine == "nas" || w.guarded(t, i.opened) && !w.hitTwice(i.opened) && !(t.host && w.noTimeToConnect(i.opened)) {
 				say("a: %s is healthy, alert at %d", t.name, sec(i.opened))
 			}
@@ -526,7 +632,7 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 				return true
 			}
 			late := w.late > 0 && w.lateness == host && at >= w.cuts[len(w.cuts)-1].from && at < w.cuts[len(w.cuts)-1].to+w.late
-			return !late && (self.died == 0 || at < self.died) && w.downDuring(at, at+time.Second) == 0
+			return !late && !muted(w.dns, host, at) && (self.died == 0 || at < self.died) && w.downDuring(at, at+time.Second) == 0
 		}
 		for _, i := range o.incidents {
 			firing, recovered, first := 0, 0, time.Duration(0)
@@ -559,7 +665,15 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 	return wrong
 }
 
-func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
+func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, newWorld) }
+
+func TestFR_HUB_05_ARY152_RandomHomesWithoutNames(t *testing.T) {
+	withoutRace(t)
+	randomHomes(t, func(seed uint64) *world { return newWorld(seed).withoutNames() })
+}
+
+func randomHomes(t *testing.T, newWorld func(seed uint64) *world) {
+	t.Helper()
 	first, runs, longest := uint64(1), 200, 14*time.Minute
 	if raceEnabled {
 		runs = 15
@@ -575,6 +689,7 @@ func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) {
 	if longest > time.Hour || raceEnabled {
 		seeds = nil
 	}
+	seeds = slices.DeleteFunc(seeds, func(seed uint64) bool { return newWorld(seed).end > 2*time.Hour })
 	for seed := first; runs > 0; seed++ {
 		if newWorld(seed).end <= longest {
 			seeds, runs = append(seeds, seed), runs-1

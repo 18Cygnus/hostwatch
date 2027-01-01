@@ -64,6 +64,8 @@ type network struct {
 	dials                []dialled
 	beats                int
 	heals                string
+	mute                 []string
+	early                bool
 }
 
 type dialled struct {
@@ -86,7 +88,7 @@ func (n *network) resolve(host string) (netip.Addr, error) {
 	if ip := lanNames[host]; ip != "" {
 		return netip.MustParseAddr(ip), nil
 	}
-	if n.down || n.noDNS || n.noRoute {
+	if n.down && !n.early || n.noDNS || n.noRoute || slices.ContainsFunc(n.mute, func(domain string) bool { return strings.HasSuffix(host, domain) }) {
 		return netip.Addr{}, netguard.ErrLookup
 	}
 	if ip := publicNames[host]; ip != "" {
@@ -555,7 +557,7 @@ func (h *house) quietOutage(t *testing.T, from time.Time, told bool) {
 	if told {
 		want = 1
 	}
-	if len(got) != want || told && !strings.Contains(got[0].body, "The hub had no internet from") {
+	if len(got) != want || told && !strings.Contains(got[0].body, "The hub had no internet from") && !strings.Contains(got[0].body, "The hub could not look up names from") {
 		t.Errorf("phone got %d messages, want %d: %+v", len(got), want, got)
 	}
 }
@@ -753,6 +755,12 @@ func TestFR_CHECK_12_ARY110_C13_OnlyDNSOutIsTheHubOfflineAndAMissingNameIsNot(t 
 			h.net.state(func(n *network) { n.noDNS = false })
 			h.run(20 * time.Minute)
 			h.quietOutage(t, from, true)
+			if got := h.since(from, mine, "")[0].body; !strings.Contains(got, "The hub could not look up names from 00:1") || !strings.Contains(got, " to 00:18 (") {
+				t.Errorf("message %q", got)
+			}
+			if got := h.history(); len(got) != 2 || got[0] != "hub_offline: The hub cannot look up names" {
+				t.Errorf("history %q", got)
+			}
 		})
 	})
 	t.Run("one name is gone", func(t *testing.T) {

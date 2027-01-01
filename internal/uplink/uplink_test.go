@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
@@ -86,7 +88,7 @@ func (w *wire) lookup(_ context.Context, host string) ([]netip.Addr, error) {
 	if ip := w.names[host]; ip != "" {
 		return []netip.Addr{netip.MustParseAddr(ip)}, nil
 	}
-	return nil, errors.New("no answer")
+	return nil, netguard.ErrLookup
 }
 
 func (w *wire) asked() []string {
@@ -162,10 +164,13 @@ func (r *rig) up(addresses ...string) {
 	}
 }
 
-func (r *rig) outage() (o storemetrics.Outage) {
+func (r *rig) outage() storemetrics.Outage { return r.recorded(storemetrics.LineOutage) }
+func (r *rig) noNames() bool               { return r.recorded(storemetrics.NamesOutage).Cut > 0 }
+
+func (r *rig) recorded(key string) (o storemetrics.Outage) {
 	r.t.Helper()
 	if err := r.db.Metrics.Reader.Do(r.t.Context(), func(tx *sqlitex.Tx) (err error) {
-		o, err = storemetrics.ReadOutage(r.t.Context(), tx)
+		o, err = storemetrics.ReadOutage(r.t.Context(), tx, key)
 		return err
 	}); err != nil {
 		r.t.Fatal(err)
@@ -337,7 +342,7 @@ func TestFR_CHECK_06_ARY110_WhatFailedWhileTheHubWasCutOffStartsNoSecondOutage(t
 		if excused, _ := r.Unreached(probe, "198.51.100.1", false); !excused || len(r.wire.asked()) != 0 {
 			t.Error("a probe from the outage is judged, or asked about")
 		}
-		r.cut(probe, false)
+		r.cut(probe)
 		if o := r.outage(); o.Cut != 0 || o.Times != 1 {
 			t.Errorf("evidence from before the return started another outage: %+v", o)
 		}
@@ -447,32 +452,77 @@ func TestFR_CHECK_12_ARY110_ALocalTargetIsNeverExcused(t *testing.T) {
 	})
 }
 
-func TestFR_CHECK_12_ARY110_AFailedLookupAsksOnlyWitnessesWithNames(t *testing.T) {
+func TestFR_CHECK_12_ARY152_FailedLookupsSayNothingAboutTheLine(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
-		r.up(other)
-		if !r.fails("site.test", true) {
-			t.Fatal("names are not looked up, yet the hub is not offline")
-		}
-		if got := r.wire.asked(); slices.Contains(got, other) {
-			t.Errorf("an address answered for the names: %v", got)
+		server := netip.MustParseAddr("198.51.100.1")
+		names := maps.Clone(r.wire.names)
+		r.up(beat, other)
+		clear(r.wire.names)
+		if !r.fails("site.test", true) || !r.noNames() || r.Online() {
+			t.Fatalf("no name can be looked up, and the site is judged, history %q", r.history())
 		}
 		later()
-		if r.fails("198.51.100.1", false) {
-			t.Error("a failure that needed no lookup is judged while an address answers")
+		_, down, _ := r.Silent(server, r.Timers.Elapsed())
+		if r.fails(server.String(), false) || down || r.outage().Times > 0 {
+			t.Errorf("what needs no lookup is not judged while an address answers, history %q", r.history())
 		}
-		if o := r.outage(); o.Cut == 0 {
-			t.Error("an address answering ended an outage of the names")
+		r.build()
+		r.tick(t.Context())
+		if !r.noNames() || !r.fails("site.test", true) {
+			t.Errorf("an address or a restart ended it, history %q", r.history())
 		}
+		began := r.Timers.Elapsed()
+		maps.Copy(r.wire.names, names)
 		later()
 		r.tick(t.Context())
-		if r.outage().Cut == 0 {
-			t.Error("the loop ended it too")
+		if r.noNames() || !r.Online() {
+			t.Errorf("names are looked up again, history %q", r.history())
+		}
+		if excused, _ := r.Unreached(began, "site.test", true); !excused {
+			t.Error("a lookup that failed before the names came back is judged")
+		}
+		if r.fails("site.test", true) {
+			t.Error("only the DNS of this site is down and it is not judged")
+		}
+	})
+}
+
+func TestFR_CHECK_12_ARY152_ALineCutWhileNamesFailIsSeen(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.up(beat, other)
+		clear(r.wire.names)
+		r.fails("site.test", true)
+		r.up()
+		later()
+		if !r.fails("198.51.100.1", false) || r.outage().Cut == 0 {
+			t.Errorf("the line is cut, history %q", r.history())
 		}
 		later()
-		r.up(beat)
+		r.up(beat, other)
 		r.tick(t.Context())
-		if o := r.outage(); o.Cut != 0 {
-			t.Errorf("a name answered, record %+v", o)
+		if r.outage().Cut != 0 || !r.noNames() {
+			t.Errorf("the line is back and names are not, history %q", r.history())
+		}
+	})
+}
+
+func TestFR_NOTIF_04_ARY152_AChannelWaitsWhileItsNameCannotBeLookedUp(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		r.wire.names["ntfy.mine.test"] = "203.0.113.7"
+		r.only(Witness{Host: "ntfy.mine.test", Port: "443", Primary: true, Answered: time.Now().Unix()})
+		r.up("203.0.113.7:443")
+		time.Sleep(time.Second)
+		clear(r.wire.names)
+		r.wire.witnesses[0].Failed = time.Now().Unix()
+		r.tick(t.Context())
+		if held, _ := r.Reach("https://ntfy.mine.test/x"); !held {
+			t.Error("a message is tried while the name of its channel cannot be looked up")
+		}
+		r.wire.names["ntfy.mine.test"] = "203.0.113.7"
+		later()
+		r.tick(t.Context())
+		if held, again := r.Reach("https://ntfy.mine.test/x"); held || again != r.Timers.Elapsed() {
+			t.Errorf("held %v, again at %v", held, again)
 		}
 	})
 }
@@ -885,7 +935,10 @@ func TestFR_CHECK_12_ARY110_R4_NamesOfOneDomainDoNotVouchForEachOther(t *testing
 		}
 		r.wire.names["app.theirs.test"] = "203.0.113.3"
 		r.only(append(r.wire.witnesses, Witness{Host: "app.theirs.test", Port: "80"})...)
-		later()
+		if r.fails("app.theirs.test", true) {
+			t.Error("the names of another domain are looked up, so the DNS of this one is down")
+		}
+		clear(r.wire.names)
 		if !r.fails("app.theirs.test", true) {
 			t.Error("another domain is judged by it")
 		}
@@ -1288,7 +1341,7 @@ func TestFR_CHECK_12_ARY110_NamesOfTwoDomainsOnOneMachineKeepTheHubOfflineWhileL
 			r.tick(t.Context())
 			time.Sleep(tickEvery)
 		}
-		if r.outage().Cut == 0 {
+		if !r.noNames() {
 			t.Errorf("lookups still fail, history %q", r.history())
 		}
 	})
@@ -1323,49 +1376,6 @@ func TestFR_CHECK_12_ARY110_WhenOneDomainIsAllTheHubKnowsItsAddressesAreAskedIns
 	}
 }
 
-func offlineByName(t *testing.T, r *rig, machine string) []Witness {
-	t.Helper()
-	r.wire.names["push.mine.test"], r.wire.names["site.mine.test"], r.wire.names["site.other"] = "203.0.113.7", machine, "203.0.113.10"
-	mine := []Witness{{Host: "push.mine.test", Port: "443", Primary: true}, {Host: "site.mine.test", Port: "80"}}
-	r.only(append(mine, Witness{Host: "site.other", Port: "80"})...)
-	r.up()
-	clear(r.wire.names)
-	if !r.fails("site.other", true) {
-		t.Fatal("not offline")
-	}
-	return mine
-}
-
-func TestFR_CHECK_12_ARY123_OnlyANameEndsAnOutageOfNames(t *testing.T) {
-	for name, c := range map[string]struct {
-		answers string
-		offline bool
-	}{
-		"an address answers": {"203.0.113.7:443", true},
-		"a name answers":     {"site.other:80", false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			inBubble(t, func(t *testing.T, r *rig) {
-				mine := offlineByName(t, r, "203.0.113.8")
-				if c.offline {
-					r.wire.mu.Lock()
-					r.wire.witnesses = mine
-					r.wire.mu.Unlock()
-				}
-				if !c.offline {
-					r.wire.names["site.other"] = "203.0.113.10"
-				}
-				later()
-				r.up(c.answers)
-				r.fails("site.mine.test", true)
-				if offline := r.outage().Cut != 0; offline != c.offline {
-					t.Errorf("offline %v, history %q", offline, r.history())
-				}
-			})
-		})
-	}
-}
-
 func TestFR_CHECK_12_ARY123_AnOutageFoundByAddressesEndsWhenAnAddressAnswers(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.names["push.mine.test"], r.wire.names["site.mine.test"] = "203.0.113.7", "203.0.113.8"
@@ -1392,18 +1402,6 @@ func TestFR_HUB_05_ARY123_ANameNeverResolvedDoesNotMakeOneSilentMachineAnOutage(
 		clear(r.wire.names)
 		if r.fails("new.mine.test", true) || r.outage().Times != 0 {
 			t.Errorf("one silent machine, history %q", r.history())
-		}
-	})
-}
-
-func TestFR_CHECK_12_ARY123_AnOfflineHubExcusesALookupThatNoAddressCanDecide(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		mine := offlineByName(t, r, "203.0.113.7")
-		r.wire.mu.Lock()
-		r.wire.witnesses = mine
-		r.wire.mu.Unlock()
-		if !r.fails("site.mine.test", true) {
-			t.Errorf("judged while the hub has no internet, history %q", r.history())
 		}
 	})
 }

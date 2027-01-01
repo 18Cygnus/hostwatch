@@ -21,9 +21,9 @@ func (s *sender) wentOut(from, to time.Duration, times int, lasted time.Duration
 	day := s.clock.Now().UTC().Truncate(24 * time.Hour)
 	o := storemetrics.Outage{Since: day.Add(from).Unix(), Back: day.Add(to).Unix(), Times: times, Seconds: int64(lasted / time.Second)}
 	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
-		before, err := storemetrics.ReadOutage(s.ctx, tx)
+		before, err := storemetrics.ReadOutage(s.ctx, tx, storemetrics.LineOutage)
 		o.Told = before.Told
-		return errors.Join(err, storemetrics.SaveOutage(s.ctx, tx, o, o.Back))
+		return errors.Join(err, storemetrics.SaveOutage(s.ctx, tx, storemetrics.LineOutage, o, o.Back))
 	}); err != nil {
 		s.t.Fatal(err)
 	}
@@ -70,7 +70,9 @@ func TestFR_NOTIF_04_ARY110_NothingIsSaidOrForgottenWhileTheHubIsStillCutOff(t *
 	s := newMuteSender(t)
 	s.until(time.Hour)
 	o := storemetrics.Outage{Since: s.clock.Now().Unix(), Cut: s.clock.Now().Unix(), Times: 2, Seconds: 600, Back: 0}
-	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error { return storemetrics.SaveOutage(s.ctx, tx, o, o.Cut) }); err != nil {
+	if err := s.db.Metrics.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		return storemetrics.SaveOutage(s.ctx, tx, storemetrics.LineOutage, o, o.Cut)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	s.minutes(60)

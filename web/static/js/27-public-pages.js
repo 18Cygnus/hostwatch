@@ -341,11 +341,13 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const here = S.route === 'backups';
   const channels = S.route === 'alerts' && AL.tab === 'channels';
   const failed = admin && hub.backup?.last_status === 'failed';
-  const cut = Date.parse(hub.offline_since);
-  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut) && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
+  const cut = Date.parse(hub.offline_since), nameless = Date.parse(hub.dns_failing_since);
+  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut || nameless) && w === 'heartbeat_failing')).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
   const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));
   const time = ms => `${clockText(ms, zone).slice(0, 5)} ${zoneName(zone)}`;
-  if (cut) banners.unshift(['warn', 'The hub has no internet.', `Nothing outside your network has answered since ${now - cut < 86400000 ? '' : `${day(hub.offline_since)} `}${time(cut)}. Until something does, servers and checks there are not judged and raise no alert.`]);
+  const since = iso => `since ${now - Date.parse(iso) < 86400000 ? '' : `${day(iso)} `}${time(Date.parse(iso))}`;
+  if (cut) banners.unshift(['warn', 'The hub has no internet.', `Nothing outside your network has answered ${since(hub.offline_since)}. Until something does, servers and checks there are not judged and raise no alert.`]);
+  else if (nameless) banners.unshift(['warn', 'The hub cannot look up names.', `This has failed ${since(hub.dns_failing_since)}. Until it works, checks of a name are not judged and raise no alert; servers and checks of an IP address still are. Check the DNS of the machine the hub runs on.`]);
   const unreadable = admin ? hub.secrets?.needs_reentry ?? [] : [];
   if (failed && !here && (!hub.warnings?.includes('backup_stale') || onlyS3Stale(hub))) banners.push(['warn', 'The last backup failed.', html`Check the backup folder and the hub log. ${BACKUPS_LINK}`]);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];

@@ -264,7 +264,7 @@ test('FR_CHECK_09 U5_4 Run now says what one try found and that nothing else cha
   await until(() => /refused on Run now/.test(a.row('shop')), 'a failed try is named as one', 5000);
   assert.equal(a.$('.urow .u-resp .crit-ink'), null);
   assert.match(a.text('.u-kick'), /^Up/);
-  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no internet. Check its network and its internet line.']]) {
+  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no internet or cannot look up names. Check its network, its DNS and its internet line.']]) {
     a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => problem(409, code, { detail });
     a.app.run("document.querySelector('#toasts').textContent = ''");
     await a.press('[data-act=urun]');

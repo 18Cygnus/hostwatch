@@ -229,7 +229,7 @@ function createStore({client, connect, onChange, reload}) {
         seen.clear();
         pullSoon(['all']);
       }
-      if (state.hub && state.hub.offline_since !== hub.offline_since) refreshSoon(['events', 'hosts']);
+      if (state.hub && (state.hub.offline_since !== hub.offline_since || state.hub.dns_failing_since !== hub.dns_failing_since)) refreshSoon(['events', 'hosts']);
       Object.assign(state, {me, hub, settings, events: events.items, incidents, error: null, freshAt: Date.now()});
       if (parts.has('hub')) state.offset = Date.parse(hub.now) - Date.now();
       if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, host]));

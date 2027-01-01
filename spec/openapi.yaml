@@ -6832,6 +6832,13 @@ components:
           description: Set while the hub has no internet of its own. Outside checks and hosts are not judged then. RFC 3339 timestamp in
             UTC (suffix Z).
           format: date-time
+        dns_failing_since:
+          type:
+          - string
+          - 'null'
+          description: Set while the hub cannot look up names although it has internet. Outside checks of a name are not judged then,
+            hosts and checks of an IP address are. Null while offline_since is set. RFC 3339 timestamp in UTC (suffix Z).
+          format: date-time
         secrets:
           type: object
           properties:
