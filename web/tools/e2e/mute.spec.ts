@@ -78,8 +78,8 @@ test.beforeAll(async ({ browser }) => {
   };
   await api('PATCH', '/hub/settings', { allow_private_targets: true });
   const rules = (await api('GET', '/alert-rules')).items as { id: string; kind: string; params: { metric?: string } }[];
-  const disk = rules.find((r) => r.kind === 'metric_threshold' && r.params.metric === 'disk')!;
-  await api('PATCH', `/alert-rules/${disk.id}`, { for_seconds: 0, params: { threshold: 1, clear_threshold: 1 } });
+  const memory = rules.find((r) => r.kind === 'metric_threshold' && r.params.metric === 'mem_available')!;
+  await api('PATCH', `/alert-rules/${memory.id}`, { enabled: true, for_seconds: 0, params: { threshold: 99, clear_threshold: 99 } });
   const token = (await api('POST', '/enrollment-tokens', {})).secret;
   agent = spawn(path.join(dir, 'hw'), ['agent', 'run', '--allow-insecure-http', '--hub', origin, '--name', 'web-1', '--interval', '10', '--creds-file', path.join(dir, 'agent.json')], { env: { ...process.env, HW_TOKEN: token } });
   await expect.poll(async () => (await api('GET', '/incidents')).items.length, { timeout: 90_000 }).toBe(1);
