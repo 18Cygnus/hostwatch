@@ -268,6 +268,9 @@ func blackouts(r *rand.Rand, warm time.Duration, cuts []span) (out []blackout, l
 }
 
 func (w *world) withoutNames() *world {
+	if len(w.primary) == 0 {
+		return w
+	}
 	r := rand.New(rand.NewPCG(w.seed, 152))
 	last := time.Duration(0)
 	w.dns, last = blackouts(r, w.warm, w.cuts)
