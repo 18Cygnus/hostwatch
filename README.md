@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## What it does
 
-The current version is `0.1.0`, the first one that is not an alpha or a release candidate. It is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
+The current version is `0.1.1`. hostwatch is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
 
 - CPU, memory, disk, network and load of your servers, with history.
 - Uptime checks of websites (with certificate expiry), TCP ports and pings.
@@ -28,14 +28,14 @@ The current version is `0.1.0`, the first one that is not an alpha or a release 
 
 The first two are explained under [When the hub loses its internet](docs/deploy/hub.md#when-the-hub-loses-its-internet).
 
-Releases after 0.1.0 are signed, and you can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
+Releases are signed from 0.1.1 on, and you can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
 The code and these pages are written by AI agents under the owner's review, see [How this is built](#how-this-is-built).
 
 ## Where it has been tried
 
-- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome; the screens were also run in the Firefox and WebKit builds of the test tool. One hub has run behind Tailscale for some days, with alerts reaching a phone through ntfy. Updating from the release candidate and from the last alpha was tried with systemd and with Docker Compose.
-- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, the screens on a real phone, Safari and Firefox, more than a test message through the real Telegram, the real Discord and Slack services, Cloudflare Tunnel in front of the hub, a real cut of the hub's internet line, and a hub that runs for weeks.
+- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome; the screens were also run in the Firefox and WebKit builds of the test tool. One hub has run behind Tailscale for some days, with alerts reaching a phone through ntfy. The screens of 0.1.0 were used on one iPhone; the phone changes of 0.1.1 come from that and were tested in Chromium and WebKit with touch. Updating from 0.1.0 and going back to it were tried with systemd and with Docker Compose.
+- **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, an Android phone, Safari and Firefox on a computer, more than a test message through the real Telegram, the real Discord and Slack services, Cloudflare Tunnel in front of the hub, a real cut of the hub's internet line, and a hub that runs for weeks.
 
 32-bit systems are not supported.
 
@@ -57,14 +57,14 @@ Choose one of the two ways.
 On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. The `ARCH` line picks `amd64` or `arm64` by itself.
 
 ```sh
-VERSION=0.1.0
+VERSION=0.1.1
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
 sha256sum -c --ignore-missing checksums.txt && tar -xzf hostwatch_${VERSION}_linux_$ARCH.tar.gz
 ```
 
-You may skip this. From the release after 0.1.0 on, you can also check that the archive was built by the release workflow of this project. It needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer, and no GitHub account:
+You may skip this. From 0.1.1 on, you can also check that the archive was built by the release workflow of this project. It needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer, and no GitHub account:
 
 ```sh
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_$VERSION.sigstore.json
@@ -112,7 +112,7 @@ You need Docker with the Compose plugin. If your user may not run `docker`, put 
 
 ```sh
 mkdir hostwatch && cd hostwatch
-BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0/deploy/docker
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.1/deploy/docker
 curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
 curl -fsSL -o Caddyfile $BASE/Caddyfile
 ```
