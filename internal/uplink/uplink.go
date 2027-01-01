@@ -330,13 +330,9 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	for _, w := range all {
 		if w.Host == host {
 			old, failing = old || w.dead, failing || w.Failed > w.Answered
-			if lookup {
-				ips = w.ips
-			}
 		}
 	}
-	old = old || lookup && len(ips) == 0
-	found := u.judge(question{ips, began, old})
+	found := u.judge(question{ips, began, old || lookup})
 	switch {
 	case found == silent:
 		u.cut(began)
@@ -549,7 +545,7 @@ func (u *Uplink) learn(ctx context.Context) {
 	now := u.Timers.Elapsed()
 	u.mu.Lock()
 	before := u.known
-	stale := !u.nameless && now-u.learned >= relearn
+	stale := now-u.learned >= relearn
 	if stale {
 		u.learned = now
 	}
@@ -841,7 +837,7 @@ func (u *Uplink) unnamed(all []witness) bool {
 	domains, now := map[string]string{}, u.Clock.Now().Unix()
 	for _, w := range all {
 		failedLong := w.Failed > w.Answered && now-w.Answered > int64(proofAge/time.Second)
-		if w.named && w.proof && !w.dead && !failedLong {
+		if w.named && w.proof && !failedLong {
 			domains[domain(w.Host)] = w.Host
 		}
 	}
@@ -864,7 +860,7 @@ func (u *Uplink) listen() {
 	u.mu.Lock()
 	var hosts []string
 	for _, w := range all {
-		if w.named && w.proof && (u.nameless && !w.dead || w.Primary && (w.Failed > w.Answered || u.lost[w.Host])) && !slices.Contains(hosts, w.Host) {
+		if w.named && w.proof && (u.nameless || w.Primary && (w.Failed > w.Answered || u.lost[w.Host])) && !slices.Contains(hosts, w.Host) {
 			hosts = append(hosts, w.Host)
 		}
 	}
@@ -890,7 +886,7 @@ func (u *Uplink) listen() {
 func (u *Uplink) names(gone bool) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.nameless == gone || gone && u.down || u.ctx.Err() != nil {
+	if u.nameless == gone || u.ctx.Err() != nil {
 		return
 	}
 	u.nameless = gone

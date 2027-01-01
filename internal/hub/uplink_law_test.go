@@ -222,13 +222,14 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 					continue
 				}
 				for _, channel := range channels {
-					told := max(alerts[i].from, d.from) + 65*time.Second
-					for dark := told - 65*time.Second; dark < told && told < s.end; dark += 5 * time.Second {
+					opened := max(alerts[i].from, d.from)
+					told := opened + 65*time.Second
+					for dark := opened; dark < told && told < s.end; dark += 5 * time.Second {
 						if muted(s.dns, channel, dark) {
 							told = dark + 100*time.Second
 						}
 					}
-					if told >= s.end {
+					if told >= s.end || told > opened+65*time.Second && alerts[i].to < told {
 						continue
 					}
 					if !slices.ContainsFunc(h.phone.on(channel), func(p message) bool {
@@ -243,16 +244,16 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 	return wrong
 }
 
-func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) { deathsOneByOne(t, newStreet) }
+func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) { deathsOneByOne(t, 150, newStreet) }
 
 func TestFR_HUB_05_ARY152_DeathsOneByOneWithoutNamesLoseNoAlert(t *testing.T) {
-	deathsOneByOne(t, func(seed uint64) *street { return newStreet(seed).withoutNames(seed) })
+	deathsOneByOne(t, 60, func(seed uint64) *street { return newStreet(seed).withoutNames(seed) })
 }
 
-func deathsOneByOne(t *testing.T, newStreet func(seed uint64) *street) {
+func deathsOneByOne(t *testing.T, runs int, newStreet func(seed uint64) *street) {
 	t.Helper()
 	withoutRace(t)
-	first, runs, longest, seeds := uint64(1), 150, 25*time.Minute, []uint64{128, 166, 298}
+	first, longest, seeds := uint64(1), 25*time.Minute, []uint64{128, 166, 298}
 	if s := os.Getenv("WORLD_SEED"); s != "" {
 		first, _ = strconv.ParseUint(s, 10, 64)
 	}

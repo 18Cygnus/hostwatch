@@ -10,6 +10,7 @@
 - **A resolved incident says when it opened too.** The list is sorted by when an incident opened but showed only when it was resolved, so the times looked shuffled. A row now reads "Resolved · 2 d ago, opened 3 d ago", also under **Incidents from this check**, on every screen.
 - **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
 - An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
+- **When only the DNS of the hub fails**, everything that needs no names goes on: a server that stops reporting and a check of an IP address alert as always. Checks of a name wait until names can be looked up again, and so do messages to a channel such as ntfy.sh or Telegram, without using up a retry. A channel on your home network hears at once. The page, the event list and the message afterwards say that the hub cannot look up names, no longer that it has no internet. See **When the hub cannot look up names** in the hub guide.
 
 ## 0.1.0
 

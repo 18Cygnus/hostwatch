@@ -158,7 +158,7 @@ The alerts held back during quiet hours, in one message: first those still firin
 }
 ```
 
-When the hub was cut off from the internet, the message about it is a `digest` as well, with `title` `The hub had no internet` and the sentence in `note`, and no `alerts`. In quiet hours it joins the digest of the alerts held back, and its sentence is that digest's `note`.
+When the hub was cut off from the internet, the message about it is a `digest` as well, with `title` `The hub had no internet` and the sentence in `note`, and no `alerts`. When only its DNS failed, the `title` is `The hub could not look up names`. In quiet hours the message joins the digest of the alerts held back, and its sentence is that digest's `note`.
 
 ```json
 {

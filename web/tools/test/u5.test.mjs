@@ -379,6 +379,10 @@ test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', asyn
   const web = await see('web');
   assert.match(a.row('web'), /hub offline/);
   assert.match(web, /Not checked.*has no internet.*not counted as down/);
+  a.app.run("STORE.state.hub = {...STORE.state.hub, dns_failing_since: '2027-01-01T00:00:00Z'}");
+  await see('nas');
+  assert.match(await see('web'), /Not checked.*cannot look up names.*not counted as down.*Check the DNS of the machine/);
+  a.app.run('STORE.state.hub = {...STORE.state.hub, dns_failing_since: null}');
   const meta = await see('meta');
   assert.match(a.row('meta'), /blocked/);
   assert.match(meta, /Not allowed.*The hub does not connect to the address.*Point the check at an address/);

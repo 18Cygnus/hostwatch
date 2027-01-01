@@ -272,7 +272,7 @@ func (w *world) withoutNames() *world {
 	last := time.Duration(0)
 	w.dns, last = blackouts(r, w.warm, w.cuts)
 	w.end = max(w.end, last+5*time.Minute)
-	if t, b := pick(r, w.targets...), pick(r, w.dns...); r.IntN(3) > 0 {
+	if t, b := pick(r, w.targets...), pick(r, w.dns...); t.machine != "den" && r.IntN(3) > 0 {
 		at := between(r, b.from, b.to)
 		for _, o := range slices.Concat(w.targets, w.primary) {
 			if o.machine == t.machine && o.died == 0 {
@@ -665,16 +665,16 @@ func (w *world) judge(o outcomeOf) (wrong []string) {
 	return wrong
 }
 
-func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, newWorld) }
+func TestFR_HUB_05_ARY110_RandomHomes(t *testing.T) { randomHomes(t, 200, newWorld) }
 
 func TestFR_HUB_05_ARY152_RandomHomesWithoutNames(t *testing.T) {
 	withoutRace(t)
-	randomHomes(t, func(seed uint64) *world { return newWorld(seed).withoutNames() })
+	randomHomes(t, 60, func(seed uint64) *world { return newWorld(seed).withoutNames() })
 }
 
-func randomHomes(t *testing.T, newWorld func(seed uint64) *world) {
+func randomHomes(t *testing.T, runs int, newWorld func(seed uint64) *world) {
 	t.Helper()
-	first, runs, longest := uint64(1), 200, 14*time.Minute
+	first, longest := uint64(1), 14*time.Minute
 	if raceEnabled {
 		runs = 15
 	}

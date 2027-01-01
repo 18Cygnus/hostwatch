@@ -466,7 +466,9 @@ func TestFR_CHECK_12_ARY152_FailedLookupsSayNothingAboutTheLine(t *testing.T) {
 		if r.fails(server.String(), false) || down || r.outage().Times > 0 {
 			t.Errorf("what needs no lookup is not judged while an address answers, history %q", r.history())
 		}
-		r.build()
+		if r.build(); r.Online() {
+			t.Error("a restart forgot it")
+		}
 		r.tick(t.Context())
 		if !r.noNames() || !r.fails("site.test", true) {
 			t.Errorf("an address or a restart ended it, history %q", r.history())
@@ -506,6 +508,71 @@ func TestFR_CHECK_12_ARY152_ALineCutWhileNamesFailIsSeen(t *testing.T) {
 	})
 }
 
+func TestFR_CHECK_12_ARY152_WhenTheHubSaysItCannotLookUpNames(t *testing.T) {
+	two := []Witness{{Host: "beat.test", Port: "443", Primary: true}, {Host: "site.other", Port: "80"}}
+	for name, c := range map[string]struct {
+		story   func(r *rig)
+		noNames bool
+		cut     bool
+	}{
+		"a check finds it": {func(r *rig) { r.fails("site.other", true) }, true, false},
+		"one of two domains still can": {func(r *rig) {
+			r.wire.names["beat.test"] = "203.0.113.1"
+			r.fails("site.other", true)
+		}, false, false},
+		"the heartbeat finds it": {func(r *rig) {
+			r.wire.witnesses[0].Answered, r.wire.witnesses[0].Failed = time.Now().Unix(), time.Now().Unix()+1
+			later()
+			r.tick(r.t.Context())
+		}, true, false},
+		"the line went while the check ran": {func(r *rig) {
+			r.wire.witnesses[0].Answered = time.Now().Unix()
+			r.up()
+			r.Unreached(r.Timers.Elapsed()-3*time.Second, "site.other", true)
+		}, false, true},
+		"it lasts for hours": {func(r *rig) {
+			r.fails("site.other", true)
+			r.wire.witnesses[0].Failed = time.Now().Unix()
+			time.Sleep(2 * proofAge)
+			r.tick(r.t.Context())
+			if !r.fails("site.other", true) {
+				r.t.Error("judged after a while")
+			}
+		}, true, false},
+		"nothing with a name is left": {func(r *rig) {
+			r.fails("site.other", true)
+			r.wire.witnesses = []Witness{{Host: "203.0.113.9", Port: "80"}}
+			r.tick(r.t.Context())
+		}, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				r.wire.names["site.other"] = "203.0.113.10"
+				r.only(two...)
+				r.up(beat, "203.0.113.1:443")
+				time.Sleep(proofAge)
+				clear(r.wire.names)
+				c.story(r)
+				if r.noNames() != c.noNames || (r.outage().Cut > 0) != c.cut {
+					t.Errorf("history %q", r.history())
+				}
+			})
+		})
+	}
+}
+
+func TestFR_HUB_05_ARY152_AFailedLookupStopsTheHourlyOnes(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		asked := 0
+		r.Options.Lookup = func(context.Context, string) ([]netip.Addr, error) { asked++; return nil, netguard.ErrLookup }
+		time.Sleep(relearn)
+		r.learn(t.Context())
+		if asked != 1 || len(r.known.Addresses["push.test"]) == 0 {
+			t.Errorf("%d lookups, known %v", asked, r.known.Addresses)
+		}
+	})
+}
+
 func TestFR_NOTIF_04_ARY152_AChannelWaitsWhileItsNameCannotBeLookedUp(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.wire.names["ntfy.mine.test"] = "203.0.113.7"
@@ -520,7 +587,12 @@ func TestFR_NOTIF_04_ARY152_AChannelWaitsWhileItsNameCannotBeLookedUp(t *testing
 		}
 		r.wire.names["ntfy.mine.test"] = "203.0.113.7"
 		later()
+		woken := false
+		r.Options.Returned = func() { woken = true }
 		r.tick(t.Context())
+		if !woken {
+			t.Error("the queue of messages is not woken")
+		}
 		if held, again := r.Reach("https://ntfy.mine.test/x"); held || again != r.Timers.Elapsed() {
 			t.Errorf("held %v, again at %v", held, again)
 		}
