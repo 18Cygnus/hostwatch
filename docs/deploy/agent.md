@@ -10,9 +10,9 @@ curl -fsSL https://hub.example.net/install.sh | sudo sh -s -- --token hwe_...
 
 On a hub served over plain `http://`, the script itself arrives unencrypted and then runs as root: anyone on the network path can replace it and take over the machine. `--allow-insecure-http` does not protect against that. Use `http://` only on a network you trust.
 
-The script downloads the agent release that matches the hub (for example `v0.1.0` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
+The script downloads the agent release that matches the hub (for example `v0.1.1` from the project's releases), checks its SHA-256 sum, installs `/usr/local/bin/hw` (it refuses to overwrite another program with that name), creates the user `hostwatch-agent`, enrolls the host, starts `hostwatch-agent.service` and waits for the first accepted push. It needs `curl`, x86_64 or aarch64, and systemd.
 
-To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0-rc.1`. `sh -s -- --help` lists all options.
+To update, run the same script again without `--token`. The host keeps its identity, and only one run works at a time. If a new version does not work, run the script with `--version` and the previous one, for example `--version 0.1.0`. `sh -s -- --help` lists all options.
 
 The host downloads the release from `github.com`. To use a mirror, pass the address on the `sudo` line, because `sudo` drops variables exported before it: `curl -fsSL https://hub.example.net/install.sh | sudo HW_DOWNLOAD_BASE=https://mirror.example.net/hw sh -s --`.
 
@@ -57,7 +57,7 @@ The hub and the agent are the same program, `/usr/local/bin/hw`. Where `hostwatc
 
 ## Check who built a release
 
-You may skip this: nothing here depends on it. Releases after 0.1.0 are signed, 0.1.0 and older are not. The check needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer (an older one rejects good files too) and no GitHub account.
+You may skip this: nothing here depends on it. Releases are signed from 0.1.1 on, 0.1.0 and older are not. The check needs the [GitHub CLI](https://github.com/cli/cli#installation) 2.56 or newer (an older one rejects good files too) and no GitHub account.
 
 Set `VERSION` to the release, and `FILE` to the archive you downloaded or to `checksums.txt`:
 
