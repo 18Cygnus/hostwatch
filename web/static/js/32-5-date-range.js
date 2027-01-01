@@ -23,35 +23,32 @@ const lengthText = r => {
   const [from, to] = rangeInstants(r).map(Date.parse), minutes = (to - from) / 60000;
   return [[minutes / 1440 | 0, 'd'], [minutes / 60 % 24 | 0, 'h'], [minutes % 60, 'min']].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(' ');
 };
-const endStays = r => r.pinned && wallLength(r) > 0;
+const pressedEnd = r => [r.pressed, r.e].find(e => r.pressed && wallOf(e, r.et) > wallOf(r.s, r.st));
 const moveStart = (r, day) => {
-  const held = {...r, s: day};
-  return endStays(held) ? held : {...held, e: addDays(r.e, daysBetween(r.s, day)), pinned: false};
+  const held = {...r, s: day}, e = pressedEnd(held);
+  return e ? {...held, e} : {...held, e: addDays(r.e, daysBetween(r.s, day)), pressed: null};
 };
-const pickEnd = (r, day) => {
-  const e = day === r.s && r.et <= r.st ? addDays(day, 1) : day;
-  return {...r, e, pinned: e === day};
-};
+const pickEnd = (r, day) => ({...r, e: day === r.s && r.et <= r.st ? addDays(day, 1) : day, pressed: day});
 function typeStart(r, time){
-  const held = {...r, st: time}, length = wallLength(r);
-  if (endStays(held) || length <= 0) return held;
+  const held = {...r, st: time}, length = wallLength(r), e = pressedEnd(held);
+  if (e || length <= 0) return {...held, e: e ?? r.e};
   const end = new Date(wallOf(r.s, time) + length).toISOString();
-  return {...held, e: end.slice(0, 10), et: end.slice(11, 16), pinned: false};
+  return {...held, e: end.slice(0, 10), et: end.slice(11, 16)};
 }
 function typeEnd(r, time){
   const held = {...r, et: time};
-  return endStays(held) ? held : {...held, e: wallLength(r) < DAY ? addDays(r.s, time > r.st ? 0 : 1) : r.e, pinned: false};
+  return {...held, e: pressedEnd(held) ?? (wallLength(r) < DAY ? addDays(r.s, time > r.st ? 0 : 1) : r.e)};
 }
 
 let calendar = null;
 const closeCalendar = () => calendar?.close();
 
-function openRangeCalendar(button, value, onChange){
+function openRangeCalendar(button, value, onChange, saved){
   closeSelectMenus(false);
   const scrim = document.getElementById('modal-scrim'), modal = scrim.querySelector('.modal');
   const narrow = () => matchMedia('(pointer:coarse),(max-width:600px)').matches;
-  const [begun, over] = rangeInstants(value).map(at => Date.parse(at) <= hubNow());
-  let range = value, step = begun && !over ? 'e' : 's', focus = value[step === 'e' ? 'e' : 's'], month = monthOf(value.s), hover = null, painted = '', away = true;
+  const [begun, over] = rangeInstants(value).map(at => Date.parse(at) <= hubNow()), running = saved && begun && !over;
+  let range = value, step = running ? 'e' : 's', focus = value[step], month = monthOf(value.s), hover = null, painted = '', away = true;
   const layer = document.createElement('div');
   layer.className = 'cal-layer';
   const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" aria-describedby="cal-long" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
@@ -122,7 +119,7 @@ function openRangeCalendar(button, value, onChange){
   function choose(day){
     const starting = step === 's';
     take(starting ? moveStart(range, day) : pickEnd(range, day));
-    step = starting ? 'e' : 's';
+    step = starting || running ? 'e' : 's';
     hover = null; focus = day;
     paint(); place(); focusDay();
     $('.cal-said').textContent = starting ? `Starts ${dayLabel(range.s)}. Now choose the end day.` : `Ends ${dayLabel(range.e)}.`;

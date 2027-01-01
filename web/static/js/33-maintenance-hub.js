@@ -103,7 +103,7 @@ function openHubWindow(id){
     };
     ui.body.oninput = sync;
     const trigger = $('#mw-range');
-    const pick = () => openRangeCalendar(trigger, range, next => { range = next; sync(); });
+    const pick = () => openRangeCalendar(trigger, range, next => { range = next; sync(); }, !!old);
     trigger.onclick = pick;
     trigger.onkeydown = e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); pick(); } };
     $('#mw-cancel').onclick = closeModal;

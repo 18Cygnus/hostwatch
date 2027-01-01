@@ -506,3 +506,34 @@ test('FR_ALERT_09 ARY140 K4 a wide touch screen shows one month', async (t) => {
   await a.calendar();
   assert.deepEqual(a.months(), ['December 2026']);
 });
+
+test('FR_ALERT_09 ARY140 K2 two pressed days and two typed times are the window, whatever was typed first', async (t) => {
+  const a = await open(t);
+  for (const [from, to, start, end, ends] of [['2026-12-30', '2026-12-31', '23:30', '00:30', 'Thu 31 Dec'], ['2026-12-30', '2026-12-30', '23:30', '00:30', 'Thu 31 Dec'], ['2026-12-30', '2026-12-30', '05:00', '13:30', 'Wed 30 Dec'], ['2026-12-30', '2026-12-30', '17:00', '18:00', 'Wed 30 Dec']]) {
+    for (const order of ['se', 'es']) {
+      await a.calendar();
+      await a.day(from);
+      await a.day(to);
+      for (const k of order) a.time(k, k === 's' ? start : end);
+      assert.equal(a.button(), `Wed 30 Dec ${start} → ${ends} ${end}`, `${order} ${to}`);
+      a.key('Escape');
+    }
+  }
+});
+
+test('FR_ALERT_09 ARY140 K3 a press in the calendar never moves the start of a running window, unless Starts was pressed', async (t) => {
+  const a = await open(t, { windows: once('2026-12-28T03:00:00Z', '2026-12-30T03:00:00Z') });
+  await a.calendar();
+  for (const day of ['2027-01-07', '2027-01-05', '2026-12-31']) await a.day(day);
+  assert.equal(a.button(), 'Mon 28 Dec 10:00 → Thu 31 Dec 10:00');
+  await a.press('.cal-pop [data-step=s]');
+  for (const day of ['2026-12-30', '2027-01-02', '2027-01-03']) await a.day(day);
+  assert.equal(a.button(), 'Wed 30 Dec 10:00 → Sun 3 Jan 10:00');
+});
+
+test('FR_ALERT_09 ARY140 K3 a new window whose start passed while the form was open still opens on Starts', async (t) => {
+  const a = await open(t);
+  a.app.run('STORE.state.offset += 4200000');
+  await a.calendar();
+  assert.equal(a.$('.cal-pop [data-step=s]').getAttribute('aria-pressed'), 'true');
+});
