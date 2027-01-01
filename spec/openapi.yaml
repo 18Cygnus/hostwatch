@@ -1841,7 +1841,7 @@ paths:
       description: |-
         Off: no disk rule (disk almost full, disk will fill, and disk rules of your own) watches this mount of this host. Its readings and history are kept, it is not counted as the fullest disk, and it stays off when the disk is unplugged and mounted there again. Open alerts of the disk are closed at once with `resolve_reason` `out_of_scope` and no recovery message. On: the disk is judged from the start, and a new alert opens if it is still full.
 
-        The mount must be one the host has reported; a disk opened from the file manager is refused. Sending the state the disk already has changes nothing.
+        A disk can only be switched off when the host has reported its mount, and a disk opened from the file manager is refused. Sending the state the disk already has changes nothing.
       parameters:
       - $ref: '#/components/parameters/HostIdPath'
       requestBody:
@@ -9352,7 +9352,7 @@ components:
             - rule_deleted
             - out_of_scope
           - type: 'null'
-          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed, or the disk is one opened from the file manager. The alert engine closes the incident at its next evaluation, without a recovery message.'
+          description: 'out_of_scope: the rule no longer covers the subject, because its scope or metric or the group of the host changed, or the disk is one opened from the file manager, where the alert engine closes the incident at its next evaluation; or an admin turned off the alerts of the disk, which closes it at once. No recovery message is sent.'
         muted_until:
           type:
           - string

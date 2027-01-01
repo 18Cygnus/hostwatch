@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -13,6 +15,27 @@ import (
 
 func TestFR_ALERT_16_ARY125_AnAdminSwitchesTheAlertsOfOneDisk(t *testing.T) {
 	f := newFleet(t)
+	log := slog.New(slog.DiscardHandler)
+	handlers := AccountHandlers(f.auth, f.clock, log)
+	maps.Copy(handlers, InventoryHandlers(f.db, f.agents, f.engine, f.clock, log))
+	maps.Copy(handlers, RuleHandlers(f.db, func(string, any) {}, f.engine, f.clock, log))
+	f.handler = f.serve(log, handlers)
+	over := func() []float64 {
+		t.Helper()
+		var out struct {
+			Firing []firingHost `json:"firing_now"`
+		}
+		rec := f.send(t, "POST", "/api/v1/alert-rules/preview", "/api/v1/alert-rules/preview",
+			`{"kind":"metric_threshold","params":{"metric":"disk","operator":"above","threshold":90,"clear_threshold":80,"recover_for_seconds":0}}`, http.StatusOK)
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		values := []float64{}
+		for _, h := range out.Firing {
+			values = append(values, h.Value)
+		}
+		return values
+	}
 	id := f.enroll(t, f.invite(t, ""), "db").HostID
 	used := func(pct int64) *int64 { return &pct }
 	if err := f.push(t, id, func(p *proto.PushRequest) {
@@ -60,8 +83,14 @@ func TestFR_ALERT_16_ARY125_AnAdminSwitchesTheAlertsOfOneDisk(t *testing.T) {
 		}
 		return out
 	}
+	if got := over(); !slices.Equal(got, []float64{96}) {
+		t.Error("fires right now", got)
+	}
 	if got := set("false"); got != (diskAlerts{"/data", false, 1}) {
 		t.Error(got)
+	}
+	if got := over(); len(got) != 0 {
+		t.Error("a disk that is off fires right now", got)
 	}
 	if got := set("false"); got.Closed != 0 || rows() != 1 {
 		t.Error("the same state again", got, rows())
@@ -89,6 +118,11 @@ func TestFR_ALERT_16_ARY125_AnAdminSwitchesTheAlertsOfOneDisk(t *testing.T) {
 	if got := set("true"); !got.Alerts || f.count(t, "SELECT count(*) FROM disk_alerts_off") != 0 {
 		t.Error("a disk that is off and no longer reported cannot be switched on again", got)
 	}
+	before := rows()
+	if got := set("true"); !got.Alerts || rows() != before {
+		t.Error("switching on again what is on", got, rows())
+	}
+	f.send(t, "PUT", path, url, `{"mount":"/data","alerts":false}`, http.StatusUnprocessableEntity)
 	if err := f.db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
 		_, err := tx.Exec("INSERT INTO disk_alerts_off (host_id, mount, off_at) VALUES (?, '/data', 1)", id)
 		return err

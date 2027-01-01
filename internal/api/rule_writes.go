@@ -456,8 +456,10 @@ func (v rules) preview(w http.ResponseWriter, r *http.Request) error {
 	}
 	var hosts []*readmodel.Host
 	if err := v.read(r, func(tx *sqlitex.Tx) (err error) {
-		hosts, err = readmodel.Hosts(r.Context(), tx, "", v.clock.Now())
-		return err
+		if hosts, err = readmodel.Hosts(r.Context(), tx, "", v.clock.Now()); err != nil {
+			return err
+		}
+		return readmodel.Disks(r.Context(), tx, hosts, v.engine.FullIn)
 	}); err != nil {
 		return err
 	}

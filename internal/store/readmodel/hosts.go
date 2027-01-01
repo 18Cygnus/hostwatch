@@ -233,31 +233,8 @@ func Hosts(ctx context.Context, tx *sqlitex.Tx, id string, now time.Time) ([]*Ho
 	at := now.In(loc)
 	for _, h := range out {
 		h.derive(at)
-		if err == nil {
-			err = h.fullestWatched(ctx, tx)
-		}
 	}
 	return out, err
-}
-
-func (h *Host) fullestWatched(ctx context.Context, tx *sqlitex.Tx) error {
-	l := h.Latest
-	if l == nil || l.DiskWorstMount == nil || !slices.Contains(h.AlertsOffMounts, *l.DiskWorstMount) {
-		return nil
-	}
-	l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = nil, nil, nil, nil
-	sampled := l.SampledAt.Unix()
-	return each(ctx, tx, func(rows *sql.Rows) error {
-		var d Disk
-		if err := rows.Scan(&d.Mount, &d.UsedBytes, &d.TotalBytes, &d.UsedPct); err != nil {
-			return err
-		}
-		if l.DiskWorstMount == nil && !proto.FromFileManager(d.Mount) && !slices.Contains(h.AlertsOffMounts, d.Mount) {
-			l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = &d.UsedPct, &d.UsedBytes, &d.TotalBytes, &d.Mount
-		}
-		return nil
-	}, "SELECT mount, used_bytes, total_bytes, used_pct FROM metrics.host_disks_1m WHERE host_id = ? AND ts = ? ORDER BY used_pct DESC, mount",
-		h.ID, sampled-sampled%60)
 }
 
 func KnowsDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (known bool, err error) {
@@ -270,9 +247,13 @@ func KnowsDisk(ctx context.Context, tx *sqlitex.Tx, hostID, mount string) (known
 }
 
 func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostID, mount string) *int64) error {
-	latest, minutes := map[string]*Latest{}, map[string]int64{}
+	latest, minutes, off := map[string]*Latest{}, map[string]int64{}, map[string][]string{}
 	for _, h := range hosts {
-		if h.Latest != nil {
+		if l := h.Latest; l != nil {
+			if l.DiskWorstMount != nil && slices.Contains(h.AlertsOffMounts, *l.DiskWorstMount) {
+				off[h.ID] = h.AlertsOffMounts
+				l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = nil, nil, nil, nil
+			}
 			sampled := h.Latest.SampledAt.Unix()
 			latest[h.ID], minutes[h.ID] = h.Latest, sampled-sampled%60
 		}
@@ -288,7 +269,11 @@ func Disks(ctx context.Context, tx *sqlitex.Tx, hosts []*Host, fullIn func(hostI
 			return err
 		}
 		d.FullIn, d.FileManager = fullIn(hostID, d.Mount), proto.FromFileManager(d.Mount)
-		latest[hostID].Disks = append(latest[hostID].Disks, d)
+		l := latest[hostID]
+		l.Disks = append(l.Disks, d)
+		if len(off[hostID]) > 0 && !d.FileManager && !slices.Contains(off[hostID], d.Mount) && (l.DiskUsedPct == nil || d.UsedPct > *l.DiskUsedPct) {
+			l.DiskUsedPct, l.DiskUsedBytes, l.DiskTotalBytes, l.DiskWorstMount = &d.UsedPct, &d.UsedBytes, &d.TotalBytes, &d.Mount
+		}
 		return nil
 	}, `WITH RECURSIVE m(host, minute, mount) AS (
 			SELECT key, value, (SELECT min(mount) FROM metrics.host_disks_1m WHERE host_id = key) FROM json_each(?1)

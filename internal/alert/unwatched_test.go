@@ -139,6 +139,19 @@ func TestFR_ALERT_04_ARY125_ADiskSwitchedOffWhileItWaitsStartsItsWaitAgain(t *te
 	w.want("SELECT status FROM incidents", "open")
 }
 
+func TestFR_ALERT_04_ARY125_OffAndOnBetweenTwoEvaluationsWaitsAgain(t *testing.T) {
+	oneGoroutine(t)
+	t.Parallel()
+	w, h := twoFullDisks(t)
+	w.diskAlerts(h, "/data", false)
+	w.diskAlerts(h, "/data", true)
+	const open = "SELECT count(*) FROM incidents WHERE status = 'open' AND dedup_key LIKE '%|mount:/data'"
+	w.wait(90 * time.Second)
+	w.want(open, "0")
+	w.wait(time.Minute)
+	w.want(open, "1")
+}
+
 func TestFR_ALERT_16_ARY125_AnEvaluationUnderWayOpensNothingForADiskSwitchedOff(t *testing.T) {
 	oneGoroutine(t)
 	t.Parallel()

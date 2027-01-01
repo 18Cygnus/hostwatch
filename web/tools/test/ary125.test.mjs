@@ -69,6 +69,66 @@ test('FR_ALERT_16 ARY125 switching off a disk with an open alert says the alert 
   await until(() => !a.$('.inc-link'), 'the line gone');
 });
 
+test('FR_ALERT_16 ARY125 the list says every open alert a switch would close, and each switch is described by it', async (t) => {
+  const incident = (id, mount) => ({ id, host: { id: 'hst_nas', name: 'nas' }, mount, status: 'open', severity: 'warn', title: `nas disk ${mount} at 96%`, opened_at: at(-7200000), rule: { id: 'rul_disk', name: 'Disk almost full', kind: 'metric_threshold' }, urgency: 'today' });
+  const a = await open(t, { incidents: [incident('inc_1', '/backup'), incident('inc_2', '/')] });
+  await until(() => a.$('.inc-link'), 'the open alerts');
+  a.$('[data-act=diskbell]').click();
+  await until(() => a.row('/backup'), 'the list');
+  assert.equal(a.pop().querySelector('p').textContent, 'Turning it off for / or /backup also closes its open alert, with no recovery message.');
+  const described = a.row('/backup').getAttribute('aria-describedby');
+  assert.equal(a.app.document.getElementById(described), a.pop().querySelector('p'));
+});
+
+const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status < 300 ? 'application/json' : 'application/problem+json' } });
+const refusedWith = (status, code) => answer(status, { type: 'about:blank', title: code, status, code, detail: `refused: ${code}`, request_id: 'req_TEST' });
+
+test('FR_ALERT_16 ARY125 a request that fails puts back its own disk and no other', async (t) => {
+  const a = await open(t);
+  await until(() => a.$('[data-act=diskbell]'), 'the bell');
+  a.$('[data-act=diskbell]').click();
+  await until(() => a.row('/'), 'the list');
+  a.hub.routes['PUT /api/v1/hosts/hst_nas/disk-alerts'] = () => refusedWith(503, 'busy');
+  a.row('/').click();
+  await until(() => /refused: busy/.test(a.toasts()), 'the refusal said');
+  assert.equal(a.row('/').getAttribute('aria-checked'), 'true');
+  let fail;
+  a.hub.routes['PUT /api/v1/hosts/hst_nas/disk-alerts'] = (init) => {
+    const { mount, alerts } = JSON.parse(init.body);
+    if (mount === '/') return new Promise((done) => { fail = () => done(refusedWith(409, 'conflict')); });
+    a.hub.hosts = [{ ...a.hub.hosts[0], alerts_off_mounts: [mount] }];
+    return answer(200, { mount, alerts, closed_incidents: 0 });
+  };
+  a.row('/').click();
+  await until(() => fail, 'the first request');
+  a.row('/backup').click();
+  await until(() => /Alerts off for \/backup\./.test(a.toasts()), 'the second answer');
+  await until(() => a.app.run('DPOP.busy.size') === 1, 'only the first one still on its way');
+  fail();
+  await until(() => /refused: conflict/.test(a.toasts()), 'the failure said');
+  assert.equal(a.row('/backup').getAttribute('aria-checked'), 'false');
+  assert.equal(a.row('/').getAttribute('aria-checked'), 'true');
+});
+
+test('FR_ALERT_16 ARY125 a server deleted while the request is on its way leaves no ghost behind', async (t) => {
+  const a = await open(t, { hosts: [nas(), nas({ id: 'hst_other', name: 'other' })] });
+  await until(() => a.$('[data-act=diskbell]'), 'the bell');
+  a.$('[data-act=diskbell]').click();
+  await until(() => a.row('/'), 'the list');
+  let fail;
+  a.hub.routes['PUT /api/v1/hosts/hst_nas/disk-alerts'] = () => new Promise((done) => { fail = () => done(refusedWith(404, 'not_found')); });
+  a.row('/').click();
+  await until(() => fail, 'the request');
+  a.hub.hosts = a.hub.hosts.filter((h) => h.id !== 'hst_nas');
+  a.hub.push('host.deleted', { host_id: 'hst_nas' });
+  await until(() => !a.app.run("STORE.state.hosts.has('hst_nas')"), 'the server gone');
+  fail();
+  await until(() => /refused: not_found/.test(a.toasts()), 'the error said');
+  assert.equal(a.app.run("STORE.state.hosts.has('hst_nas')"), false);
+  assert.equal(a.app.run('DPOP.busy.size'), 0);
+  a.app.run('paintStore()');
+});
+
 test('FR_ALERT_16 ARY125 a change made elsewhere reaches an open list through the stream', async (t) => {
   const a = await open(t);
   await until(() => a.$('[data-act=diskbell]'), 'the bell');

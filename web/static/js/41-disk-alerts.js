@@ -22,15 +22,15 @@ function diskSaidNow(h, d){
 }
 function diskConsequence(h, disks){
   if (!CAN_WRITE) return 'Only an admin can change this.';
-  const open = disks.find(d => !d.off && diskAlertOpen(h.id, d.mount)), many = disks.length > 1;
-  if (open) return `Turning it off for ${many ? open.name : 'this disk'} also closes the open alert, with no recovery message.`;
+  const open = disks.filter(d => !d.off && diskAlertOpen(h.id, d.mount)), many = disks.length > 1;
+  if (open.length) return `Turning it off for ${many ? open.map(d => d.name).join(' or ') : 'this disk'} also closes ${open.length > 1 ? 'its' : 'the'} open alert, with no recovery message.`;
   return many ? 'Off: no disk rule watches that disk. The others stay watched.' : 'Off: no disk rule watches this disk. Other servers stay watched.';
 }
 function diskSwitchHTML(h, d){
   const said = diskSaidNow(h, d), who = html`<span><b title="${d.mount}">${d.name}</b><small>${said}</small></span>`;
   if (d.quiet) return html`<div class="sw-r" data-mount="${d.mount}">${who}${diskGuide('Get alerts')}</div>`;
   if (!CAN_WRITE) return html`<div class="sw-r" data-mount="${d.mount}">${who}<span class="word">${d.off ? 'Off' : 'On'}</span></div>`;
-  return html`<button class="sw-r btn" role="switch" aria-checked="${!d.off}" data-act="diskswitch" data-arg="${d.mount}" data-mount="${d.mount}" aria-label="Alerts for ${d.name}, ${said}">${who}<span class="a-sw" aria-hidden="true"><i></i></span></button>`;
+  return html`<button class="sw-r btn" role="switch" aria-checked="${!d.off}" data-act="diskswitch" data-arg="${d.mount}" data-mount="${d.mount}" aria-label="Alerts for ${d.name}, ${said}" aria-describedby="dkm-said">${who}<span class="a-sw" aria-hidden="true"><i></i></span></button>`;
 }
 function paintDiskPop(){
   const h = byId(DPOP.host), bell = h && S.route === 'overview' && S.host === h.id && diskBellNow();
@@ -42,7 +42,7 @@ function paintDiskPop(){
   const row = mount => diskPop.querySelector(`[data-mount="${CSS.escape(mount)}"]`);
   if (diskPop.dataset.rows !== rows){
     const focused = diskPop.contains(document.activeElement) && document.activeElement.dataset.mount;
-    setHTML(diskPop, html`<h3>Disk alerts</h3><div class="sw-l">${disks.map(d => diskSwitchHTML(h, d))}</div><p></p>`);
+    setHTML(diskPop, html`<h3>Disk alerts</h3><div class="sw-l">${disks.map(d => diskSwitchHTML(h, d))}</div><p id="dkm-said"></p>`);
     diskPop.dataset.rows = rows;
     if (focused) row(focused)?.focus({preventScroll: true});
   } else for (const d of disks){
@@ -108,9 +108,12 @@ async function setDiskAlerts(host, mount, alerts){
   if (readOnly() || DPOP.busy.has(key) || !h) return;
   DPOP.busy.add(key);
   const word = popDisks(h).length > 1 ? popDisks(h).find(d => d.mount === mount)?.name ?? shortMount(mount) : 'this disk';
-  const keep = off => { STORE.state.hosts.set(host, {...STORE.state.hosts.get(host), alerts_off_mounts: off}); paintStore(); };
-  const was = STORE.state.hosts.get(host).alerts_off_mounts ?? [];
-  keep(alerts ? was.filter(m => m !== mount) : [...was, mount]);
+  const keep = on => {
+    const now = STORE.state.hosts.get(host); if (!now) return;
+    const others = (now.alerts_off_mounts ?? []).filter(m => m !== mount);
+    STORE.state.hosts.set(host, {...now, alerts_off_mounts: on ? others : [...others, mount]}); paintStore();
+  };
+  keep(alerts);
   try {
     const made = await STORE.request('PUT', `/hosts/${host}/disk-alerts`, {mount, alerts});
     if (made.closed_incidents) await foldClosedAlert(host, mount);
@@ -120,7 +123,7 @@ async function setDiskAlerts(host, mount, alerts){
     else toast(`Alerts off for ${word}.${made.closed_incidents ? ' Its open alert is closed, with no recovery message.' : ''}`,
       {duration: 8000, action: 'Undo', onAction: () => setDiskAlerts(host, mount, true)});
   } catch (error) {
-    keep(was);
+    keep(!alerts);
     showError(error);
   }
   DPOP.busy.delete(key);

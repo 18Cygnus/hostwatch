@@ -116,7 +116,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), ''),
 		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.acked_at IS NOT NULL,
-		EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = i.host_id AND mount = `+mountOfKey+`), `+troubleColumns+`
+		EXISTS (SELECT 1 FROM disk_alerts_off WHERE host_id = i.host_id AND mount = `+mountOfKey+`) OR `+closedForOffDisk+`, `+troubleColumns+`
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?2))`,
 		now.Add(-staleReading).Unix(), string(wanted))
 	if err != nil {

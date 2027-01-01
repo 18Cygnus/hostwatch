@@ -40,12 +40,14 @@ func (v inventory) setDiskAlerts(w http.ResponseWriter, r *http.Request) error {
 		if _, _, err = storeconfig.HostState(ctx, tx, id); err != nil {
 			return err
 		}
-		known, err = readmodel.KnowsDisk(ctx, tx, id, out.Mount)
+		if !out.Alerts {
+			known, err = readmodel.KnowsDisk(ctx, tx, id, out.Mount)
+		}
 		return err
 	}); err != nil {
 		return err
 	}
-	if !known {
+	if !out.Alerts && !known {
 		return fieldRefused("mount", "invalid_format", "This host has not reported that disk.")
 	}
 	var closed []storeconfig.IncidentRef
