@@ -28,7 +28,7 @@ function sheet(title, lead, options = {}){
     body.querySelector('.m-foot .primary')?.click();
   };
   return {scrim, body, $, alive: () => body.isConnected && modalOpen(),
-    paint(content, focus){ if (body.firstElementChild && !body.querySelector('.sk-b')) easeBox(scrim.querySelector('.modal')); setHTML(body, content); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
+    paint(content, focus){ if (body.firstElementChild && !body.querySelector('.sk-b')) easeBox(scrim.querySelector('.modal')); setHTML(body, content); frameModal(scrim); wireModalControls(scrim); syncReadOnly(scrim); if (focus) $(focus)?.focus({preventScroll: true}); }};
 }
 const groupsAndTags = () => Promise.all(['/groups', '/tags'].map(path => pages(at => hubRequest('GET', at), path)));
 const tagBoxes = (id, tags, on) => tags.length ? html`<div class="m-sec"><label>Tags</label><div class="m-tags" id="${id}">${tags.map(t => html`<label class="m-chk"><input type="checkbox" value="${t.id}" ${on.includes(t.id) ? html`checked` : ''}><span>${t.name}</span></label>`)}</div></div>` : '';

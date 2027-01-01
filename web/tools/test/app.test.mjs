@@ -576,7 +576,7 @@ test('FR_UI_13 hosts that wait or are paused do not break the order by status', 
 });
 
 test('FR_UI_03 U2_11 the clock is right where the local date is behind UTC', async (t) => {
-  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T02:30:15Z') });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T02:30:15.500Z') });
   const app = await release(t, fakeHub({ settings: { timezone: 'America/New_York' } }));
   app.window.Date = Date;
   await ready(app);

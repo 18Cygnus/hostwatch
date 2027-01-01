@@ -4,6 +4,7 @@
 
 - Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
 - On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.
+- **Dialogs on a phone or tablet:** the title and the buttons stay put while the part between them scrolls, nothing shows under the buttons, a drawer that fills the screen has square corners, the date of a maintenance window looks like the other fields on an iPhone, and the buttons stay above the keyboard.
 
 ## 0.1.0
 
