@@ -128,7 +128,6 @@ type Uplink struct {
 	muteAt        time.Duration
 	nameless      bool
 	namedAt       time.Duration
-	spokeAt       time.Duration
 	looked        map[string]look
 	turned        map[string]time.Duration
 	toldAt, lead  time.Duration
@@ -147,7 +146,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
-	u := &Uplink{Options: o, ctx: ctx, tried: map[string]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, since: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}, looked: map[string]look{}, spokeAt: -remembered}
+	u := &Uplink{Options: o, ctx: ctx, tried: map[string]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, since: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}, looked: map[string]look{}}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx, storemetrics.LineOutage)
 		if err != nil {
@@ -470,13 +469,9 @@ func (u *Uplink) judge(q question) finding {
 		return cannotTell
 	}
 	u.mu.Lock()
-	mute, asked := u.mute, u.Timers.Elapsed()-u.spokeAt <= 2*tickEvery
+	mute := u.mute
 	u.mu.Unlock()
-	switch {
-	case mute:
-	case q.beat && !asked:
-		return tooEarly
-	case q.beat || !u.unnamed(all):
+	if !mute && (q.beat || !u.unnamed(all)) {
 		return cannotTell
 	}
 	found := u.ask(list, q.after)
@@ -596,7 +591,7 @@ func (u *Uplink) follow() {
 	if u.backAt > 0 && now-u.backAt < settling {
 		pause = tickEvery / 2
 	}
-	woken, call, doubt := false, []string{}, []string{}
+	woken, call := false, []string{}
 	dead, proof := map[string]int64{}, lastProof(all)
 	for _, w := range all {
 		if w.Port == "" || len(w.ips) == 0 {
@@ -629,17 +624,13 @@ func (u *Uplink) follow() {
 		case !open || proof <= u.clockAt(since):
 		case silent && twice && seen > doubted:
 			dead[w.address], due = u.Clock.Now().Unix(), false
-		case w.proof && !slices.Contains(doubt, w.address):
-			doubt, due = append(doubt, w.address), false
+		default:
+			u.doubted[w.address], due = now, w.proof
+			delete(u.since, w.address)
 		}
 		if due {
 			call = append(call, w.address)
 		}
-	}
-	slices.SortStableFunc(doubt, func(a, b string) int { return cmp.Compare(u.since[a], u.since[b]) })
-	for _, address := range doubt[:min(few, len(doubt))] {
-		u.doubted[address], call = now, append(call, address)
-		delete(u.since, address)
 	}
 	changed := !maps.Equal(u.known.Dead, dead)
 	u.known.Dead = dead
@@ -875,7 +866,6 @@ func (u *Uplink) unnamed(all []witness) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if heard || began < u.namedAt {
-		u.spokeAt = began
 		return false
 	}
 	u.mute, u.muteAt = true, began

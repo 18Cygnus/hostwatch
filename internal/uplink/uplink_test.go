@@ -1053,25 +1053,6 @@ func TestFR_HUB_05_ARY152_ASilenceIsExplainedByAnAnswerAfterIt(t *testing.T) {
 	})
 }
 
-func TestFR_ALERT_05_ARY152_TheOnlyServerWaitsUntilTheHubKnowsAboutTheNames(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.wire.names["ntfy.mine.test"], r.wire.names["site.other"] = "203.0.113.7", "203.0.113.7"
-		start := time.Now().Unix()
-		r.only(Witness{Host: "ntfy.mine.test", Port: "80", Primary: true, Answered: start}, Witness{Host: "site.other", Port: "80", Answered: start}, Witness{Host: "203.0.113.7", Answered: start})
-		if all, _ := r.witnesses(); r.unnamed(all) {
-			t.Fatal("the DNS is there")
-		}
-		time.Sleep(overdue + time.Second)
-		r.up()
-		clear(r.wire.names)
-		r.wire.slow = testkit.Never
-		r.Uplink.tick()
-		if _, down, wait := r.Silent(netip.MustParseAddr("203.0.113.7"), 0); down || !wait {
-			t.Errorf("the DNS has not failed yet: down %v, wait %v", down, wait)
-		}
-	})
-}
-
 func TestFR_CHECK_06_ARY152_AFailureOfAKnownAddressAsksNoDNS(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		r.street(4, 2)
@@ -1159,32 +1140,6 @@ func TestFR_HUB_05_ARY152_ATargetWithoutAnAddressIsNoSecondMachine(t *testing.T)
 		r.wire.names["new.test"] = "203.0.113.2"
 		if r.fails("new.test", false) || r.outage().Times > 0 {
 			t.Errorf("one machine is silent, history %q", r.history())
-		}
-	})
-}
-
-func TestFR_HUB_05_ARY152_FewAddressesAreAskedWhetherTheyDied(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.street(40, 4)
-		for range 20 {
-			for i := range r.wire.witnesses {
-				if r.wire.witnesses[i].Answered = time.Now().Unix(); i > 0 {
-					r.wire.witnesses[i].Failed = time.Now().Unix() + 1
-				}
-			}
-			time.Sleep(2 * time.Second)
-			r.wire.witnesses[0].Answered = time.Now().Unix()
-			if r.follow(); len(r.dials) > few {
-				t.Fatalf("%d connections at once", len(r.dials))
-			}
-			later()
-		}
-		asked := map[string]bool{}
-		for _, address := range r.wire.asked() {
-			asked[address] = true
-		}
-		if len(asked) != 40 {
-			t.Errorf("only %d of 40 addresses had a turn", len(asked))
 		}
 	})
 }
