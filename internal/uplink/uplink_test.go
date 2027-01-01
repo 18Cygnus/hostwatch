@@ -1058,6 +1058,9 @@ func TestFR_ALERT_05_ARY152_TheOnlyServerWaitsUntilTheHubKnowsAboutTheNames(t *t
 		r.wire.names["ntfy.mine.test"], r.wire.names["site.other"] = "203.0.113.7", "203.0.113.7"
 		start := time.Now().Unix()
 		r.only(Witness{Host: "ntfy.mine.test", Port: "80", Primary: true, Answered: start}, Witness{Host: "site.other", Port: "80", Answered: start}, Witness{Host: "203.0.113.7", Answered: start})
+		if all, _ := r.witnesses(); r.unnamed(all) {
+			t.Fatal("the DNS is there")
+		}
 		time.Sleep(overdue + time.Second)
 		r.up()
 		clear(r.wire.names)
