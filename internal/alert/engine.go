@@ -143,7 +143,7 @@ type Engine struct {
 	graceDue, restarted       bool
 	jumped, unsteady          bool
 	steady                    time.Duration
-	calming                   atomic.Int64
+	calming, asked            atomic.Int64
 	eval                      uint64
 	hosts                     map[string]hostMemory
 	pairs                     map[pairKey]pair
@@ -157,6 +157,8 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 	e := &Engine{Notify: func() {}, Beat: func() {}, db: db, clock: c, timers: t, send: publish, log: log, wake: make(chan struct{}, 1),
 		poked: map[string]*proto.Sample{}, checked: map[string]bool{}, reset: map[string]bool{}, resumed: map[string]time.Duration{}, conditions: map[string]condition{}, touched: map[string]bool{}, firing: map[string]time.Time{},
 		hosts: map[string]hostMemory{}, pairs: map[pairKey]pair{}, forecasts: map[string]forecasted{}}
+	e.steady = steadyLeast
+	e.asked.Store(int64(steadyLeast))
 	e.restart(t.Elapsed(), c.Now().Round(0))
 	return e
 }
@@ -197,22 +199,26 @@ func (e *Engine) round(ctx context.Context, tick bool) {
 	if !tick {
 		return
 	}
-	if e.faults.Load() == faults {
-		var need time.Duration
-		if e.unsteady && e.tickAt-e.startAt < e.steady {
-			need = e.steady
-		}
-		if was := e.calming.Swap(int64(need)); (was == 0) != (need == 0) {
-			e.send("hub.status_changed", struct{}{})
-		}
-		if need == 0 && !e.restarted {
+	var need time.Duration
+	if e.unsteady && e.tickAt-e.startAt < e.steady {
+		need = e.steady
+	}
+	if need == 0 {
+		e.unsteady = false
+		if e.faults.Load() == faults && !e.restarted {
 			e.Beat()
 		}
+	}
+	e.asked.Store(int64(e.steady))
+	if was := e.calming.Swap(int64(need)); (was == 0) != (need == 0) {
+		e.send("hub.status_changed", struct{}{})
 	}
 	e.restarted = false
 }
 
 func (e *Engine) Calming() time.Duration { return time.Duration(e.calming.Load()) }
+
+func (e *Engine) Steady() time.Duration { return time.Duration(e.asked.Load()) }
 
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
 	e.faults.Add(1)
@@ -387,13 +393,12 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		e.hosts[id] = h
 	}
 	if gap, moved := now-e.tickAt, wall.Sub(e.tickWall); gap > gapLimit || moved.Abs() > gapLimit {
-		need := max(e.steady, steadyLeast)
-		e.unsteady, e.jumped = e.jumped && e.tickAt-e.startAt < need, true
+		e.unsteady, e.jumped = e.jumped && e.tickAt-e.startAt < e.steady, true
 		said := "the hub stalled or its clock jumped, so waiting alerts start counting again"
 		if e.unsteady {
-			said = "the hub keeps stalling, so alerts that wait may not be raised until it runs long enough without a stall"
+			said = "the hub keeps stalling or its clock keeps jumping, so alerts that wait may not be raised until it runs long enough without either"
 		}
-		e.log.Warn(said, "not_judged_for", gap.Round(time.Second), "clock_moved", moved.Round(time.Second), "needed_without_a_stall", need)
+		e.log.Warn(said, "not_judged_for", gap.Round(time.Second), "clock_jumped", (moved - gap).Round(time.Second), "needed_without_a_stall", e.steady)
 		e.restart(now, wall)
 	}
 	e.before = e.tickAt

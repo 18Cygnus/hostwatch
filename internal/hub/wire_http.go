@@ -66,7 +66,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	dispatcher := dispatch.New(db, o.Clock, alert.Silencer{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
 	engine := wireAlert(ctx, db, stream, service, internet.Silent, dispatcher.Wake, life.beat(engineBeat), o)
-	dispatcher.Firing, life.calm = engine.Firing, engine.Calming
+	dispatcher.Firing, life.calm, life.steady = engine.Firing, engine.Calming, engine.Steady
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
 		wireChannels(db, key, guard, stream, outbox.Wake, o),

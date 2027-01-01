@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -15,6 +16,8 @@ import (
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 	"github.com/18cygnus/hostwatch/internal/testkit"
 )
+
+var loops = []string{"alert.(*Engine).Run(", "check.(*Scheduler).Run(", "dispatch.(*Dispatcher).Run(", "notify.(*Outbox).Run(", "heartbeat.(*Sender).Run("}
 
 func TestFR_HUB_14_ARY141_OnlyTheEnginesSilenceIsExplainedByStalls(t *testing.T) {
 	uptime := clock.NewFake(testkit.Epoch)
@@ -43,6 +46,58 @@ func TestFR_HUB_14_ARY141_OnlyTheEnginesSilenceIsExplainedByStalls(t *testing.T)
 	says("", "")
 	work(engineBeat, checkBeat)
 	says("check_scheduler_stalled", "from the check scheduler")
+}
+
+func TestFR_HUB_14_ARY141_AHubThatKeepsDyingWaitsAsLongAsItsSlowestAlert(t *testing.T) {
+	real := newGuard
+	newGuard = func(*sqlitex.DB, Options) *netguard.Guard { return testkit.Guard() }
+	t.Cleanup(func() { newGuard = real })
+	var calls atomic.Int32
+	receiver := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
+	t.Cleanup(receiver.Close)
+	o, logs := options(t)
+	fake := clock.NewFake(testkit.Epoch)
+	o.Clock, o.Timers = fake, fake
+	key, err := secrets.Create(t.Context(), o.Config.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := openAt(t, o.Config.DataDir)
+	if err := db.Hostwatch.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+		if _, err := tx.Exec("UPDATE hub_settings SET heartbeat_url_enc = ?, heartbeat_key_id = ?",
+			key.Seal(secrets.HeartbeatURL(), []byte(receiver.URL)), key.ID()); err != nil {
+			return err
+		}
+		_, err := tx.Exec("INSERT INTO hosts (id, name, agent_secret_hash, created_at) VALUES (?, 'slow', ?, ?)",
+			testkit.HostID(1), strings.Repeat("0", 64), testkit.Epoch.Unix())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	statements(t, db.Metrics.Writer, fmt.Sprintf("INSERT INTO host_presence (host_id, last_seen_at, reported_interval_seconds) VALUES ('%s', %d, 60)",
+		testkit.HostID(1), testkit.Epoch.Unix()))
+	for _, ago := range []time.Duration{12 * time.Minute, 6 * time.Minute} {
+		startedOften(t.Context(), db, testkit.Epoch.Add(-ago), o.Log)
+	}
+	db.Close()
+	r := serveHub(t, o)
+	defer r.shutdown(t)
+	pass := func(d time.Duration) {
+		t.Helper()
+		for range int(d / time.Second) {
+			awaitParked(t, loops...)
+			fake.Advance(time.Second)
+		}
+		awaitParked(t, loops...)
+	}
+	pass(6*time.Minute + 30*time.Second)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("%d calls before a server with a 60 s agent can be reported\n%s", got, logs)
+	}
+	pass(2 * time.Minute)
+	if calls.Load() == 0 {
+		t.Fatalf("no call after seven minutes without another start\n%s", logs)
+	}
 }
 
 func TestFR_HUB_14_ARY141_AStallingHubSaysSoWithAndWithoutAHeartbeatURL(t *testing.T) {
@@ -77,10 +132,10 @@ func TestFR_HUB_14_ARY141_AStallingHubSaysSoWithAndWithoutAHeartbeatURL(t *testi
 			pass := func(d time.Duration) {
 				t.Helper()
 				for range int(d / time.Second) {
-					awaitParked(t, "alert.(*Engine).Run(", "check.(*Scheduler).Run(", "dispatch.(*Dispatcher).Run(", "notify.(*Outbox).Run(", "heartbeat.(*Sender).Run(")
+					awaitParked(t, loops...)
 					fake.Advance(time.Second)
 				}
-				awaitParked(t, "alert.(*Engine).Run(", "check.(*Scheduler).Run(", "dispatch.(*Dispatcher).Run(", "notify.(*Outbox).Run(", "heartbeat.(*Sender).Run(")
+				awaitParked(t, loops...)
 			}
 			said := func() (bool, any) {
 				t.Helper()
@@ -95,7 +150,7 @@ func TestFR_HUB_14_ARY141_AStallingHubSaysSoWithAndWithoutAHeartbeatURL(t *testi
 			stall := func() { fake.Advance(40 * time.Second); pass(time.Minute) }
 			pass(2 * time.Minute)
 			stall()
-			if warned, _ := said(); warned {
+			if warned, _ := said(); warned || strings.Contains(logs.String(), "the hub keeps") || !strings.Contains(logs.String(), "clock_jumped=0s") {
 				t.Fatal("one stall is not a pattern\n", logs)
 			}
 			stall()

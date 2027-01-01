@@ -139,12 +139,20 @@ func TestFR_HUB_14_ARY141_TheCalmAskedForFollowsTheLongestWaitingAlert(t *testin
 		change func(*stalling)
 		want   time.Duration
 	}{
-		"only a dead server":          {func(*stalling) {}, steadyLeast},
+		"only a dead server":          {func(*stalling) {}, 5 * time.Minute},
 		"a slow agent":                {func(s *stalling) { s.host("slow").every = time.Minute }, steadyMost},
 		"a rule of five minutes":      {func(s *stalling) { s.newRule("metric_threshold", "today", cpuRule, 300) }, 6 * time.Minute},
 		"a rule of five minutes, log": {func(s *stalling) { s.newRule("metric_threshold", "log", cpuRule, 300) }, steadyLeast},
 		"a rule of an hour":           {func(s *stalling) { s.newRule("metric_threshold", "wake", cpuRule, 3600) }, steadyMost},
 		"five failed checks":          {func(s *stalling) { s.slowCheck(5) }, 6 * time.Minute},
+		"one failed check every five minutes": {func(s *stalling) {
+			s.slowCheck(1)
+			s.exec("UPDATE checks SET interval_seconds = 300")
+		}, 6 * time.Minute},
+		"a check rule that holds for three minutes": {func(s *stalling) {
+			s.slowCheck(2)
+			s.exec("UPDATE alert_rules SET for_seconds = 180 WHERE kind = 'check_failing'")
+		}, 6 * time.Minute},
 		"a server left to die slowly": {func(s *stalling) { s.newRule("host_offline", "wake", `{"recover_samples":2}`, 330) }, 390 * time.Second},
 		"a switched off rule": {func(s *stalling) {
 			s.exec("UPDATE alert_rules SET enabled = 0 WHERE id = ?", s.newRule("metric_threshold", "wake", cpuRule, 3600))
@@ -169,6 +177,60 @@ func TestFR_HUB_14_ARY141_TheCalmAskedForFollowsTheLongestWaitingAlert(t *testin
 	}
 }
 
+func TestFR_HUB_14_ARY141_AnAlertThatCannotBeStoredKeepsNeitherTheBannerNorTheStallReason(t *testing.T) {
+	s := stallWorld(t)
+	s.only("host_offline")
+	s.host("a").up, s.host("dead").up = true, true
+	s.run(2 * time.Minute)
+	s.every(2*time.Minute, 40*time.Second, 3)
+	s.exec("CREATE TRIGGER full BEFORE INSERT ON incidents BEGIN SELECT RAISE(ABORT, 'constraint'); END")
+	s.hosts["dead"].up = false
+	s.run(10 * time.Minute)
+	beats := len(s.beats)
+	s.run(time.Hour)
+	if got := s.engine.Calming(); got != 0 {
+		t.Fatal("an hour without a stall, still waiting: ", got)
+	}
+	if len(s.beats) != beats {
+		t.Fatal("beats while an incident cannot be stored: ", len(s.beats)-beats)
+	}
+}
+
+func TestFR_HUB_14_ARY141_TheEngineHasBeatenWhenItSaysTheCalmIsOver(t *testing.T) {
+	s := stallWorld(t)
+	s.only("host_offline")
+	s.host("a").up = true
+	s.run(2 * time.Minute)
+	s.every(2*time.Minute, 40*time.Second, 3)
+	beats, said := len(s.beats), false
+	s.engine.send = func(name string, _ any) {
+		if name == "hub.status_changed" {
+			said = true
+			if len(s.beats) == beats {
+				t.Error("the calm is announced before the engine has beaten")
+			}
+		}
+	}
+	s.run(6 * time.Minute)
+	if !said {
+		t.Fatal("the calm was never announced")
+	}
+}
+
+func TestFR_HUB_14_ARY141_ARuleAddedAfterTheCalmAsksForNoNewOne(t *testing.T) {
+	s := stallWorld(t)
+	s.only("host_offline")
+	s.host("a").up = true
+	s.run(2 * time.Minute)
+	s.every(2*time.Minute, 40*time.Second, 3)
+	s.run(6 * time.Minute)
+	s.newRule("metric_threshold", "today", cpuRule, 600)
+	s.run(15 * time.Second)
+	if got := s.engine.Calming(); got != 0 {
+		t.Fatal("no new stall, but waiting: ", got)
+	}
+}
+
 func TestFR_HUB_14_ARY141_TheStallsOf30DecemberKeepTheBeatGapUnderTenMinutes(t *testing.T) {
 	oneGoroutine(t)
 	s := stallWorld(t)
@@ -180,7 +242,7 @@ func TestFR_HUB_14_ARY141_TheStallsOf30DecemberKeepTheBeatGapUnderTenMinutes(t *
 	s.host("web-1").up = true
 	s.run(10 * time.Minute)
 	from := s.clock.Elapsed()
-	for _, stall := range []struct{ after, long time.Duration }{{170, 33}, {2, 28}, {3, 62}} {
+	for _, stall := range []struct{ after, long time.Duration }{{170, 33}, {2, 29}, {3, 62}} {
 		s.run(stall.after * time.Second)
 		s.clock.Advance(stall.long * time.Second)
 	}
@@ -206,7 +268,7 @@ func TestFR_HUB_14_ARY141_TheStallsOf30DecemberKeepTheBeatGapUnderTenMinutes(t *
 
 func (s *stalling) frozen(from, at time.Duration) bool {
 	at -= from
-	return at > 170*time.Second && at < 203*time.Second || at > 205*time.Second && at < 233*time.Second || at > 236*time.Second && at < 298*time.Second
+	return at > 170*time.Second && at < 203*time.Second || at > 205*time.Second && at < 234*time.Second || at > 237*time.Second && at < 299*time.Second
 }
 
 func (s *stalling) working(at time.Duration) bool {

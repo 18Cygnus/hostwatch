@@ -46,12 +46,13 @@ type vitals struct {
 	timers   clock.Timers
 	restless bool
 	calm     func() time.Duration
+	steady   func() time.Duration
 	mu       sync.Mutex
 	seen     map[part]time.Duration
 }
 
 func newVitals(t clock.Timers) *vitals {
-	return &vitals{timers: t, calm: func() time.Duration { return 0 }, seen: map[part]time.Duration{}}
+	return &vitals{timers: t, calm: func() time.Duration { return 0 }, steady: func() time.Duration { return restartSteady }, seen: map[part]time.Duration{}}
 }
 
 func (v *vitals) stalling() bool { return v.calm() > 0 }
@@ -111,7 +112,7 @@ func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) (s
 		if unreadable {
 			return needsReentry, errors.New("every notification channel needs its settings entered again")
 		}
-		if v.restless && v.timers.Elapsed() < restartSteady {
+		if v.restless && v.timers.Elapsed() < v.steady() {
 			return restartedOften, errors.New("the hub started three times within 15 minutes")
 		}
 		return "", nil
