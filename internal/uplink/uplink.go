@@ -394,7 +394,7 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	unsure := found == busy && (u.down || u.backAt > 0 && u.Timers.Elapsed()-u.backAt < time.Minute)
-	return unsure || found != reached && u.down || began < u.backAt, found == reached && (!old && !failing || u.down)
+	return unsure || found != reached && u.down || began < u.backAt || lookup && began < u.namedAt, found == reached && (!old && !failing || u.down)
 }
 
 func (u *Uplink) pace() {

@@ -727,6 +727,7 @@ func TestFR_CHECK_12_ARY152_TheNamesComeBackWhileACheckStillWaitsForThem(t *test
 		names := maps.Clone(r.wire.names)
 		clear(r.wire.names)
 		r.fails("site.test", true)
+		later()
 		r.mute = false
 		r.wire.slow = testkit.Never
 		excused := make(chan bool)
@@ -735,9 +736,9 @@ func TestFR_CHECK_12_ARY152_TheNamesComeBackWhileACheckStillWaitsForThem(t *test
 		r.wire.mu.Lock()
 		maps.Copy(r.wire.names, names)
 		r.wire.mu.Unlock()
-		r.mu.Lock()
+		r.Uplink.mu.Lock()
 		r.mute = true
-		r.mu.Unlock()
+		r.Uplink.mu.Unlock()
 		r.names(false)
 		if !<-excused || r.noNames() || !r.Online() {
 			t.Errorf("history %q", r.history())
