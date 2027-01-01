@@ -29,6 +29,7 @@ type EngineCheck struct {
 	Target, Error             string
 	Paused, Ran, HTTPS        bool
 	Failures, Successes       int
+	IntervalSeconds           int
 	RanAt                     int64
 	StatusCode                int
 	CertDays                  *int
@@ -113,7 +114,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 	if err = each(ctx, tx, func(rows *sql.Rows) error {
 		var c EngineCheck
 		if err := rows.Scan(&c.ID, &c.Name, &c.GroupID, &c.HostID, &c.Paused, &c.HTTPS, &c.RanAt, &c.Failures, &c.Successes, &c.CertDays,
-			&c.Target, &c.Error, &c.StatusCode, &c.CertNotAfter, &c.FailingSince); err != nil {
+			&c.Target, &c.Error, &c.StatusCode, &c.CertNotAfter, &c.FailingSince, &c.IntervalSeconds); err != nil {
 			return err
 		}
 		c.Ran = c.RanAt > 0
@@ -124,7 +125,7 @@ func ReadEngine(ctx context.Context, tx *sqlitex.Tx, now time.Time, uptimes map[
 			coalesce(s.consecutive_failures, 0), coalesce(s.consecutive_successes, 0), s.tls_days_left, c.target, coalesce(s.last_error, ''),
 			iif(s.last_error = 'status', coalesce((SELECT status_code FROM metrics.check_results WHERE check_id = c.id AND probe = 'hub'
 				AND error = 'status' AND trigger = 'scheduled' ORDER BY ts DESC LIMIT 1), 0), 0), s.tls_not_after,
-			coalesce(iif(s.state = 'crit' AND s.state_since >= c.updated_at, s.state_since), 0)
+			coalesce(iif(s.state = 'crit' AND s.state_since >= c.updated_at, s.state_since), 0), c.interval_seconds
 		FROM checks c LEFT JOIN metrics.check_state s ON s.check_id = c.id`); err != nil {
 		return v, err
 	}

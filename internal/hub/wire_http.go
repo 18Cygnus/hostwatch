@@ -50,7 +50,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	guard, life := newGuard(db, o), newVitals(o.Timers)
 	life.restless = startedOften(ctx, db, o.Clock.Now(), o.Log)
 	pinger := &heartbeat.Sender{DB: db, Key: key, Client: guard, Health: life.health(db, o.Config.DataDir), Clock: o.Clock, Log: o.Log}
-	stream, err := wireStream(ctx, db, accounts, account, key, guard, pinger.Held, o)
+	stream, err := wireStream(ctx, db, accounts, account, key, guard, pinger.Held, life.stalling, o)
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	dispatcher := dispatch.New(db, o.Clock, alert.Silencer{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
 	engine := wireAlert(ctx, db, stream, service, internet.Silent, dispatcher.Wake, life.beat(engineBeat), o)
-	dispatcher.Firing = engine.Firing
+	dispatcher.Firing, life.calm, life.steady = engine.Firing, engine.Calming, engine.Steady
 	routes := newMux(api.Config{Clock: o.Clock, Closing: ctx, Fallback: httpx.UI(o.UI, o.AppJS), Authorize: authorize(agents, users)},
 		account, setup, stream, wireHosts(db, service, engine, o), api.BackupHandlers(db, backups, key, guard, o.Config.ConfigDir, os.LookupEnv, publish, o.Clock, o.Log), wireRules(db, stream, engine, o),
 		wireChannels(db, key, guard, stream, outbox.Wake, o),
