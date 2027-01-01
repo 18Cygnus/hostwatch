@@ -312,8 +312,9 @@ func (s *sim) flood(ctx context.Context) error {
 		return err
 	}
 	if ip, _ := netip.ParseAddr(target.Hostname()); ip.Is4() && ip.IsLoopback() {
+		outsideTheFloodCap := &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}
 		probe.HTTP.Transport.(counted).next.(*http.Transport).DialContext = (&net.Dialer{Timeout: 10 * time.Second,
-			LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}).DialContext
+			LocalAddr: outsideTheFloodCap}).DialContext
 	}
 	host := newFakeHost("sim-flood", healthy, s.interval)
 	enrolled, err := enroll(ctx, abusive, s.token, proto.EnrollRequest{ProtocolVersion: version.ProtocolVersion,
