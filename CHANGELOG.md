@@ -1,15 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
+
 ## 0.1.1
 
-- **Releases are signed from this version on.** If you want, check with one command that an archive, `checksums.txt` or a Docker image was built by the release workflow of this project, see **Check who built a release** in the agent guide. Installing and updating work as before.
-- Charts work with a finger. On a phone or a tablet, hold and drag to read any point of a server, incident or check chart, pinch to zoom in time, drag sideways to move along, and tap twice to see the whole range again. The values show above the chart, and swiping up or down still scrolls the page. The arrow keys move along the same charts.
-- On a server with several disks, the Disk and Network cards are no taller than the CPU and Memory cards on a phone.
-- **Dialogs on a phone or tablet:** the title and the buttons stay put while the part between them scrolls, nothing shows under the buttons, a drawer that fills the screen has square corners, the date of a maintenance window looks like the other fields on an iPhone, and the buttons stay above the keyboard.
-- **On a phone the list of incidents is a list of cards** you can see you can press: title, server, state and age. None looks chosen any more, a press tints it, and back from an incident the list is where you left it, with that card lit for a second.
-- **A resolved incident says when it opened too.** The list is sorted by when an incident opened but showed only when it was resolved, so the times looked shuffled. A row now reads "Resolved · 2 d ago, opened 3 d ago", also under **Incidents from this check**, on every screen.
-- **Uptime checks and Alert rules on a phone or tablet** no longer show the first row as chosen while its detail is closed.
-- An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
 hostwatch is self-hosted monitoring for a few servers. This version brings fixes for phones and tablets, from using 0.1.0 on an iPhone, and signed releases. **Update if you open hostwatch on a phone or a tablet.** Otherwise there is little new for you. The databases do not change, and the agent is the same but for its version number.
 
 [Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.1/README.md#set-up-your-backup)
