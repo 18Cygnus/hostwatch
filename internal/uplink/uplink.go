@@ -35,8 +35,6 @@ const (
 	remembered = 24 * time.Hour
 	proofAge   = 15 * time.Minute
 	most       = 8
-	spacing    = 5 * time.Second
-	rarely     = 5 * time.Minute
 	atOnce     = 16
 	few        = 4
 )
@@ -92,15 +90,14 @@ type witness struct {
 type question struct {
 	target []netip.Addr
 	after  time.Duration
-	names  time.Duration
 	old    bool
-	noWait bool
+	beat   bool
 }
 
 type look struct {
-	asked, since, again time.Duration
-	lost                bool
-	heard               int64
+	asked time.Duration
+	lost  bool
+	heard int64
 }
 
 type finding int
@@ -123,9 +120,7 @@ type Uplink struct {
 	mu            sync.Mutex
 	known         storemetrics.Witnesses
 	tried         map[string]*attempt
-	naming        *attempt
-	settled       *attempt
-	wave, proven  time.Duration
+	proven        time.Duration
 	dials         []time.Duration
 	down          bool
 	cutAt, backAt time.Duration
@@ -133,6 +128,7 @@ type Uplink struct {
 	muteAt        time.Duration
 	nameless      bool
 	namedAt       time.Duration
+	spokeAt       time.Duration
 	looked        map[string]look
 	turned        map[string]time.Duration
 	toldAt, lead  time.Duration
@@ -151,7 +147,7 @@ func New(ctx context.Context, o Options) (*Uplink, error) {
 	if o.Returned == nil {
 		o.Returned = func() {}
 	}
-	u := &Uplink{Options: o, ctx: ctx, tried: map[string]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, since: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}, looked: map[string]look{}, wave: -spacing}
+	u := &Uplink{Options: o, ctx: ctx, tried: map[string]*attempt{}, silent: map[string]time.Duration{}, doubted: map[string]time.Duration{}, since: map[string]time.Duration{}, answered: map[string]time.Duration{}, watched: map[string]time.Duration{}, turned: map[string]time.Duration{}, future: map[stamp]bool{}, looked: map[string]look{}, spokeAt: -remembered}
 	return u, o.DB.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) error {
 		outage, err := storemetrics.ReadOutage(ctx, tx, storemetrics.LineOutage)
 		if err != nil {
@@ -248,7 +244,7 @@ func lastProof(all []witness) (last int64) {
 
 func (u *Uplink) tick() {
 	u.mu.Lock()
-	down, q := u.down, question{after: u.toldAt, noWait: true}
+	down, q := u.down, question{after: u.toldAt, beat: true}
 	u.mu.Unlock()
 	if !down {
 		u.follow()
@@ -285,15 +281,11 @@ func (u *Uplink) returned() bool {
 		}
 		seen = append(seen, w.ips...)
 	}
+	if u.mute {
+		machines++
+	}
 	if machines > 1 || u.Timers.Elapsed()-u.toldAt < overdue {
 		return false
-	}
-	if machines == 1 {
-		u.mu.Unlock()
-		gone, known := u.unnamed(all, 0, true)
-		if u.mu.Lock(); gone || !known {
-			return false
-		}
 	}
 	u.known.Dead = maps.Clone(u.known.Dead)
 	for _, address := range quiet {
@@ -321,7 +313,7 @@ func (u *Uplink) watch() {
 		}
 		found := cannotTell
 		if w.Port != "" || !u.gone(all, quiet) {
-			found = u.judge(question{target: w.ips, after: now - 2*tickEvery, noWait: true})
+			found = u.judge(question{target: w.ips, after: now - 2*tickEvery, beat: true})
 		}
 		switch found {
 		case silent:
@@ -336,23 +328,16 @@ func (u *Uplink) watch() {
 }
 
 func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excused, doubtful bool) {
-	failed := u.Timers.Elapsed()
-	for waited := false; ; waited = true {
-		u.mu.Lock()
-		over, blind := !u.down && began < u.backAt || lookup && began < u.namedAt, lookup && (u.down || u.mute)
-		u.mu.Unlock()
-		switch {
-		case over:
-			return true, false
-		case u.ctx.Err() != nil, lookup && !u.Outside(host):
-			return false, false
-		case blind:
-			return true, false
-		}
-		if waited {
-			break
-		}
-		u.pace()
+	u.mu.Lock()
+	over, blind := !u.down && began < u.backAt || lookup && began < u.namedAt, lookup && (u.down || u.mute)
+	u.mu.Unlock()
+	switch {
+	case over:
+		return true, false
+	case u.ctx.Err() != nil, lookup && !u.Outside(host):
+		return false, false
+	case blind:
+		return true, false
 	}
 	all, _ := u.witnesses()
 	var ips []netip.Addr
@@ -370,14 +355,11 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	if slices.ContainsFunc(ips, func(a netip.Addr) bool { return !netguard.Beyond(a) }) {
 		return false, false
 	}
-	after, mute := began, false
-	if lookup {
-		mute, _ = u.unnamed(all, failed, false)
-	}
+	after, mute := began, lookup && u.unnamed(all)
 	if mute {
 		after = u.Timers.Elapsed()
 	}
-	found := u.judge(question{target: ips, after: after, names: failed, old: old || len(ips) == 0})
+	found := u.judge(question{target: ips, after: after, old: old || len(ips) == 0})
 	switch found {
 	case silent:
 		u.cut(began)
@@ -395,22 +377,6 @@ func (u *Uplink) Unreached(began time.Duration, host string, lookup bool) (excus
 	defer u.mu.Unlock()
 	unsure := found == busy && (u.down || u.backAt > 0 && u.Timers.Elapsed()-u.backAt < time.Minute)
 	return unsure || found != reached && u.down || began < u.backAt || lookup && began < u.namedAt, found == reached && (!old && !failing || u.down)
-}
-
-func (u *Uplink) pace() {
-	u.mu.Lock()
-	now := u.Timers.Elapsed()
-	if now > u.wave {
-		u.wave = max(now, u.wave+spacing)
-	}
-	wait := u.wave - now
-	u.mu.Unlock()
-	if wait > 0 {
-		select {
-		case <-u.ctx.Done():
-		case <-u.Timers.After(wait):
-		}
-	}
 }
 
 func (u *Uplink) Silent(address netip.Addr, since time.Duration) (lost time.Duration, down, wait bool) {
@@ -503,10 +469,14 @@ func (u *Uplink) judge(q question) finding {
 	case fresh == 0 && q.old:
 		return cannotTell
 	}
-	switch gone, known := u.unnamed(all, q.names, q.noWait); {
-	case !known:
+	u.mu.Lock()
+	mute, asked := u.mute, u.Timers.Elapsed()-u.spokeAt <= 2*tickEvery
+	u.mu.Unlock()
+	switch {
+	case mute:
+	case q.beat && !asked:
 		return tooEarly
-	case !gone:
+	case q.beat || !u.unnamed(all):
 		return cannotTell
 	}
 	found := u.ask(list, q.after)
@@ -622,11 +592,11 @@ func (u *Uplink) follow() {
 		return
 	}
 	u.mu.Lock()
-	now, online, pause := u.Timers.Elapsed(), u.clockAt(u.backAt), redial
+	now, back, pause := u.Timers.Elapsed(), u.clockAt(u.backAt), redial
 	if u.backAt > 0 && now-u.backAt < settling {
 		pause = tickEvery / 2
 	}
-	woken, back, call, doubt := false, false, []string{}, []string{}
+	woken, call, doubt := false, []string{}, []string{}
 	dead, proof := map[string]int64{}, lastProof(all)
 	for _, w := range all {
 		if w.Port == "" || len(w.ips) == 0 {
@@ -640,14 +610,13 @@ func (u *Uplink) follow() {
 			fail = max(fail, u.clockAt(seen))
 		}
 		since, open := u.since[w.address]
-		if !open && fail >= online {
+		if !open && fail >= back {
 			since, open = now-time.Duration(u.clockAt(now)-fail)*time.Second, true
 			u.since[w.address] = since
 		}
 		due := w.Primary && w.proof && !(silent && now-seen < pause) && !(answered && now-at < pause)
 		switch {
 		case w.last >= fail:
-			back = back || (open || twice) && !u.looked[w.Host].lost
 			delete(u.doubted, w.address)
 			delete(u.since, w.address)
 			due = due && u.looked[w.Host].lost
@@ -671,9 +640,6 @@ func (u *Uplink) follow() {
 	for _, address := range doubt[:min(few, len(doubt))] {
 		u.doubted[address], call = now, append(call, address)
 		delete(u.since, address)
-	}
-	if back {
-		u.askAgain()
 	}
 	changed := !maps.Equal(u.known.Dead, dead)
 	u.known.Dead = dead
@@ -848,7 +814,6 @@ func (u *Uplink) restore() {
 	clear(u.since)
 	quiet := slices.Collect(maps.Keys(u.silent))
 	clear(u.silent)
-	u.askAgain()
 	u.gaps = append(slices.DeleteFunc(u.gaps, func(g gap) bool { return u.backAt-g.to > remembered }), gap{u.cutAt, u.backAt})
 	lasted, back := max(0, u.backAt-u.cutAt+u.lead).Truncate(time.Second), u.Clock.Now()
 	u.record(storemetrics.LineOutage, false, func(o *storemetrics.Outage) string {
@@ -893,47 +858,20 @@ func (u *Uplink) ring(hosts []string) (found map[string][]netip.Addr, lost map[s
 	return found, lost
 }
 
-func (u *Uplink) unnamed(all []witness, since time.Duration, noWait bool) (gone, known bool) {
+func (u *Uplink) unnamed(all []witness) bool {
 	u.mu.Lock()
-	now, domains, hosts := u.Timers.Elapsed(), map[string]bool{}, []string{}
-	all = slices.SortedStableFunc(slices.Values(all), func(a, b witness) int { return cmp.Compare(b.last, a.last) })
-	for _, w := range all {
-		l, at := u.looked[w.Host], domain(w.Host)
-		if w.named && w.proof && !domains[at] && !(l.lost && now-l.since > proofAge) {
-			domains[at], hosts = true, append(hosts, w.Host)
+	began, mute := u.Timers.Elapsed(), u.mute
+	hosts := sample(all, atOnce, func(w witness) time.Duration {
+		if u.looked[w.Host].lost {
+			return 0
 		}
-	}
-	a := u.naming
-	if noWait {
-		since = now - 3*tickEvery
-		if u.settled != nil && u.settled.at >= since {
-			a = u.settled
-		}
-	}
-	switch {
-	case u.mute || len(hosts) < 2:
-		defer u.mu.Unlock()
-		return u.mute, true
-	case a == nil || a.at < since && a.over():
-		a = &attempt{at: now, done: make(chan struct{})}
-		u.naming = a
-		go u.lookFor(a, hosts[:min(atOnce, len(hosts))])
-	}
+		return -time.Duration(w.last)
+	})
 	u.mu.Unlock()
-	if noWait && !a.over() {
-		return false, false
+	if mute {
+		return true
 	}
-	if <-a.done; a.ok && a.at < since {
-		return u.unnamed(all, since, noWait)
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return !a.ok && a.at >= u.namedAt, true
-}
-
-func (u *Uplink) lookFor(a *attempt, hosts []string) {
-	defer close(a.done)
-	a.ok = hedged(hosts, 2*lookupWait, func(host string) finding {
+	heard := len(hosts) < 2 || hedged(hosts, 2*lookupWait, func(host string) finding {
 		if _, err := u.resolve(host, lookupWait); errors.Is(err, netguard.ErrLookup) {
 			return silent
 		}
@@ -941,51 +879,46 @@ func (u *Uplink) lookFor(a *attempt, hosts []string) {
 	}) == reached
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.settled = a; !a.ok && a.at >= u.namedAt {
-		u.mute, u.muteAt = true, a.at
+	if heard || began < u.namedAt {
+		u.spokeAt = began
+		return false
 	}
+	u.mute, u.muteAt = true, began
+	return true
 }
 
-func (u *Uplink) askAgain() {
-	for host, l := range u.looked {
-		if l.lost {
-			l.asked, l.again = -relearn, u.Timers.Elapsed()
-			u.looked[host] = l
+func sample(all []witness, most int, order func(witness) time.Duration) (hosts []string) {
+	domains := map[string]bool{}
+	for _, w := range slices.SortedStableFunc(slices.Values(all), func(a, b witness) int { return cmp.Compare(order(a), order(b)) }) {
+		if at := domain(w.Host); w.named && w.proof && !w.dead && !domains[at] && len(hosts) < most {
+			domains[at], hosts = true, append(hosts, w.Host)
 		}
 	}
+	return hosts
 }
 
-func (u *Uplink) due(all []witness, now time.Duration) map[string]bool {
-	all = slices.SortedStableFunc(slices.Values(all), func(a, b witness) int {
-		return cmp.Compare(u.looked[a.Host].asked, u.looked[b.Host].asked)
-	})
-	ask, domains := map[string]bool{}, map[string]bool{}
-	for _, w := range all {
-		l, at, wait := u.looked[w.Host], domain(w.Host), relearn
-		counts := w.Primary || w.proof
-		switch {
-		case !w.named:
-			continue
-		case u.mute && w.proof && !domains[at] && len(domains) < few:
-			domains[at], wait = true, 0
-		case u.mute && !w.Primary && (w.proof || w.ips == nil):
-			continue
-		case len(ask) >= atOnce-few:
-			continue
-		case l.lost && counts, w.ips == nil:
-			wait = min(rarely, l.asked-l.again)
-		case counts && w.Failed > max(w.Answered, l.heard):
-			wait = 0
-		case u.down && w.Primary:
-			wait = rarely
-		case u.down || u.mute:
-			continue
-		}
-		if now-l.asked >= wait {
-			ask[w.Host] = w.proof
+func (u *Uplink) due(all []witness) (ask []string) {
+	now, oldest := u.Timers.Elapsed(), func(w witness) time.Duration { return u.looked[w.Host].asked }
+	if u.mute {
+		ask = sample(all, few, oldest)
+	}
+	for _, primary := range []bool{true, false} {
+		for _, w := range slices.SortedStableFunc(slices.Values(all), func(a, b witness) int { return cmp.Compare(oldest(a), oldest(b)) }) {
+			l, wait := u.looked[w.Host], relearn
+			switch {
+			case !w.named || w.Primary != primary || u.mute && !primary || slices.Contains(ask, w.Host):
+				continue
+			case w.ips == nil || primary && (l.lost || u.down):
+				wait = redial
+			case primary && w.Failed > max(w.Answered, l.heard):
+				wait = 0
+			}
+			if l.asked == 0 && w.ips == nil || now-l.asked >= wait {
+				ask = append(ask, w.Host)
+			}
 		}
 	}
-	return ask
+	return ask[:min(atOnce, len(ask))]
 }
 
 func (u *Uplink) listen() {
@@ -998,30 +931,28 @@ func (u *Uplink) listen() {
 	maps.DeleteFunc(u.looked, func(host string, _ look) bool {
 		return !slices.ContainsFunc(all, func(w witness) bool { return w.Host == host })
 	})
-	ask := u.due(all, began)
+	ask := u.due(all)
+	late := u.down || slices.ContainsFunc(all, func(w witness) bool {
+		return w.Port == "" && !w.Ping && u.clockAt(began)-w.Answered > int64(overdue/time.Second)
+	})
 	u.mu.Unlock()
-	found, lost := u.ring(slices.Collect(maps.Keys(ask)))
+	found, lost := u.ring(ask)
 	u.mu.Lock()
-	now, back, unheard, heard := u.Timers.Elapsed(), false, false, false
-	for host, outside := range ask {
+	outside, heard := false, false
+	for _, host := range ask {
 		l := u.looked[host]
 		if l.lost && !lost[host] {
-			u.turned[host], back = now, true
+			u.turned[host] = u.Timers.Elapsed()
+			defer u.Returned()
 		}
-		if l.asked, l.lost = now, lost[host]; !l.lost {
+		if l.asked, l.lost = u.Timers.Elapsed(), lost[host]; !l.lost {
 			l.heard = u.Clock.Now().Unix()
 		}
-		if len(found[host]) > 0 {
-			l.since = 0
-		} else if l.since == 0 {
-			l.since, l.again = now, now
+		late = late || l.lost
+		if slices.ContainsFunc(all, func(w witness) bool { return w.Host == host && w.proof }) {
+			outside, heard = true, heard || !l.lost
 		}
 		u.looked[host] = l
-		unheard, heard = unheard || outside && l.lost, heard || outside && !l.lost
-	}
-	if back {
-		u.askAgain()
-		defer u.Returned()
 	}
 	if u.mute && !heard {
 		u.muteAt = began
@@ -1030,34 +961,31 @@ func (u *Uplink) listen() {
 	u.mu.Unlock()
 	switch {
 	case fresh:
-	case heard || !unheard:
+	case heard || mute && !outside:
 		u.names(false)
-	default:
-		if gone, _ := u.unnamed(all, began, false); gone && !known {
-			switch u.judge(question{after: now, names: began, old: true}) {
-			case silent:
-				u.cut(now)
-			case reached, cannotTell:
-				u.names(true)
-			}
+	case late && u.unnamed(all) && !known:
+		switch u.judge(question{after: u.Timers.Elapsed(), old: true}) {
+		case silent:
+			u.cut(began)
+		case reached, cannotTell:
+			u.names(true)
 		}
 	}
-	u.learn(all, ask, found)
+	u.learn(all, found)
 }
 
-func (u *Uplink) learn(all []witness, asked map[string]bool, found map[string][]netip.Addr) {
+func (u *Uplink) learn(all []witness, found map[string][]netip.Addr) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	after := map[string][]netip.Addr{}
 	for _, w := range all {
-		_, tried := asked[w.Host]
-		switch ips := found[w.Host]; {
+		switch ips, asked := found[w.Host]; {
 		case !w.named:
 		case len(ips) > 0:
 			after[w.Host] = ips
 		case w.ips != nil:
 			after[w.Host] = w.ips
-		case tried && !w.Primary:
+		case asked && !w.Primary && !u.down && !u.mute:
 			after[w.Host] = []netip.Addr{}
 		}
 	}

@@ -40,7 +40,12 @@ func readResolvConfOutsideSynctest() error {
 
 func Network(answer func(host string) Answer, connect func(context.Context, netip.AddrPort) (net.Conn, error)) *netguard.Guard {
 	s := &nameServer{answer: answer, asked: map[string]time.Time{}}
-	return netguard.Simulated(&net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+	var first string
+	var once sync.Once
+	return netguard.Simulated(&net.Resolver{PreferGo: true, Dial: func(_ context.Context, _, address string) (net.Conn, error) {
+		if once.Do(func() { first = address }); address != first {
+			return nil, net.ErrClosed
+		}
 		client, server := net.Pipe()
 		go s.serve(server)
 		return client, nil
