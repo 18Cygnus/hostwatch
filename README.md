@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## What it does
 
-The current version is `0.1.1`. hostwatch is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
+The current version is `0.1.0`. hostwatch is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
 
 - CPU, memory, disk, network and load of your servers, with history.
 - Uptime checks of websites (with certificate expiry), TCP ports and pings.
@@ -56,7 +56,7 @@ Choose one of the two ways.
 On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. The `ARCH` line picks `amd64` or `arm64` by itself.
 
 ```sh
-VERSION=0.1.1
+VERSION=0.1.0
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
@@ -111,7 +111,7 @@ You need Docker with the Compose plugin. If your user may not run `docker`, put 
 
 ```sh
 mkdir hostwatch && cd hostwatch
-BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.1/deploy/docker
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.0/deploy/docker
 curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
 curl -fsSL -o Caddyfile $BASE/Caddyfile
 ```
