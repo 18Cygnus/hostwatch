@@ -300,7 +300,7 @@ func TestAC_SEC_11_Flood(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
 	host, random, health := codes(summary, "flood_host_push"), codes(summary, "flood_random_push"), codes(summary, "healthz")
-	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || health["429"] != nil {
+	if host["200"] == nil || host["429"] == nil || random["401"] == nil || random["429"] == nil || random["200"] != nil || health["200"] == nil || len(health) != 1 {
 		t.Fatalf("flood summary: %v", summary)
 	}
 }
@@ -358,6 +358,27 @@ func TestAC_SEC_11_EveryRandomBearerIsNew(t *testing.T) {
 	defer mu.Unlock()
 	if code != 0 || pushes < 2 || len(bearers) != pushes {
 		t.Errorf("exit %d, %d bearers in %d pushes, stderr %s", code, len(bearers), pushes, stderr)
+	}
+}
+
+func TestAC_SEC_11_HealthzIsAskedFromAnotherAddressThanTheFlood(t *testing.T) {
+	var mu sync.Mutex
+	from := map[string]string{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		address, _, _ := net.SplitHostPort(r.RemoteAddr)
+		mu.Lock()
+		defer mu.Unlock()
+		from[r.URL.Path] = address
+		if r.URL.Path == "/agent/v1/enroll" {
+			json.MarshalWrite(w, proto.EnrollResponse{HostID: "hst_TEST", AgentSecret: "hwa_TESTTESTTEST"})
+		}
+	}))
+	defer server.Close()
+	code, _, stderr := invoke(t, t.Context(), "sim-agents", "--hub", server.URL, "--token", "hwe_TESTTESTTEST", "--n", "0", "--flood", "--duration", "3s")
+	mu.Lock()
+	defer mu.Unlock()
+	if health, push := from["/healthz"], from["/agent/v1/push"]; code != 0 || health == "" || push == "" || health == push {
+		t.Errorf("exit %d, healthz from %q, pushes from %q, stderr %s", code, health, push, stderr)
 	}
 }
 

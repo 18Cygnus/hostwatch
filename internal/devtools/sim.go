@@ -10,7 +10,10 @@ import (
 	"io"
 	"log/slog"
 	mathrand "math/rand/v2"
+	"net"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -303,6 +306,14 @@ func (s *sim) flood(ctx context.Context) error {
 	probe, err := s.client("")
 	if err != nil {
 		return err
+	}
+	target, err := url.Parse(s.hub)
+	if err != nil {
+		return err
+	}
+	if ip, _ := netip.ParseAddr(target.Hostname()); ip.Is4() && ip.IsLoopback() {
+		probe.HTTP.Transport.(counted).next.(*http.Transport).DialContext = (&net.Dialer{Timeout: 10 * time.Second,
+			LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}}).DialContext
 	}
 	host := newFakeHost("sim-flood", healthy, s.interval)
 	enrolled, err := enroll(ctx, abusive, s.token, proto.EnrollRequest{ProtocolVersion: version.ProtocolVersion,
