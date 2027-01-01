@@ -23,7 +23,8 @@ function diskSaidNow(h, d){
 function diskConsequence(h, disks){
   if (!CAN_WRITE) return 'Only an admin can change this.';
   const open = disks.filter(d => !d.off && diskAlertOpen(h.id, d.mount)), many = disks.length > 1;
-  if (open.length) return `Turning it off for ${many ? open.map(d => d.name).join(' or ') : 'this disk'} also closes ${open.length > 1 ? 'its' : 'the'} open alert, with no recovery message.`;
+  if (open.length > 1) return 'Turning off a disk with an open alert also closes that alert, with no recovery message.';
+  if (open.length) return `Turning it off for ${many ? open[0].name : 'this disk'} also closes the open alert, with no recovery message.`;
   return many ? 'Off: no disk rule watches that disk. The others stay watched.' : 'Off: no disk rule watches this disk. Other servers stay watched.';
 }
 function diskSwitchHTML(h, d){

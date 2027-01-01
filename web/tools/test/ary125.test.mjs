@@ -69,13 +69,13 @@ test('FR_ALERT_16 ARY125 switching off a disk with an open alert says the alert 
   await until(() => !a.$('.inc-link'), 'the line gone');
 });
 
-test('FR_ALERT_16 ARY125 the list says every open alert a switch would close, and each switch is described by it', async (t) => {
+test('FR_ALERT_16 ARY125 with several open alerts the list says that each switch closes its own, without naming every disk, and each switch is described by it', async (t) => {
   const incident = (id, mount) => ({ id, host: { id: 'hst_nas', name: 'nas' }, mount, status: 'open', severity: 'warn', title: `nas disk ${mount} at 96%`, opened_at: at(-7200000), rule: { id: 'rul_disk', name: 'Disk almost full', kind: 'metric_threshold' }, urgency: 'today' });
   const a = await open(t, { incidents: [incident('inc_1', '/backup'), incident('inc_2', '/')] });
   await until(() => a.$('.inc-link'), 'the open alerts');
   a.$('[data-act=diskbell]').click();
   await until(() => a.row('/backup'), 'the list');
-  assert.equal(a.pop().querySelector('p').textContent, 'Turning it off for / or /backup also closes its open alert, with no recovery message.');
+  assert.equal(a.pop().querySelector('p').textContent, 'Turning off a disk with an open alert also closes that alert, with no recovery message.');
   const described = a.row('/backup').getAttribute('aria-describedby');
   assert.equal(a.app.document.getElementById(described), a.pop().querySelector('p'));
 });
