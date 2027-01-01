@@ -1061,7 +1061,7 @@ func TestFR_HUB_05_ARY152_ASilenceIsExplainedByAnAnswerAfterIt(t *testing.T) {
 			t.Errorf("one dead machine and no connection left to ask the others, history %q", r.history())
 		}
 		later()
-		r.wire.delay[beat] = 3 * time.Second
+		r.wire.delay[beat] = 1500 * time.Millisecond
 		go r.answer(beat, r.Timers.Elapsed())
 		time.Sleep(time.Second)
 		if r.answer(other, r.Timers.Elapsed()) != silent {
@@ -1281,28 +1281,32 @@ func TestFR_HUB_05_ARY152_EveryDomainHasItsTurnToSayThatTheNamesAreBack(t *testi
 }
 
 func TestFR_HUB_05_ARY152_NamesWaitWhileTheLineIsOut(t *testing.T) {
-	inBubble(t, func(t *testing.T, r *rig) {
-		r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "203.0.113.9", Port: "80"})
-		r.up()
-		r.cut(r.Timers.Elapsed())
-		names := maps.Clone(r.wire.names)
-		time.Sleep(2 * relearn)
-		r.wire.lookups = 0
-		r.listen()
-		if r.wire.lookups > 0 {
-			t.Errorf("%d questions to renew addresses while the line is out", r.wire.lookups)
-		}
-		clear(r.wire.names)
-		r.wire.witnesses = append(r.wire.witnesses, Witness{Host: "new.test", Port: "80"})
-		r.listen()
-		maps.Copy(r.wire.names, names)
-		r.wire.names["new.test"] = "203.0.113.30"
-		r.restore()
-		r.listen()
-		if got := r.known.Addresses["new.test"]; len(got) != 1 {
-			t.Errorf("new.test at %v", got)
-		}
-	})
+	for _, c := range []time.Duration{time.Minute, 2 * relearn} {
+		t.Run(c.String(), func(t *testing.T) { inBubble(t, func(t *testing.T, r *rig) { namesWait(t, r, c) }) })
+	}
+}
+
+func namesWait(t *testing.T, r *rig, lasts time.Duration) {
+	r.only(Witness{Host: "beat.test", Port: "443", Primary: true}, Witness{Host: "203.0.113.9", Port: "80"})
+	r.up()
+	r.cut(r.Timers.Elapsed())
+	names := maps.Clone(r.wire.names)
+	time.Sleep(lasts)
+	r.wire.lookups = 0
+	r.listen()
+	if r.wire.lookups > 0 {
+		t.Errorf("%d questions to renew addresses while the line is out", r.wire.lookups)
+	}
+	clear(r.wire.names)
+	r.wire.witnesses = append(r.wire.witnesses, Witness{Host: "new.test", Port: "80"})
+	r.listen()
+	maps.Copy(r.wire.names, names)
+	r.wire.names["new.test"] = "203.0.113.30"
+	r.restore()
+	r.listen()
+	if got := r.known.Addresses["new.test"]; len(got) != 1 {
+		t.Errorf("new.test at %v", got)
+	}
 }
 
 func TestFR_NOTIF_04_ARY152_AChannelThatChangedIsTriedAgain(t *testing.T) {
