@@ -180,6 +180,12 @@ func TestNFR_12_ARY146_AReleaseWithoutItsSignatureIsNotPublished(t *testing.T) {
 			t.Errorf("%q: %v %q %s", bundle, err, calls, out)
 		}
 	}
+	calls, out, err := publishing{version: "0.1.0-alpha.1", stubs: map[string]string{"gh": `[ "$1" != attestation ]`}}.run(t)
+	want := []string{"gh attestation verify dist/release/checksums.txt --bundle dist/release/hostwatch_0.1.0-alpha.1.sigstore.json --repo 18Cygnus/hostwatch" +
+		" --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v0.1.0-alpha.1"}
+	if err == nil || !slices.Equal(starting(calls, "gh attestation"), want) || len(starting(calls, "skopeo ")) != 0 || len(starting(calls, "gh release create")) != 0 {
+		t.Errorf("a signature that does not verify: %v %q %s", err, calls, out)
+	}
 }
 
 func TestNFR_12_ARY146_TheSignatureCoversTheArchivesTheChecksumsAndBothImageDigests(t *testing.T) {

@@ -78,7 +78,7 @@ jobs:
           scripts/release-subjects >"$RUNNER_TEMP/subjects"
           cat "$RUNNER_TEMP/subjects"
           cat "$gh.log"
-          grep -q ' dist/release/checksums.txt ' "$gh.log"
+          grep -q '^release create .* dist/release/checksums.txt ' "$gh.log"
           case $VERSION in
             *-*) grep -q ' --prerelease ' "$gh.log" ;;
             *) if grep -q ' --prerelease' "$gh.log"; then exit 1; fi ;;
