@@ -315,7 +315,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		switch {
 		case i < 0:
 			why = "its channel was deleted"
-		case q.Kind == string(Firing) && !q.Digest && subject.WasAcked:
+		case subject.Acked && q.Kind != string(Resolved) && !q.Digest:
 			why = storeconfig.Acknowledged
 		case q.Held && (q.Kind == string(Resolved) || q.HeldSince >= unmuted[q.IncidentID] && (subject.HeldSince == 0 || q.HeldSince == subject.HeldSince)):
 			continue
@@ -346,8 +346,6 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 			why = "the alert was muted meanwhile"
 		case subject.Status == "resolved" && !q.Digest:
 			why = "the incident was already resolved"
-		case subject.Status == "ack" && (q.Kind == string(Repeat) || q.Kind == string(MuteExpired)) && !q.Digest:
-			why = storeconfig.Acknowledged
 		case subject.RuleKnown && !subject.Reminds && q.Kind == string(Repeat):
 			why = "reminders are turned off for the rule"
 		}
@@ -358,7 +356,7 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case why == "":
 			live = append(live, q)
 		default:
-			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+			dropped.rows = append(dropped.rows, unsent(q, why))
 		}
 	}
 	if again {
@@ -441,9 +439,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 	news := func(q storemetrics.Queued) bool {
 		return q.Kind == string(Resolved) || !state.subjects[q.IncidentID].Acked
 	}
-	if head.Digest && !slices.ContainsFunc(batch, news) {
+	if !slices.ContainsFunc(batch, news) {
 		for _, q := range batch {
-			dropped.rows = append(dropped.rows, fate{q, storemetrics.Settlement{State: "dropped", Reason: storeconfig.Acknowledged, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}})
+			dropped.rows = append(dropped.rows, unsent(q, storeconfig.Acknowledged))
 		}
 		o.settle(ctx, l, dropped)
 		return
@@ -463,6 +461,10 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
+}
+
+func unsent(q storemetrics.Queued, why string) fate {
+	return fate{q, storemetrics.Settlement{State: "dropped", Reason: why, Attempts: q.Attempts, NextAttemptAt: q.NextAttemptAt}}
 }
 
 func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel, config Config, early bool, note string, batch []storemetrics.Queued,
@@ -518,8 +520,8 @@ func (o *Outbox) send(ctx context.Context, l *lane, channel storeconfig.Channel,
 
 func overnight(messages []Message, rows []fate, state queue, now int64) Message {
 	out := Message{Event: Digest, Urgency: "today"}
-	const broken, recovered, closed = 0, 1, 2
-	var found [3][]Alert
+	const broken, seen, recovered, closed = 0, 1, 2, 3
+	var found [4][]Alert
 	var notices []string
 	var alone Message
 	listed := map[string]bool{}
@@ -551,8 +553,9 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 			if fate != broken {
 				a.Detail = cmp.Or(s.Gone, s.Eased)
 			}
-			if s.Acked {
-				a.When = "Acknowledged. " + a.When
+			a.Acknowledged = s.Acked
+			if s.Acked && fate == broken {
+				fate = seen
 			}
 			found[fate] = append(found[fate], a)
 		}
@@ -563,19 +566,19 @@ func overnight(messages []Message, rows []fate, state queue, now int64) Message 
 		return alone
 	}
 	out.Alerts = slices.Concat(found[:]...)
-	out.Title = digestTitle(len(found[broken]), len(found[recovered]), len(found[closed]))
+	out.Title = digestTitle(len(found[broken]), len(found[seen]), len(found[recovered]), len(found[closed]))
 	return out
 }
 
-func digestTitle(broken, recovered, closed int) string {
+func digestTitle(broken, seen, recovered, closed int) string {
 	switch {
-	case broken+closed == 0 && recovered == 1:
+	case broken+seen+closed == 0 && recovered == 1:
 		return "The overnight alert recovered"
-	case broken+closed == 0:
+	case broken+seen+closed == 0:
 		return fmt.Sprintf("All %d overnight alerts recovered", recovered)
-	case broken+recovered == 0 && closed == 1:
+	case broken+seen+recovered == 0 && closed == 1:
 		return "Closed: 1 alert"
-	case broken+recovered == 0:
+	case broken+seen+recovered == 0:
 		return fmt.Sprintf("Closed: %d alerts", closed)
 	}
 	var said []string
@@ -583,6 +586,9 @@ func digestTitle(broken, recovered, closed int) string {
 		said = append(said, "1 still needs attention")
 	} else if broken > 1 {
 		said = append(said, fmt.Sprintf("%d still need attention", broken))
+	}
+	if seen > 0 {
+		said = append(said, fmt.Sprintf("%d acknowledged", seen))
 	}
 	if recovered > 0 {
 		said = append(said, fmt.Sprintf("%d recovered", recovered))

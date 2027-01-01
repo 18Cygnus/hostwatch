@@ -117,6 +117,21 @@ func TestFR_INC_05_ARY142_5_AnAcknowledgementBeforeAnythingWasQueuedIsSaidOnce(t
 	}
 }
 
+func TestFR_INC_05_ARY142_5_ANoteOfAPersonIsNotTakenForTheHubsOwn(t *testing.T) {
+	t.Parallel()
+	s := newMuteSender(t)
+	s.silence(time.Hour, storeconfig.Silence{RuleID: hostOffline})
+	incident := s.fire(hostOffline, "web", "web stopped reporting")
+	s.minutes(5)
+	s.ack(incident)
+	s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, 0, 'acknowledged', 'Acknowledged by a: the incident was acknowledged')",
+		ids.New(ids.IncidentEvent, s.clock.Now()), incident)
+	s.minutes(5)
+	if got := strings.Join(s.timeline(incident), "\n"); !strings.Contains(got, unsent) {
+		t.Fatal(got)
+	}
+}
+
 func TestFR_INC_05_ARY142_5_WithNoChannelThereIsNothingThatWasNotSent(t *testing.T) {
 	t.Parallel()
 	s := newSender(t)
@@ -200,19 +215,37 @@ func TestFR_INC_02_ARY142_2_AMessageOnItsWayArrivesOnce(t *testing.T) {
 	want(t, "timeline", s.timeline(incident), []string{"notified: Alert sent to phone", "notified: Recovery sent to phone"})
 }
 
-func TestFR_ALERT_06_ARY142_ReopenedAfterACancelledMessageItIsOnlyRemindedAbout(t *testing.T) {
+func TestFR_INC_02_ARY142_ReopenedBeforeTheMessageWasCancelledItIsSentAsBefore(t *testing.T) {
 	t.Parallel()
 	s := newMuteSender(t)
 	s.net.status(500)
 	incident := s.fire(hostOffline, "web", "web stopped reporting")
 	s.elapse(45*time.Second, time.Second)
+	s.net.status(200)
 	s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, 0, 'acknowledged', 'Acknowledged')",
 		ids.New(ids.IncidentEvent, s.clock.Now()), incident)
-	s.net.status(200)
+	s.ack(incident)
 	s.recover(incident)
 	s.reopenIncident(incident)
-	s.elapse(20*time.Minute, time.Second)
-	want(t, "no first message", s.sent(), nil)
-	s.minutes(4 * 60)
-	want(t, "the reminder as before", titlesOf(s.sent()), []string{"Still firing: web stopped reporting"})
+	s.minutes(5)
+	want(t, "messages", titlesOf(s.sent()), []string{"web stopped reporting"})
+}
+
+func TestFR_INC_02_ARY142_AnOldAcknowledgementDoesNotCancelAReopenedAlertThatNowWakes(t *testing.T) {
+	t.Parallel()
+	s := newQuietSender(t)
+	s.config("UPDATE alert_rules SET remind_every_seconds = 0")
+	incident := s.fire(diskFull, "web", "web disk at 91%")
+	s.minutes(10)
+	s.config("INSERT INTO incident_events (id, incident_id, ts, type, text) VALUES (?, ?, ?, 'acknowledged', 'Acknowledged')",
+		ids.New(ids.IncidentEvent, s.clock.Now()), incident, s.clock.Now().Unix())
+	s.ack(incident)
+	s.minutes(1)
+	s.config("UPDATE incidents SET status = 'resolved', resolved_at = ?, resolve_reason = 'manual' WHERE id = ?", s.clock.Now().Unix(), incident)
+	s.minutes(1)
+	s.reopenIncident(incident)
+	s.minutes(5)
+	s.config("UPDATE alert_rules SET urgency = 'wake' WHERE id = ?", diskFull)
+	s.minutes(5)
+	want(t, "messages", titlesOf(s.sent()), []string{"web disk at 91%"})
 }

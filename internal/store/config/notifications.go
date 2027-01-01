@@ -99,7 +99,7 @@ type Subject struct {
 	Told                     string
 	Urgency, Bound           string
 	NotifyOnClear, RuleKnown bool
-	Reminds, Acked, WasAcked bool
+	Reminds, Acked           bool
 	ResolvedAt, NotifiedAt   int64
 	HostID, CheckID          *string
 	HeldSince                int64
@@ -114,8 +114,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []
 		FROM incident_events WHERE incident_id = i.id AND type IN ('notified', 'repeated')), ''), r.id IS NOT NULL,
 		coalesce(r.urgency, ''), coalesce(r.notify_on_clear, 0), coalesce(r.remind_every_seconds > 0, 0),
 		coalesce((SELECT group_concat(channel_id) FROM alert_rule_channels WHERE rule_id = i.rule_id), ''),
-		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.acked_at IS NOT NULL,
-		i.acked_at IS NOT NULL OR EXISTS (SELECT 1 FROM incident_events WHERE incident_id = i.id AND type = 'acknowledged'), `+troubleColumns+`
+		coalesce(i.resolved_at, 0), coalesce(i.last_notified_at, 0), coalesce(i.held_since, 0), i.acked_at IS NOT NULL, `+troubleColumns+`
 		FROM incidents i LEFT JOIN alert_rules r ON r.id = i.rule_id WHERE i.id IN (SELECT value FROM json_each(?2))`,
 		now.Add(-staleReading).Unix(), string(wanted))
 	if err != nil {
@@ -127,7 +126,7 @@ func Subjects(ctx context.Context, tx *sqlitex.Tx, now time.Time, incidentIDs []
 		var id string
 		var s Subject
 		if err := rows.Scan(append([]any{&id, &s.Status, &s.Reason, &s.Severity, &s.HostID, &s.CheckID, &s.Told, &s.RuleKnown, &s.Urgency,
-			&s.NotifyOnClear, &s.Reminds, &s.Bound, &s.ResolvedAt, &s.NotifiedAt, &s.HeldSince, &s.Acked, &s.WasAcked}, s.columns()...)...); err != nil {
+			&s.NotifyOnClear, &s.Reminds, &s.Bound, &s.ResolvedAt, &s.NotifiedAt, &s.HeldSince, &s.Acked}, s.columns()...)...); err != nil {
 			return nil, err
 		}
 		out[id] = s
@@ -185,7 +184,7 @@ func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAf
 			iif(i.rule_kind IN ('check_failing', 'disk_forecast') OR i.metric_key IN ('disk', 'backup_age', 's3_copy_age'), i.lede, ''),
 			coalesce(iif(r.remind_every_seconds > 0, max(r.remind_every_seconds, ?3), 0), 0), coalesce(r.notify_on_clear, 0),
 			i.reopened_count = 0 AND i.notify_count = 0 AND i.held_since IS NULL AND NOT EXISTS (SELECT 1 FROM incident_events e
-				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR e.text LIKE '%: ' || ?5 OR (e.type = 'notification_failed' OR e.text = ?4)
+				WHERE e.incident_id = i.id AND (e.type IN ('notified', 'repeated') OR e.type = 'note' AND e.text LIKE '%: ' || ?5 OR (e.type = 'notification_failed' OR e.text = ?4)
 					AND e.ts > coalesce((SELECT restored_at FROM hub_settings), 0))),
 			coalesce((SELECT max(iif(s.ended_at >= s.starts_at, min(s.ends_at, s.ended_at), s.ends_at)) FROM silences s WHERE i.held_since IS NOT NULL
 				AND coalesce(s.incident_id, i.id) = i.id AND coalesce(s.rule_id, i.rule_id) IS i.rule_id AND coalesce(s.host_id, i.host_id) IS i.host_id), 0),
