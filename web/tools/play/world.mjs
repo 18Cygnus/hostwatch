@@ -197,7 +197,7 @@ export function warnings(hub) {
   const beat = hub.status.heartbeat ?? {};
   const unreadable = hub.channels.some((c) => c.needs_reentry) || hub.backup?.s3_needs_reentry || hub.settings.heartbeat_needs_reentry;
   return [hub.https === false && 'public_url_not_https', unreadable && 'secrets_need_reentry', deaf && 'wake_channels_failing', hub.stale && 'backup_stale',
-    hub.settings.heartbeat_url_set && beat.last_error && 'heartbeat_failing', hub.hosts.length >= hub.settings.max_hosts && 'max_hosts_reached'].filter(Boolean);
+    hub.settings.heartbeat_url_set && beat.last_error && 'heartbeat_failing', hub.hosts.length >= hub.settings.max_hosts && 'max_hosts_reached', hub.stalling && 'hub_stalling'].filter(Boolean);
 }
 
 const event = (id, ago, kind, level, name, text) => ({ id, ts: at(-ago), kind, level, host: name ? { id: `hst_${name}`, name } : null, text });

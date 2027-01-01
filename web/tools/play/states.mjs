@@ -504,7 +504,7 @@ export const BANNERS = {
     hub.status.secrets = { state: 'mismatch', needs_reentry: hub.channels.map((c) => ({ kind: 'channel', id: c.id, label: c.name })) };
     beat({ skipped_reason: 'channels_need_reentry', last_ok_at: at(-HOUR) })(hub);
   } },
-  stalling: { label: 'Hub keeps stalling', shows: /The hub keeps stalling/, apply: (hub) => { hub.status.warnings = ['hub_stalling']; } },
+  stalling: { label: 'Hub keeps stalling', shows: /The hub keeps stalling/, apply: (hub) => { hub.stalling = true; } },
   hosts: { label: 'Host limit reached', shows: /The host limit is reached/, apply: (hub) => { hub.settings.max_hosts = hub.hosts.length; } },
   secrets: { label: 'Secrets unreadable', shows: /Saved secrets cannot be read/, apply: (hub) => {
     hub.status.secrets = { state: 'mismatch', needs_reentry: [{ kind: 'channel', id: 'chn_phone', label: 'Phone' }, { kind: 'backup_s3', id: null, label: 'S3 secret key' }] };
