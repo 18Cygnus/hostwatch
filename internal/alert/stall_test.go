@@ -297,7 +297,7 @@ func TestFR_HUB_14_ARY141_RandomStallingHubs(t *testing.T) {
 				missed++
 				if len(s.beats) == 0 {
 					silent++
-				} else if steady && (!s.opened("dies") || rule <= 5*time.Minute) {
+				} else if !s.opened("dies") || rule <= 5*time.Minute {
 					t.Fatalf("seed %d: period %s, stall %s, rule %s: %d beats, dead %v, hot %v", seed+uint64(run), period, stall, rule, len(s.beats), s.opened("dies"), s.opened("hot"))
 				}
 			}
