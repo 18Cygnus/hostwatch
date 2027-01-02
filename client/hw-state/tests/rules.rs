@@ -1597,10 +1597,11 @@ fn c5_a_session_that_lives_again_is_live_only_once_the_app_read_again() {
 #[test]
 fn c5_a_read_that_hangs_makes_the_app_stale_on_time() {
     let mut desk = Desk::live();
+    desk.run(4_000);
     desk.answers = false;
     desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
     desk.run(200);
-    assert_eq!(desk.state.wake_at(), Some(11_200));
+    assert_eq!(desk.state.wake_at(), Some(15_200));
     desk.run(9_999);
     assert_eq!(desk.connection(), Connection::Live);
     desk.run(1);
