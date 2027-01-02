@@ -14,28 +14,37 @@ func TestFR_HUB_07_ARY110_EveryRoleSeesSinceWhenTheHubHasHadNoInternetAndTheHist
 	admin, viewer := w.people(t)
 	w.exec(t, "UPDATE hub_settings SET created_at = ?, public_url = 'http://localhost'", w.clock.Now().Unix())
 	since := w.clock.Now().Add(-time.Minute).UTC().Truncate(time.Second)
-	save := func(o storemetrics.Outage) {
+	save := func(key string, o storemetrics.Outage) {
 		t.Helper()
 		if err := w.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-			return storemetrics.SaveOutage(t.Context(), tx, o, since.Unix())
+			return storemetrics.SaveOutage(t.Context(), tx, key, o, since.Unix())
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	read := func(as cred) any {
+	field := func(as cred, name string) any {
 		t.Helper()
-		return into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: as}), 200)["offline_since"]
+		return into[map[string]any](t, w.call(t, "/api/v1/hub/status", request{method: "GET", as: as}), 200)[name]
 	}
+	read := func(as cred) any { return field(as, "offline_since") }
 	if got := read(admin); got != nil {
 		t.Fatal("offline on a new hub", got)
 	}
-	save(storemetrics.Outage{Since: since.Unix(), Cut: since.Unix(), Times: 1})
+	cut := storemetrics.Outage{Since: since.Unix(), Cut: since.Unix(), Times: 1}
+	save(storemetrics.NamesOutage, cut)
+	if got := field(viewer, "dns_failing_since"); got != since.Format(time.RFC3339) || read(viewer) != nil {
+		t.Errorf("dns_failing_since %v, offline_since %v", got, read(viewer))
+	}
+	save(storemetrics.LineOutage, cut)
+	if got := field(viewer, "dns_failing_since"); got != nil {
+		t.Error("without internet the DNS is not the news", got)
+	}
 	for _, as := range []cred{admin, viewer} {
 		if got := read(as); got != since.Format(time.RFC3339) {
 			t.Errorf("offline_since %v, want %s", got, since.Format(time.RFC3339))
 		}
 	}
-	save(storemetrics.Outage{Since: since.Unix(), Back: since.Unix(), Times: 1})
+	save(storemetrics.LineOutage, storemetrics.Outage{Since: since.Unix(), Back: since.Unix(), Times: 1})
 	if got := read(admin); got != nil {
 		t.Error("still offline once the internet is back", got)
 	}
@@ -87,7 +96,7 @@ func TestFR_HOST_05_ARY110_V5_AServerOutsideIsNotDownForItsSilenceWhileTheHubHas
 			silent := "No heartbeat since " + f.clock.Now().Add(-time.Hour).Format("15:04")
 			status("with internet", readmodel.StatusCrit, silent)
 			if err := f.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
-				return storemetrics.SaveOutage(t.Context(), tx, storemetrics.Outage{Since: cut.Unix(), Cut: cut.Unix(), Times: 1}, cut.Unix())
+				return storemetrics.SaveOutage(t.Context(), tx, storemetrics.LineOutage, storemetrics.Outage{Since: cut.Unix(), Cut: cut.Unix(), Times: 1}, cut.Unix())
 			}); err != nil {
 				t.Fatal(err)
 			}

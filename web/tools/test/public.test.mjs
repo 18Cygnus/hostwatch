@@ -505,7 +505,10 @@ test('FR_UI_04 FR_HUB_05 ARY110 a hub without internet says since when, calmly, 
     status.offline_since = at(-49 * 3600_000);
     hub.push('hub.status_changed', {});
     await until(() => /since \d{1,2} \S+ \d\d:\d\d/.test(said()), 'an old one names the day');
-    Object.assign(status, { offline_since: null, warnings: [] });
+    Object.assign(status, { offline_since: null, dns_failing_since: at(-600_000) });
+    hub.push('hub.status_changed', {});
+    await until(() => /^The hub cannot look up names\. This has failed since \d\d:\d\d \S+\. Until it works, checks of a name outside your network are not judged and raise no alert; servers and checks of an IP address still are\. Check the DNS of the machine the hub runs on\.$/.test(said()), said());
+    Object.assign(status, { dns_failing_since: null, warnings: [] });
     hub.push('hub.status_changed', {});
     await until(() => bars().length === 0, 'gone once it is back');
   }

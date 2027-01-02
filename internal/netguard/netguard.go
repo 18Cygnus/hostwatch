@@ -80,7 +80,7 @@ func StatusError(status int) error {
 	return &Error{Code: code, Status: status}
 }
 
-func classify(ctx context.Context, err error, inHandshake bool) error {
+func classify(ctx context.Context, err error, inHandshake, inLookup bool) error {
 	var known *Error
 	var dns *net.DNSError
 	var timeout net.Error
@@ -102,7 +102,7 @@ func classify(ctx context.Context, err error, inHandshake bool) error {
 		out.cause = context.Canceled
 	case dns != nil && dns.IsNotFound:
 		out.cause = ErrNoSuchName
-	case dns != nil:
+	case dns != nil || inLookup:
 		out.cause = ErrLookup
 	case errors.As(err, &cert):
 		out.cause = cert
@@ -135,6 +135,7 @@ type Guard struct {
 	allowPrivate func() bool
 	resolver     *net.Resolver
 	seenAs       func(netip.Addr) netip.Addr
+	connect      func(context.Context, netip.AddrPort) (net.Conn, error)
 }
 
 func New(allowPrivate func() bool) *Guard {
@@ -149,6 +150,12 @@ func PermitLoopback() *Guard {
 		}
 		return a
 	}
+	return g
+}
+
+func Simulated(resolver *net.Resolver, connect func(context.Context, netip.AddrPort) (net.Conn, error)) *Guard {
+	g := New(func() bool { return true })
+	g.resolver, g.connect = resolver, connect
 	return g
 }
 
@@ -176,8 +183,24 @@ func (g *Guard) control(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-func (g *Guard) dialer(deadline time.Time) *net.Dialer {
-	return &net.Dialer{Deadline: deadline, Resolver: g.resolver, Control: g.control}
+func (g *Guard) dialer(deadline time.Time) func(context.Context, string, string) (net.Conn, error) {
+	if g.connect == nil {
+		return (&net.Dialer{Deadline: deadline, Resolver: g.resolver, Control: g.control}).DialContext
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		host, port, _ := net.SplitHostPort(address)
+		addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
+		if err != nil {
+			return nil, &net.OpError{Op: "dial", Net: network, Err: err}
+		}
+		to, err := netip.ParseAddrPort(net.JoinHostPort(slices.MinFunc(addrs, netip.Addr.Compare).Unmap().String(), port))
+		if err != nil {
+			return nil, err
+		}
+		return g.connect(ctx, to)
+	}
 }
 
 func Routed() bool {
@@ -293,7 +316,7 @@ func (g *Guard) Resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 	}
 	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
 	if err != nil {
-		return nil, classify(ctx, err, false)
+		return nil, classify(ctx, err, false, false)
 	}
 	for i, a := range addrs {
 		if !g.permits(a) {
@@ -306,10 +329,13 @@ func (g *Guard) Resolve(ctx context.Context, host string) ([]netip.Addr, error) 
 
 func (g *Guard) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 	addrs, err := g.resolver.LookupNetIP(ctx, "ip", host)
+	if err != nil {
+		return nil, classify(ctx, err, false, false)
+	}
 	for i, a := range addrs {
 		addrs[i] = a.Unmap()
 	}
-	return addrs, err
+	return addrs, nil
 }
 
 func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
@@ -321,9 +347,9 @@ func (g *Guard) Dial(ctx context.Context, address string) (net.Conn, error) {
 	if err := checkTarget(host, port); err != nil {
 		return nil, err
 	}
-	c, err := g.dialer(deadline).DialContext(ctx, "tcp", address)
+	c, err := g.dialer(deadline)(ctx, "tcp", address)
 	if err != nil {
-		return nil, classify(ctx, err, false)
+		return nil, classify(ctx, err, false, false)
 	}
 	return c, c.SetDeadline(deadline)
 }
@@ -346,9 +372,9 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 		}
 		return nil, err
 	}
-	var handshakeFailed atomic.Bool
+	var handshakeFailed, lookupFailed atomic.Bool
 	transport := &http.Transport{
-		DialContext:            g.dialer(deadline).DialContext,
+		DialContext:            g.dialer(deadline),
 		TLSClientConfig:        &tls.Config{InsecureSkipVerify: o.SkipTLSVerify},
 		DisableKeepAlives:      true,
 		DisableCompression:     true,
@@ -371,9 +397,11 @@ func (g *Guard) Do(req *http.Request, o Options) (*http.Response, error) {
 	}
 	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
 		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeFailed.Store(err != nil) },
+		DNSStart:         func(httptrace.DNSStartInfo) { lookupFailed.Store(true) },
+		DNSDone:          func(done httptrace.DNSDoneInfo) { lookupFailed.Store(done.Err != nil) },
 	})))
 	if err != nil {
-		return nil, classify(req.Context(), err, handshakeFailed.Load())
+		return nil, classify(req.Context(), err, handshakeFailed.Load(), lookupFailed.Load())
 	}
 	if resp.StatusCode == http.StatusSwitchingProtocols {
 		resp.Body.Close()
@@ -392,7 +420,7 @@ type body struct {
 func (b body) Read(p []byte) (int, error) {
 	n, err := b.limited.Read(p)
 	if err != nil && err != io.EOF {
-		err = classify(b.ctx, err, false)
+		err = classify(b.ctx, err, false, false)
 	}
 	return n, err
 }

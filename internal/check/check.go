@@ -77,11 +77,11 @@ type Prober struct {
 	guard  *netguard.Guard
 	clock  clock.Clock
 	listen func(network, address string) (net.PacketConn, error)
-	routed func() bool
+	Routed func() bool
 }
 
 func New(guard *netguard.Guard, c clock.Clock) *Prober {
-	return &Prober{guard: guard, clock: c, listen: listenICMP, routed: netguard.Routed}
+	return &Prober{guard: guard, clock: c, listen: listenICMP, Routed: netguard.Routed}
 }
 
 func (p *Prober) Probe(ctx context.Context, s Spec) Result {
@@ -104,7 +104,7 @@ func (p *Prober) Probe(ctx context.Context, s Spec) Result {
 		err = Internal
 	}
 	r.Error = p.reason(err)
-	if (r.Error == DNS || errors.Is(err, syscall.ENETUNREACH)) && !p.routed() {
+	if (r.Error == DNS || errors.Is(err, syscall.ENETUNREACH)) && !p.Routed() {
 		r.Error = HubOffline
 	}
 	r.OK = r.Error == ""

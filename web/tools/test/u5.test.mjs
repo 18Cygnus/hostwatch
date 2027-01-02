@@ -264,7 +264,7 @@ test('FR_CHECK_09 U5_4 Run now says what one try found and that nothing else cha
   await until(() => /refused on Run now/.test(a.row('shop')), 'a failed try is named as one', 5000);
   assert.equal(a.$('.urow .u-resp .crit-ink'), null);
   assert.match(a.text('.u-kick'), /^Up/);
-  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no internet. Check its network and its internet line.']]) {
+  for (const [code, detail] of [['check_run_in_progress', 'This check is being run. Wait for its result.'], ['check_paused', 'Resume the check to run it.'], ['icmp_not_permitted', 'Ping is not permitted on this machine.'], ['hub_offline', 'The hub has no internet or cannot look up names. Check its network, its DNS and its internet line.']]) {
     a.hub.routes['POST /api/v1/checks/chk_shop/run'] = () => problem(409, code, { detail });
     a.app.run("document.querySelector('#toasts').textContent = ''");
     await a.press('[data-act=urun]');
@@ -379,6 +379,11 @@ test('FR_CHECK_05 U5_6 a problem of the hub is not shown as a dead target', asyn
   const web = await see('web');
   assert.match(a.row('web'), /hub offline/);
   assert.match(web, /Not checked.*has no internet.*not counted as down/);
+  a.app.run("STORE.state.hub = {...STORE.state.hub, dns_failing_since: '2027-01-01T00:00:00Z'}");
+  await see('nas');
+  assert.match(await see('web'), /Not checked.*cannot look up names.*not counted as down.*Check the DNS of the machine/);
+  assert.deepEqual(a.app.run("['198.51.100.4', '198.51.100.4:80', 'http://198.51.100.4/a', '[2001:db8::1]:443', '2001:db8::1', 'https://[2001:db8::1]/', 'https://a.example.net/1', 'example.net:80', '1.2.3.4.example.net'].map(target => isAddress(target) ? 1 : 0).join('')"), '111111000');
+  a.app.run('STORE.state.hub = {...STORE.state.hub, dns_failing_since: null}');
   const meta = await see('meta');
   assert.match(a.row('meta'), /blocked/);
   assert.match(meta, /Not allowed.*The hub does not connect to the address.*Point the check at an address/);

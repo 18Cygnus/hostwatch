@@ -26,7 +26,7 @@ func TestFR_CHECK_06_ARY110_AProbeSaysWhetherItWasUnansweredAndWhetherTheLookupF
 		return nil, errors.New("no name server")
 	}}
 	p := New(testkit.Guard(), clock.Real{})
-	p.routed = func() bool { return true }
+	p.Routed = func() bool { return true }
 	for _, c := range []struct {
 		spec               Spec
 		unanswered, lookup bool
@@ -148,5 +148,54 @@ func TestFR_CHECK_06_ARY110_AnAnsweredFailureAsksNobody(t *testing.T) {
 	w.turn()
 	if len(asked.asked) != 0 || w.standing(id) != `crit f1 s0 "refused" rows 1` {
 		t.Errorf("asked %v, standing %s", asked.asked, w.standing(id))
+	}
+}
+
+func TestFR_CHECK_12_ARY152_ACheckWithoutItsNameWaitsWhileTheHubKnowsWhy(t *testing.T) {
+	w := newSched(t, 16)
+	excused, online, tries := &excuse{yes: true}, false, 0
+	w.excusing(excused)
+	w.Online = func() bool { return online }
+	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 60, 2 })
+	w.probing(func(Spec) Result {
+		tries++
+		return Result{Error: DNS, Unanswered: true, Lookup: true}
+	})
+	w.Jitter = func(d time.Duration) time.Duration { return d / 2 }
+	w.turn()
+	w.after(30 * time.Second)
+	for range 40 {
+		w.after(10 * time.Second)
+	}
+	if tries != 1 || len(excused.asked) != 1 {
+		t.Errorf("tried %d times and asked %d times in 7 minutes without names", tries, len(excused.asked))
+	}
+	w.after(time.Minute)
+	if tries != 2 {
+		t.Errorf("tried %d times after 8 minutes", tries)
+	}
+	online, excused.yes = true, false
+	w.after(time.Second)
+	w.after(recheck)
+	w.after(retryGap)
+	w.after(retryGap)
+	if tries != 5 {
+		t.Errorf("tried %d times, want the three of a run soon after the names are back", tries)
+	}
+}
+
+func TestFR_CHECK_06_ARY152_AnAddressIsTriedEveryIntervalWhileTheHubIsOffline(t *testing.T) {
+	w := newSched(t, 16)
+	excused := &excuse{yes: true}
+	w.excusing(excused)
+	w.Online = func() bool { return false }
+	w.add(1, func(c *storeconfig.Check) { c.IntervalSeconds, c.Retries = 60, 0 })
+	w.probing(unanswered)
+	w.turn()
+	for range 30 {
+		w.after(10 * time.Second)
+	}
+	if got := len(excused.asked); got < 5 {
+		t.Errorf("tried %d times in 5 minutes, its answer may be the first sign that the line is back", got)
 	}
 }

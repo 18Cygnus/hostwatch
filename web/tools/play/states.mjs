@@ -532,6 +532,7 @@ export const BANNERS = {
   restored: { label: 'Restored from backup', shows: /Restored from a backup on/, apply: (hub) => { Object.assign(hub.status, { restored_at: at(-HOUR), restored_backup_at: at(-9 * HOUR) }); } },
   grace: { label: 'Alerts paused after restore', shows: /Offline alerts are paused/, apply: (hub) => { hub.status.restore_grace_until = at(9 * MIN); } },
   internet: { label: 'Hub without internet', shows: /The hub has no internet\. Nothing outside your network has answered since \d\d:\d\d/, apply: (hub) => { hub.status.offline_since = at(-12 * MIN); } },
+  names: { label: 'Hub without DNS', shows: /The hub cannot look up names\. This has failed since \d\d:\d\d/, apply: (hub) => { hub.status.dns_failing_since = at(-12 * MIN); } },
 };
 
 const first = (hub) => hub.hosts[0];

@@ -30,6 +30,8 @@ type street struct {
 	houses   []*mortal
 	cuts     []span
 	restarts []time.Duration
+	dns      []blackout
+	how      dns
 	end      time.Duration
 }
 
@@ -119,6 +121,44 @@ func newStreet(seed uint64) *street {
 	return s
 }
 
+func (m *mortal) named() string {
+	if m.host || len(m.names) == 0 {
+		return m.key
+	}
+	return netguard.HostOf(strings.TrimPrefix(m.names[0], "ping "))
+}
+
+func (s *street) withoutNames(seed uint64) *street {
+	if s.alone {
+		return s
+	}
+	last := time.Duration(0)
+	r := rand.New(rand.NewPCG(seed, 152))
+	s.how = someDNS(r)
+	s.dns, last = blackouts(r, 2*time.Minute, s.cuts)
+	s.how.takeHome(s.dns)
+	s.end = max(s.end, last+5*time.Minute)
+	for _, m := range s.houses {
+		for _, d := range m.deaths {
+			s.end = max(s.end, s.due(m, d)+4*time.Minute)
+		}
+	}
+	return s
+}
+
+func (s *street) oneDomain() bool {
+	seen := map[string]bool{}
+	for _, name := range append(slices.Clone(s.channels), s.checks...) {
+		if host := netguard.HostOf(name); strings.Contains(host, ".example") {
+			seen[domainOf(host)] = true
+		}
+	}
+	if s.heartbeat != "" {
+		seen["example.com"] = true
+	}
+	return len(seen) < 2
+}
+
 func (s *street) due(m *mortal, d span) time.Duration {
 	from, limit := d.from, 225*time.Second
 	if !m.host {
@@ -130,7 +170,19 @@ func (s *street) due(m *mortal, d span) time.Duration {
 			limit = max(limit, 225*time.Second) + time.Duration(s.interval+90)*time.Second
 		}
 	}
-	return from + limit + time.Minute
+	due := from + limit + time.Minute
+	if dark := union(nil, s.dns, m.named()); len(dark) > 0 {
+		for range 500 {
+			grace := time.Duration(0)
+			for _, b := range dark {
+				if b.to > from-2*time.Minute && b.from < due {
+					grace += 2 * time.Minute
+				}
+			}
+			due = from + limit + time.Minute + grace + overlap(dark, from, due)
+		}
+	}
+	return due
 }
 
 func (s *street) String() string {
@@ -144,7 +196,7 @@ func (s *street) String() string {
 			}
 		}
 	}
-	fmt.Fprintf(&b, "\n  line out %v, hub restarts %v", s.cuts, s.restarts)
+	fmt.Fprintf(&b, "\n  line out %v, DNS %+v, names out %v, hub restarts %v", s.cuts, s.how, s.dns, s.restarts)
 	return b.String()
 }
 
@@ -162,7 +214,7 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 	}
 	say := func(f string, a ...any) { wrong = append(wrong, fmt.Sprintf(f, a...)) }
 	var offline []time.Duration
-	for _, line := range h.metric(fmt.Sprintf("SELECT ts - %d FROM hub_events WHERE kind = 'hub_offline'", base.Unix())) {
+	for _, line := range h.metric(fmt.Sprintf("SELECT ts - %d FROM hub_events WHERE kind = 'hub_offline' AND text LIKE '%%internet%%'", base.Unix())) {
 		at, _ := strconv.Atoi(line)
 		offline = append(offline, time.Duration(at)*time.Second)
 	}
@@ -187,8 +239,18 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 					continue
 				}
 				for _, channel := range channels {
+					opened := max(alerts[i].from, d.from)
+					told := opened + 65*time.Second
+					for dark := opened; dark < told && told < s.end; dark += 5 * time.Second {
+						if muted(s.dns, channel, dark) || stillWaits(s.dns, channel, dark, s.oneDomain() || len(s.dns) > 0 && s.dns[0].from < time.Duration(s.interval)*time.Second) {
+							told = dark + 100*time.Second
+						}
+					}
+					if told >= s.end || told > opened+65*time.Second && alerts[i].to < told {
+						continue
+					}
 					if !slices.ContainsFunc(h.phone.on(channel), func(p message) bool {
-						return strings.Contains(p.body, alerts[i].id) && p.at.Sub(base) <= max(alerts[i].from, d.from)+65*time.Second
+						return strings.Contains(p.body, alerts[i].id) && p.at.Sub(base) <= told
 					}) {
 						say("%s has an alert since %d, and %s was not told", name, int(alerts[i].from.Seconds()), channel)
 					}
@@ -200,8 +262,17 @@ func (s *street) broken(h *house, base time.Time) (wrong []string) {
 }
 
 func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) {
+	deathsOneByOne(t, 150, newStreet, 2120000618)
+}
+
+func TestFR_HUB_05_ARY152_DeathsOneByOneWithoutNamesLoseNoAlert(t *testing.T) {
+	deathsOneByOne(t, 60, func(seed uint64) *street { return newStreet(seed).withoutNames(seed) }, 1530000133, 1580000381, 1810000010, 1810000068, 1810000069)
+}
+
+func deathsOneByOne(t *testing.T, runs int, newStreet func(seed uint64) *street, known ...uint64) {
+	t.Helper()
 	withoutRace(t)
-	first, runs, longest, seeds := uint64(1), 150, 25*time.Minute, []uint64{128, 166, 298}
+	first, longest, seeds := uint64(1), 25*time.Minute, append(known, 128, 166, 298)
 	if s := os.Getenv("WORLD_SEED"); s != "" {
 		first, _ = strconv.ParseUint(s, 10, 64)
 	}
@@ -225,6 +296,7 @@ func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) {
 				h.config("UPDATE alert_rules SET params_json = ?, remind_every_seconds = 0 WHERE kind = 'check_failing'", fmt.Sprintf(`{"fail_count":%d,"recover_count":1}`, s.fails))
 				h.config("UPDATE alert_rules SET remind_every_seconds = 0 WHERE kind = 'host_offline'")
 				h.config("UPDATE hub_settings SET group_interval_seconds = 0")
+				h.net.state(func(n *network) { n.dns = s.how })
 				type step struct {
 					at time.Duration
 					do func()
@@ -240,6 +312,13 @@ func TestFR_HUB_05_ARY110_DeathsOneByOneLoseNoAlert(t *testing.T) {
 				for _, c := range s.cuts {
 					set(c.from, func(n *network) { n.down = true })
 					set(c.to, func(n *network) { n.down = false })
+				}
+				for _, b := range s.dns {
+					set(b.from, func(n *network) { n.mute = append(n.mute, b.domain) })
+					set(b.to, func(n *network) {
+						i := slices.Index(n.mute, b.domain)
+						n.mute = slices.Delete(slices.Clone(n.mute), i, i+1)
+					})
 				}
 				for _, at := range s.restarts {
 					steps = append(steps, step{at, func() { h.halt(); h.start() }})

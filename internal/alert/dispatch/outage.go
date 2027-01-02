@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"time"
 
@@ -20,9 +21,13 @@ const (
 )
 
 func (d *Dispatcher) outage(ctx context.Context, p *pass) error {
+	return errors.Join(d.tell(ctx, p, storemetrics.LineOutage), d.tell(ctx, p, storemetrics.NamesOutage))
+}
+
+func (d *Dispatcher) tell(ctx context.Context, p *pass, key string) error {
 	var waiting storemetrics.Outage
 	if err := d.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		waiting, err = storemetrics.ReadOutage(ctx, tx)
+		waiting, err = storemetrics.ReadOutage(ctx, tx, key)
 		return err
 	}); err != nil || waiting.Times == 0 || waiting.Cut != 0 {
 		return err
@@ -34,11 +39,11 @@ func (d *Dispatcher) outage(ctx context.Context, p *pass) error {
 	}); err != nil {
 		return err
 	}
-	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return report(ctx, tx, p, channels) })
+	return d.db.Metrics.Writer.Do(ctx, func(tx *sqlitex.Tx) error { return report(ctx, tx, p, key, channels) })
 }
 
-func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) error {
-	outage, err := storemetrics.ReadOutage(ctx, tx)
+func report(ctx context.Context, tx *sqlitex.Tx, p *pass, key string, channels []string) error {
+	outage, err := storemetrics.ReadOutage(ctx, tx, key)
 	if err != nil {
 		return err
 	}
@@ -50,11 +55,11 @@ func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) err
 	case short && age >= 0 && age < forgottenIn:
 		return nil
 	case short:
-		return storemetrics.SaveOutage(ctx, tx, storemetrics.Outage{Told: outage.Told}, now)
+		return storemetrics.SaveOutage(ctx, tx, key, storemetrics.Outage{Told: outage.Told}, now)
 	case since >= 0 && since < toldEvery:
 		return nil
 	}
-	payload, err := json.Marshal(outageMessage(p, outage))
+	payload, err := json.Marshal(outageMessage(p, key, outage))
 	if err != nil {
 		return err
 	}
@@ -71,25 +76,28 @@ func report(ctx context.Context, tx *sqlitex.Tx, p *pass, channels []string) err
 	if len(channels) > 0 {
 		outage.Told = now
 	}
-	return storemetrics.SaveOutage(ctx, tx, storemetrics.Outage{Told: outage.Told}, now)
+	return storemetrics.SaveOutage(ctx, tx, key, storemetrics.Outage{Told: outage.Told}, now)
 }
 
-func outageMessage(p *pass, o storemetrics.Outage) storemetrics.Message {
+func outageMessage(p *pass, key string, o storemetrics.Outage) storemetrics.Message {
+	title, unjudged := "The hub had no internet", "Servers and checks outside your network were not judged"
+	if key == storemetrics.NamesOutage {
+		title, unjudged = "The hub could not look up names", "Checks of names outside your network were not judged"
+	}
 	zone := p.Zone()
 	from, to := time.Unix(o.Since, 0).In(zone), time.Unix(o.Back, 0).In(zone)
 	layout := "15:04"
 	if from.Format(time.DateOnly) != to.Format(time.DateOnly) {
 		layout = "2 Jan 15:04"
 	}
-	said := fmt.Sprintf("The hub had no internet from %s to %s (%s). Servers and checks outside your network were not judged in that time.",
-		from.Format(layout), to.Format(layout), clock.Short((time.Duration(o.Seconds) * time.Second).Truncate(time.Minute)))
+	lasted := clock.Short((time.Duration(o.Seconds) * time.Second).Truncate(time.Minute))
+	said := fmt.Sprintf("%s from %s to %s (%s). %s in that time.", title, from.Format(layout), to.Format(layout), lasted, unjudged)
 	if o.Times > 1 {
-		said = fmt.Sprintf("The hub had no internet %d times between %s and %s, %s in all. Servers and checks outside your network were not judged in those times.",
-			o.Times, from.Format(layout), to.Format(layout), clock.Short((time.Duration(o.Seconds) * time.Second).Truncate(time.Minute)))
+		said = fmt.Sprintf("%s %d times between %s and %s, %s in all. %s in those times.", title, o.Times, from.Format(layout), to.Format(layout), lasted, unjudged)
 	}
 	link := ""
 	if p.PublicURL != "" {
 		link = p.PublicURL + "/#/overview"
 	}
-	return storemetrics.Message{Event: storemetrics.Digest, Urgency: "today", Title: "The hub had no internet", Note: said, Link: link}
+	return storemetrics.Message{Event: storemetrics.Digest, Urgency: "today", Title: title, Note: said, Link: link}
 }

@@ -3002,7 +3002,7 @@ paths:
       - checks
       summary: Run a check now
       description: |-
-        Real probe from the hub, waits for the result (at most timeout plus 1 s, or plus 5 s while the hub finds out whether it has internet). One attempt without retries, stored like a scheduled result with trigger manual; the check's state and consecutive counters stay as the last cycle left them. A call while one is running returns 409 `check_run_in_progress`. A paused check is not probed and returns 409 `check_paused`. When ping is not permitted on this machine the answer is 409 `icmp_not_permitted`, no result is stored and config_error is set. When the hub has no internet, or no route out, the answer is 409 `hub_offline`, likewise.
+        Real probe from the hub, waits for the result (at most timeout plus 1 s, or plus 15 s while the hub finds out whether it has internet and can look up names). One attempt without retries, stored like a scheduled result with trigger manual; the check's state and consecutive counters stay as the last cycle left them. A call while one is running returns 409 `check_run_in_progress`. A paused check is not probed and returns 409 `check_paused`. When ping is not permitted on this machine the answer is 409 `icmp_not_permitted`, no result is stored and config_error is set. When the hub has no internet, or no route out, the answer is 409 `hub_offline`, likewise.
 
         Specific error codes: `check_run_in_progress`, `check_paused`, `icmp_not_permitted`, `hub_offline`.
       parameters:
@@ -6887,6 +6887,13 @@ components:
           - 'null'
           description: Set while the hub has no internet of its own. Outside checks and hosts are not judged then. RFC 3339 timestamp in
             UTC (suffix Z).
+          format: date-time
+        dns_failing_since:
+          type:
+          - string
+          - 'null'
+          description: Set while the hub cannot look up names although it has internet. Outside checks of a name are not judged then,
+            hosts and checks of an IP address are. Null while offline_since is set. RFC 3339 timestamp in UTC (suffix Z).
           format: date-time
         secrets:
           type: object

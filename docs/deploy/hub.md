@@ -259,6 +259,7 @@ What you see on the service:
 |---|---|---|
 | The hub or its machine is off | Down after the grace time | Nothing |
 | The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the hub has no internet, see [When the hub loses its internet](#when-the-hub-loses-its-internet). Messages about alerts raised meanwhile wait and go out when it is back |
+| The hub cannot look up names: its DNS fails while the line is there | Down after the grace time | A banner says so, see [When the hub cannot look up names](#when-the-hub-cannot-look-up-names) |
 | The hub runs but cannot do its job: full disk, read-only folder, a stuck part, a machine that keeps stalling | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
@@ -268,9 +269,9 @@ While the line is down nothing can reach you from the hub. The heartbeat is the 
 
 From 0.1.0 on.
 
-A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, the heartbeat first, then your notification channels, then other check targets. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
+A home router that stays up while the line is down would make every website and server outside your home look dead. So before the hub reports one, it asks whether it still has internet: it opens a connection to addresses you already gave it, of your heartbeat, your notification channels and your check targets, and starts with the one that answered last. It sends nothing over them. One answer is enough, and the alert goes out as always. A check that passes, a heartbeat, a message or the report of a server counts as an answer too.
 
-The hub has no internet when **two machines outside that answered until now fall silent together**, and nothing else outside answers. One silent machine is a dead machine, also when many sites are on it. An address that stopped answering while the internet was there is dead, and its silence says nothing later. When a name could not be looked up, the fault may be in the DNS of its domain, so the hub asks names of other domains. If it knows none that still worked, it asks the addresses that the names had before.
+The hub has no internet when **two machines outside that answered until now fall silent together**, and nothing else outside answers. The DNS of the hub counts as one of the two: when no name can be looked up and the only machine outside is silent, the line is cut. One silent machine alone is a dead machine, also when many sites are on it. An address that stopped answering while the internet was there is dead, and its silence says nothing later. It asks the addresses that your names had before, so a DNS that fails says nothing about the line, see [When the hub cannot look up names](#when-the-hub-cannot-look-up-names).
 
 Until something outside answers:
 
@@ -292,12 +293,41 @@ Its limits:
 - A server that reports over a VPN with a private address counts as local, except over Tailscale.
 - A service at home with a public name, reached through the router (hairpin NAT), can answer while the line is down, and looks like internet.
 - A device on your home network that reports from a public IPv6 address counts as outside, so it is not judged while the internet is out.
-- When everything the hub knows outside has a name under one domain and only the DNS fails, for example because it comes back later than the line, the hub cannot tell its own DNS from the DNS of that domain. It then judges those sites, and you get alerts that they cannot be looked up. A name under another domain, such as a heartbeat service, avoids this.
-- With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert. A heartbeat service outside your servers avoids this.
+- With one machine outside and nothing else to ask, a cut line looks like a dead machine, and you get its alert, unless your names are in two domains or more: then the DNS that fails with it tells the hub. The price is that when this one machine dies while only the DNS is out, its alert comes after the DNS is back. A **Host offline** rule of about a minute is too short for this and can still alert when the line is cut. A heartbeat service outside your servers avoids all of this.
 - Two machines outside that die within a few minutes of each other can look like a short cut first, until another one answers. Their alerts then come up to about 2 minutes later.
 - When everything the hub knows outside dies within a few minutes, that looks like a cut line. The banner shows and says so, and until one of them answers no alert about them is opened or sent, not even to a channel at home. This has no time limit. A channel outside that has worked before is one of the addresses the hub asks, so while it answers the alerts do go out. Alerts of your home network are not affected. The more independent addresses the hub knows, the less likely this is. A heartbeat helps most, because the hub calls it every minute; that a channel died shows only at the next message or question. An answered ping or the report of a Tailscale server is no proof by itself, because both can work without the internet. But the hub calls itself offline only while two machines outside are silent, so when they answer and at most one other is still silent, that one is dead and the outage is over. If two public machines die during one outage and only Tailscale servers are left, the hub keeps saying it has no internet until one of the two answers, and opens no alert about servers and sites outside: a Tailscale server at home would look the same while the line is still out. When a ping is all that is left, the hub sees the return at the next run of that check.
 - A server that is its own only witness over the other address family, such as ntfy with an IPv4 address only while the agent reports over IPv6, can hide its own death. A heartbeat service avoids this too.
-- A cut shorter than about 40 seconds can pass unnoticed. It is not in the event list then. It raises no alert by itself: a check that fails in it is tried once more. Only a check that alerts on its first failure can still do so, when cuts in quick succession hit all its tries.
+- A cut shorter than about 40 seconds can pass unnoticed. It is not in the event list then. It raises no alert by itself: a check that fails in it is tried once more, unless there is only one machine outside. Only a check that alerts on its first failure can still do so, when cuts in quick succession hit all its tries.
+
+## When the hub cannot look up names
+
+From 0.1.2 on.
+
+The line can be there while the DNS of the hub is not, for example when the resolver in your network stops. The hub notices when no name outside your network that worked until now can be looked up within 10 seconds, in two domains or more. A DNS that is only slow is not out. Until one of them can be looked up again:
+
+- checks of a name outside your network are not judged: no result is stored, their state and uptime stay, and no alert is opened. They run again within about half a minute after the DNS is back. A site that died meanwhile gets its alert then;
+- servers that report to the hub and checks of an IP address do not need names. They are judged as always, unless they are on the only machine outside that still answered: the alert about that one comes after the DNS is back, see the [limits above](#when-the-hub-loses-its-internet);
+- checks on your home network are judged as always too. When the resolver that fails also knows the names of your home network, a check such as `http://nas.lan/` cannot find its target and alerts. A check of the IP address does not;
+- a message to a channel with a name waits without using up a retry while that name cannot be looked up, and goes out within about a minute after it can. That is so for ntfy.sh or Telegram, for a channel at home whose name has gone as well, and when only the DNS of that channel fails. A channel whose name can be looked up, or that you gave as an IP address, gets its message at once;
+- your heartbeat service gets no call either, and reports the hub as down after its grace time;
+- the page shows a banner that says so, and the event list gets one line when it starts and one when it ends. From 3 minutes on you get one message about it afterwards, under the same rules as after an outage of the internet.
+
+What the hub asks stays small, also with many checks, so that a resolver with a limit does not shut the hub out. Pi-hole takes 1,000 questions a minute from one device by default:
+
+- a check whose name cannot be looked up while the hub knows that its DNS or its line is out is not tried a second time, and runs again after 5 to 10 minutes, or about 20 seconds after that ends;
+- to see whether the DNS is back, the hub looks up 4 names every 10 seconds. It looks up at most 16 names at once, also when it renews the addresses of your names once an hour;
+- the name of a channel or of the heartbeat that fails is asked for every 30 seconds. The name of a site is asked for by its own check only;
+- to see whether the line is there, the hub opens at most 8 connections in 10 seconds, and none while all is well.
+
+With 200 checks of names every minute that is about 400 questions a minute while all is well, and about 300 while the DNS is out. Only the first minute of an outage has more, because each check then still makes all its tries. A search domain in `/etc/resolv.conf` doubles the questions for a name that fails. With more than one name server there, each of them gets these questions.
+
+Its limits:
+
+- A check on your home network that redirects to a name outside is judged by its own name, so it fails and alerts while the DNS is out.
+- When only the DNS of one domain fails, the checks of its names fail and alert as usual. When every name the hub knows is under one domain, it cannot tell its own DNS from the DNS of that domain, and does the same. A name under another domain, such as a heartbeat service, avoids this.
+- When the DNS of two domains fails at the same time, for example because they share one provider, and the hub knows no other, it looks like the DNS of the hub, and those sites raise no alert until one of the two is back. That is so too when the first one failed long before.
+- A name that is still answered from a cache or from `/etc/hosts` counts as a DNS that works. Until the cache forgets it, a site whose name is already forgotten can be reported.
+- A message to a channel whose domain never comes back waits until you change or turn off the channel. Its last error is on the page of the channel.
 
 ## Disks of a server
 

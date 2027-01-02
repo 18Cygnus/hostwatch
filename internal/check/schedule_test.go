@@ -239,7 +239,7 @@ func TestFR_CHECK_02_C2_01_ThreeHundredChecksForAnHourStayInThePoolAndKeepTheirS
 		most = max(most, len(held))
 		for id, j := range held {
 			if w.Timers.Elapsed()-starts[id][len(starts[id])-1] >= time.Second {
-				w.finish(j, false, false, false)
+				w.finish(j, false, false, Result{})
 				delete(held, id)
 			}
 		}

@@ -25,6 +25,7 @@ const (
 	lateAfter   = 5 * time.Second
 	stuckAfter  = 5 * time.Second
 	recheck     = 20 * time.Second
+	lookupRest  = 5 * time.Minute
 )
 
 var (
@@ -227,23 +228,23 @@ func (s *Scheduler) idle() time.Duration {
 	return wait
 }
 
-func (s *Scheduler) probe(ctx context.Context, c storeconfig.Check, last bool) (result Result, doubtful bool) {
+func (s *Scheduler) probe(ctx context.Context, c storeconfig.Check, last bool) (result Result, excused, doubtful bool) {
 	began := s.Timers.Elapsed()
 	result = s.Probe(ctx, SpecOf(c))
+	last = last || result.Lookup && !s.Online()
 	if ctx.Err() != nil || !last || !result.Unanswered || s.Unreached == nil {
-		return result, false
+		return result, false, false
 	}
-	excused, doubtful := s.Unreached(began, netguard.HostOf(c.Target), result.Lookup)
-	if excused {
+	if excused, doubtful = s.Unreached(began, netguard.HostOf(c.Target), result.Lookup); excused {
 		result.Error, result.LatencyMS = HubOffline, nil
 	}
-	return result, doubtful && !excused
+	return result, excused, doubtful && !excused
 }
 
 func (s *Scheduler) work(ctx context.Context, j job) {
 	last := j.attempt >= j.check.Retries
-	result, doubtful := s.probe(ctx, j.check, last)
-	again := !result.OK && result.Error != ICMPNotPermitted && (!last || doubtful && j.attempt == j.check.Retries)
+	result, excused, doubtful := s.probe(ctx, j.check, last)
+	again := !excused && !result.OK && result.Error != ICMPNotPermitted && (!last || doubtful && j.attempt == j.check.Retries)
 	lost := false
 	if ctx.Err() == nil && !again {
 		_, err := s.record(ctx, j.check, result, false)
@@ -252,10 +253,10 @@ func (s *Scheduler) work(ctx context.Context, j job) {
 			s.report(ctx, "a check result was not stored", err, "check_id", j.check.ID)
 		}
 	}
-	s.finish(j, again, lost, result.Error == HubOffline)
+	s.finish(j, again, lost, result)
 }
 
-func (s *Scheduler) finish(j job, again, lost, excused bool) {
+func (s *Scheduler) finish(j job, again, lost bool, result Result) {
 	s.mu.Lock()
 	now := s.Timers.Elapsed()
 	s.workers, s.finished = s.workers-1, now
@@ -267,7 +268,11 @@ func (s *Scheduler) finish(j job, again, lost, excused bool) {
 			if sl.due += step; sl.due <= now {
 				sl.due += (now-sl.due)/step*step + step
 			}
-			sl.attempt, sl.ready, sl.lost, sl.excused = 0, sl.due, lost, excused
+			sl.attempt, sl.lost, sl.excused = 0, lost, result.Error == HubOffline
+			if sl.excused && result.Lookup {
+				sl.due = max(sl.due, now+lookupRest+s.Jitter(lookupRest))
+			}
+			sl.ready = sl.due
 		}
 	}
 	s.mu.Unlock()
@@ -306,7 +311,7 @@ func (s *Scheduler) RunNow(id string) (row storemetrics.CheckResult, err error) 
 	if c.PausedAt != nil {
 		return row, ErrPaused
 	}
-	result, _ := s.probe(s.ctx, c, true)
+	result, _, _ := s.probe(s.ctx, c, true)
 	if s.ctx.Err() != nil {
 		return row, ErrStopped
 	}
