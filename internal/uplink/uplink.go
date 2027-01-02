@@ -127,6 +127,7 @@ type Uplink struct {
 	mute          bool
 	muteAt        time.Duration
 	nameless      bool
+	lostAt        int64
 	namedAt       time.Duration
 	looked        map[string]look
 	turned        map[string]time.Duration
@@ -995,6 +996,9 @@ func (u *Uplink) names(gone bool) {
 	}
 	u.nameless = gone
 	now := u.Clock.Now()
+	if gone {
+		u.lostAt = now.Unix()
+	}
 	u.record(storemetrics.NamesOutage, gone, func(o *storemetrics.Outage) string {
 		if gone {
 			begin(o, now.Unix())
@@ -1002,6 +1006,9 @@ func (u *Uplink) names(gone bool) {
 				return "The hub cannot look up names, " + strconv.Itoa(o.Times) + " times so far"
 			}
 			return "The hub cannot look up names"
+		}
+		if o.Cut == 0 {
+			begin(o, u.lostAt)
 		}
 		lasted := max(0, now.Sub(time.Unix(o.Cut, 0))).Truncate(time.Second)
 		end(o, now, lasted)

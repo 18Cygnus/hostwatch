@@ -892,6 +892,55 @@ func TestFR_HUB_05_ARY156_NamesThatFlapKeepOneLine(t *testing.T) {
 	})
 }
 
+func TestFR_HUB_05_ARY156_TheOneLineKeepsItsCountAndLength(t *testing.T) {
+	refuse := func(r *rig, t *testing.T, statement string) {
+		if err := r.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			_, err := tx.Exec(statement)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		lost func(t *testing.T, r *rig)
+		want string
+	}{
+		"over a restart": {func(t *testing.T, r *rig) {
+			r.fails("site.test", true)
+			time.Sleep(time.Hour)
+			r.build()
+			r.up("203.0.113.1:443", "203.0.113.2:443", other)
+		}, "ok The hub could not look up names 2 times, 1h 2m in all"},
+		"when the start was not stored": {func(t *testing.T, r *rig) {
+			refuse(r, t, "CREATE TRIGGER full BEFORE INSERT ON hub_events BEGIN SELECT RAISE(ABORT, 'full'); END")
+			r.fails("site.test", true)
+			refuse(r, t, "DROP TRIGGER full")
+		}, "ok The hub could not look up names 2 times, 2m in all"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			inBubble(t, func(t *testing.T, r *rig) {
+				names := maps.Clone(r.wire.names)
+				r.up("203.0.113.1:443", "203.0.113.2:443", other)
+				find := func() {
+					maps.Copy(r.wire.names, names)
+					time.Sleep(time.Minute)
+					r.tick(t.Context())
+				}
+				clear(r.wire.names)
+				r.fails("site.test", true)
+				find()
+				clear(r.wire.names)
+				c.lost(t, r)
+				find()
+				got := r.history()
+				if _, text, _ := strings.Cut(got[len(got)-1], " "); len(got) != 2 || text != c.want {
+					t.Errorf("history %q, want %q last", got, c.want)
+				}
+			})
+		})
+	}
+}
+
 func TestFR_HUB_05_ARY152_TheOneThatAnsweredLastIsAskedFirst(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		now := time.Now().Unix()
