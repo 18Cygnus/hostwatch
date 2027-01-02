@@ -205,6 +205,23 @@ pub fn mix(over: Color, share: f32, under: Color) -> Color {
     }
 }
 
+pub fn cover(under: Color, over: Color) -> Color {
+    let a = over.a + under.a * (1.0 - over.a);
+    let channel = |top: f32, bottom: f32| {
+        let (top, bottom) = (srgb_encode(top), srgb_encode(bottom));
+        srgb_decode((top * over.a + bottom * under.a * (1.0 - over.a)) / a)
+    };
+    if a == 0.0 {
+        return Color::TRANSPARENT;
+    }
+    Color {
+        r: channel(over.r, under.r),
+        g: channel(over.g, under.g),
+        b: channel(over.b, under.b),
+        a,
+    }
+}
+
 pub fn drop(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
     Shadow {
         x,

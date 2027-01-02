@@ -1,3 +1,5 @@
+pub mod blocks;
+pub mod controls;
 pub mod icons;
 pub mod motion;
 pub mod text;
@@ -27,6 +29,7 @@ pub fn page<S: 'static>(t: &Theme, cx: &mut Cx<S>) -> El {
     cx.focus_ring(2.0, 2.0, t.accent);
     cx.press_cursor(Cursor::Pointer);
     cx.disabled_cursor(Cursor::NotAllowed);
+    cx.help_look(controls::tooltip(t));
     cx.press_on_return();
     cx.tab_into_view();
     col().w_full().h_full().fill(t.bg)

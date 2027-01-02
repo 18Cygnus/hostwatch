@@ -1,18 +1,61 @@
+mod blocks;
+mod controls;
 mod foundations;
+mod states;
 
+use hw_kit::blocks::Copied;
 use hw_kit::text::{self, caps};
 use hw_kit::{Mode, Scheme, Theme};
-use rune::{AppSpec, Cx, El, ScrollSpec, col};
+use rune::{AppSpec, Cx, El, ScrollSpec, TextEdit, col};
+use rune_headless::table::SortDir;
 
 pub struct Gallery {
     scheme: Scheme,
     mode: Mode,
     part: Option<String>,
+    range: usize,
+    tab: usize,
+    filter: usize,
+    on: bool,
+    ticked: bool,
+    busy: bool,
+    copied: Copied,
+    opened: Option<usize>,
+    sort: (&'static str, SortDir),
+    rows: usize,
+    name: TextEdit,
+    address: TextEdit,
+    password: TextEdit,
+    wrong: TextEdit,
+    fixed: TextEdit,
+}
+
+impl Gallery {
+    fn sort_by(&mut self, column: &'static str) {
+        self.sort = match self.sort {
+            (key, way) if key == column => (key, way.flip()),
+            _ => (column, SortDir::Descending),
+        };
+    }
 }
 
 type Draw = fn(&Gallery, &Theme) -> El;
 
 const PARTS: &[(&str, Draw)] = &[
+    ("buttons", controls::buttons),
+    ("pills", controls::pills),
+    ("toggles", controls::toggles),
+    ("small", controls::small),
+    ("fields", controls::fields),
+    ("heads", blocks::heads),
+    ("cards", blocks::cards),
+    ("strip", blocks::strip),
+    ("list", blocks::lists),
+    ("table", blocks::hosts),
+    ("messages", blocks::messages),
+    ("empty", blocks::empties),
+    ("skeletons", blocks::skeletons),
+    ("copy", blocks::copies),
     ("colours", foundations::colours),
     ("text", foundations::text_styles),
     ("icons", foundations::icon_set),
@@ -68,9 +111,28 @@ fn start() -> Gallery {
         scheme,
         mode: if light { Mode::Light } else { Mode::Dark },
         part,
+        range: 1,
+        tab: 0,
+        filter: 0,
+        on: true,
+        ticked: true,
+        busy: false,
+        copied: Copied::No,
+        opened: Some(0),
+        sort: ("cpu", SortDir::Descending),
+        rows: value_of("--rows").map_or(8, |rows| rows.parse().unwrap()),
+        name: TextEdit::new("Ada Lovelace"),
+        address: TextEdit::new(""),
+        password: TextEdit::new("correct horse"),
+        wrong: TextEdit::new("ada@example"),
+        fixed: TextEdit::new("admin"),
     }
 }
 
 fn main() {
-    hw_kit::app(AppSpec::new("hw-kit", (1280.0, 800.0), start, view)).run();
+    let app = hw_kit::app(AppSpec::new("hw-kit", (1280.0, 800.0), start, view));
+    match value_of("--states") {
+        Some(file) => states::draw(app, file),
+        None => app.run(),
+    }
 }

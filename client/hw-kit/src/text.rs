@@ -1,4 +1,4 @@
-use rune::{Color, El, TextCase, TextStyle, text};
+use rune::{Color, El, TextCase, TextStyle, TextWrap, text};
 
 pub const SANS: &str = "Geist";
 pub const MONO: &str = "JetBrains Mono";
@@ -114,6 +114,13 @@ pub static ALL: &[(&str, TextStyle)] = &[
 
 pub fn say(content: impl Into<String>, style: TextStyle, color: Color) -> El {
     text(content.into()).font(style).color(color)
+}
+
+pub fn prose(content: impl Into<String>, style: TextStyle, color: Color) -> El {
+    say(content, style, color)
+        .wrap_anywhere()
+        .text_wrap(TextWrap::Pretty)
+        .min_w(0.0)
 }
 
 pub fn caps(content: impl Into<String>, style: TextStyle, color: Color) -> El {
