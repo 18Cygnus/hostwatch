@@ -84,7 +84,7 @@ fn swatches(t: &Theme) -> El {
 pub fn text_styles(_: &Gallery, t: &Theme) -> El {
     wrap().children(text::ALL.iter().map(|(name, style)| {
         let sample = match *name {
-            "STAT" | "READING" => "84.2%",
+            "STAT" | "READING" | "PERCENT" | "RULE_TITLE" | "HOST_TITLE" => "84.2%",
             _ => "web-1 · 84.2% in 3 min",
         };
         col()

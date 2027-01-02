@@ -59,7 +59,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument.
 - The network, the token and the threads belong in `hw-core`, which does not know Rune. `unsafe` is forbidden in the whole workspace.
 - `desktop` and `hw-kit` are the only crates that know Rune. `desktop` has one module per screen in `screens`.
-- `hw-kit` holds the look: colours, text styles, icons, controls and blocks. It knows nothing of hosts or incidents, and a screen names no colour, size or font of its own. Its tests read `web/static` and fail when a value there differs. `cargo run -p hw-kit --example gallery` shows every part; `-- --part text --light --scheme github --snap text.png` draws one to a file.
+- `hw-kit` holds the look: colours, text styles, icons, controls and blocks. It knows nothing of hosts or incidents, and a screen names no colour, size or font of its own. Its tests compare it with `web/static` and with what Chromium computes, recorded in `hw-kit/tests/browser` by `collect.mjs` while `make play` runs. `cargo run -p hw-kit --example gallery` shows every part; `-- --part text --light --scheme github --snap text.png` draws one to a file.
 - `hw-lab` is never released. `cargo run -p hw-lab -- hub [VERSION | latest | main | PATH]` starts a hub with sample data on Linux and prints its address and a token. The tests start 0.1.1 and the latest release, never only `main`.
 - Rune is pinned to one commit in `client/Cargo.toml`, and `rust-toolchain.toml` follows the version that commit asks for.
 

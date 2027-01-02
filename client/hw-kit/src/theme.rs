@@ -157,41 +157,51 @@ impl Theme {
         }
     }
 
-    pub fn card(&self, el: El) -> El {
+    pub fn card_shadows(&self) -> Vec<Shadow> {
         match self.mode {
-            Mode::Dark => el
-                .box_shadow(inset(0.0, 1.0, 0.0, Color::WHITE.alpha(0.03)))
-                .border(1.0, self.line),
-            Mode::Light => el
-                .box_shadow(ring(1.0, self.line))
-                .box_shadow(drop(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.04)))
-                .box_shadow(drop(0.0, 8.0, 20.0, -12.0, Color::BLACK.alpha(0.14))),
+            Mode::Dark => vec![
+                Shadow {
+                    spread: 1.0,
+                    ..inset(0.0, 0.0, 0.0, self.line)
+                },
+                inset(0.0, 1.0, 0.0, Color::WHITE.alpha(0.03)),
+            ],
+            Mode::Light => vec![
+                ring(1.0, self.line),
+                drop(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.04)),
+                drop(0.0, 8.0, 20.0, -12.0, Color::BLACK.alpha(0.14)),
+            ],
         }
     }
 
-    pub fn raised(&self, el: El) -> El {
-        el.box_shadow(drop(-3.0, -3.0, 8.0, 0.0, self.neu_hi))
-            .box_shadow(drop(4.0, 4.0, 10.0, 0.0, self.neu_lo))
-            .box_shadow(inset(1.0, 1.0, 0.0, self.neu_edge))
+    pub fn raised_shadows(&self) -> Vec<Shadow> {
+        vec![
+            drop(-3.0, -3.0, 8.0, 0.0, self.neu_hi),
+            drop(4.0, 4.0, 10.0, 0.0, self.neu_lo),
+            inset(1.0, 1.0, 0.0, self.neu_edge),
+        ]
     }
 
-    pub fn groove(&self, el: El) -> El {
-        el.box_shadow(inset(2.0, 2.0, 4.0, self.neu_lo))
-            .box_shadow(inset(-2.0, -2.0, 4.0, self.neu_hi))
+    pub fn groove_shadows(&self) -> Vec<Shadow> {
+        vec![
+            inset(2.0, 2.0, 4.0, self.neu_lo),
+            inset(-2.0, -2.0, 4.0, self.neu_hi),
+        ]
     }
 
-    pub fn popover(&self, el: El) -> El {
+    pub fn popover_shadows(&self) -> Vec<Shadow> {
         match self.mode {
-            Mode::Dark => el.box_shadow(drop(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.6))),
-            Mode::Light => el.box_shadow(ring(1.0, self.line)).box_shadow(drop(
-                0.0,
-                10.0,
-                30.0,
-                -12.0,
-                Color::BLACK.alpha(0.18),
-            )),
+            Mode::Dark => vec![drop(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.6))],
+            Mode::Light => vec![
+                ring(1.0, self.line),
+                drop(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.18)),
+            ],
         }
     }
+}
+
+pub fn lift(el: El, shadows: Vec<Shadow>) -> El {
+    shadows.into_iter().fold(el, El::box_shadow)
 }
 
 pub fn mix(over: Color, share: f32, under: Color) -> Color {

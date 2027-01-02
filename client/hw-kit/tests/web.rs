@@ -1,13 +1,16 @@
 use std::collections::BTreeMap;
 
+use hw_kit::icons::Severity;
 use hw_kit::text::{self, MONO, SANS};
 use hw_kit::theme::mix;
 use hw_kit::{Mode, Scheme, Theme, icons};
-use rune::{Color, TextStyle};
+use rune::{Color, Family, TextStyle};
 
 const SCHEMES: &str = include_str!("../../../web/static/css/schemes.css");
 const CSS: &str = include_str!("../../../web/static/css/app.css");
 const HELPERS: &str = include_str!("../../../web/static/js/02-helpers.js");
+const BACKUPS: &str = include_str!("../../../web/static/js/31-backups.js");
+const UPTIME: &str = include_str!("../../../web/static/js/29-uptime-hub.js");
 const LOGO: &str = include_str!("../../../web/static/js/05-theme.js");
 
 type Variables = BTreeMap<String, String>;
@@ -177,100 +180,156 @@ fn every_colour_equals_the_web_in_all_colourways_and_both_modes() {
     }
 }
 
-struct Written {
-    size: f32,
-    weight: f32,
-    tracking: f32,
-    line_height: f32,
-    mono: bool,
+const TEXT: &str = include_str!("browser/text.txt");
+const SIZES: &str = include_str!("browser/sizes.txt");
+const THEMES: &str = include_str!("browser/themes.txt");
+
+fn near(ours: f32, browser: f32, within: f32, what: &str) {
+    assert!(
+        (ours - browser).abs() <= within,
+        "{what}: {ours} is not {browser}"
+    );
 }
 
-fn em(value: &str, size: f32) -> f32 {
-    match value.strip_suffix("em") {
-        Some(share) => share.parse::<f32>().unwrap() * size,
-        None => value.parse().unwrap(),
-    }
-}
-
-fn written(selector: &str, mono: bool) -> Written {
-    let found: BTreeMap<&str, &str> = declarations(rule(CSS, selector)).collect();
-    let pixels = |value: &str| value.strip_suffix("px").map(|n| n.parse::<f32>().unwrap());
-    let size = found.get("font-size").map_or(13.0, |v| pixels(v).unwrap());
-    let (ascent, descent) = if mono { (1.02, 0.3) } else { (1.005, 0.295) };
-    Written {
-        size,
-        weight: found
-            .get("font-weight")
-            .map_or(400.0, |v| v.parse().unwrap()),
-        tracking: found.get("letter-spacing").map_or(-0.065, |v| em(v, size)),
-        line_height: found
-            .get("line-height")
-            .map_or((size * ascent).round() + (size * descent).round(), |v| {
-                pixels(v).unwrap_or_else(|| v.parse::<f32>().unwrap() * size)
-            }),
-        mono,
-    }
+fn style(name: &str) -> TextStyle {
+    let found = text::ALL.iter().find(|(known, _)| *known == name);
+    found.unwrap_or_else(|| panic!("no style {name}")).1
 }
 
 #[test]
-fn every_named_text_style_equals_the_web_rule_it_stands_for() {
-    let rules: &[(TextStyle, &str, bool)] = &[
-        (text::CAPS, ".sec", false),
-        (text::CAPS_STRONG, ".apre-h", false),
-        (text::KEY, ".kbd", true),
-        (text::GROUP_CAPS, ".msel-grp", false),
-        (text::TINY, ".brand small", false),
-        (text::TINY_MEDIUM, ".hostchip", false),
-        (text::TINY_STRONG, ".nav-i .badge", false),
-        (text::META, ".tabs .c", false),
-        (text::CODE, ".m-code", true),
-        (text::SMALL, ".m-note", false),
-        (text::SMALL_MEDIUM, ".chip", false),
-        (text::HINT, ".card .hint", false),
-        (text::ALERT, ".m-warn", false),
-        (text::CONTROL_MEDIUM, ".seg button", false),
-        (text::HEADING, "h3", false),
-        (text::LEAD, ".empty-card p", false),
-        (text::BRAND, ".brand b", false),
-        (text::DIALOG_TITLE, ".m-head h2", false),
-        (text::EMPTY_TITLE, ".empty-card h2", false),
-        (text::DETAIL_TITLE, ".udet h2", false),
-        (text::PAGE_TITLE, ".set-head h1", false),
-        (text::HOST_TITLE, ".title h1", false),
-        (text::STAT, ".stat .v", true),
-        (text::READING, ".card .val", true),
-    ];
-    for (style, selector, mono) in rules {
-        let web = written(selector, *mono);
-        let near = |ours: f32, theirs: f32, what: &str| {
-            assert!(
-                (ours - theirs).abs() < 1e-3,
-                "{selector} {what}: {ours} is not {theirs}"
-            );
+fn every_text_style_equals_what_the_browser_computes() {
+    let mut seen = Vec::new();
+    for line in TEXT.lines() {
+        let [name, selector, values] = *line.split('|').collect::<Vec<_>>() else {
+            panic!("{line}");
         };
-        near(style.size, web.size, "size");
-        near(style.weight, web.weight, "weight");
-        near(style.tracking, web.tracking, "letter spacing");
-        if *selector != ".m-note" {
-            near(style.line_height, web.line_height, "line height");
+        let ours = match name.split_once(' ') {
+            Some(("control", name)) => text::control(style(name)),
+            Some(("flowing", name)) => text::flowing(style(name)),
+            Some(("code", name)) => text::code(style(name)),
+            Some(_) => panic!("{line}"),
+            None => {
+                seen.push(name);
+                style(name)
+            }
+        };
+        let values: Vec<&str> = values.split(' ').collect();
+        let number = |at: usize| values[at].parse::<f32>().unwrap();
+        let what = |part: &str| format!("{name}, {selector}, {part}");
+        near(ours.size, number(1), 1e-3, &what("size"));
+        near(ours.weight, number(2), 0.0, &what("weight"));
+        near(ours.tracking, number(3), 1e-3, &what("letter spacing"));
+        if !name.starts_with("code ") {
+            near(ours.line_height, number(4), 1e-3, &what("line height"));
         }
-        assert_eq!(style.family == rune::Family::Mono, web.mono, "{selector}");
+        assert_eq!(ours.family == Family::Mono, values[0] == "mono", "{line}");
+        if values[5] == "tnum" && !name.contains(' ') && name != "META_MEDIUM" {
+            assert!(ours.features.contains("tnum"), "{line}");
+        }
     }
+    let all: Vec<&str> = text::ALL.iter().map(|(name, _)| *name).collect();
+    assert_eq!(seen, all);
+    assert_eq!(text::num(text::BODY).features, "'tnum' 1");
 }
 
 #[test]
-fn every_text_size_of_the_desktop_web_has_a_name() {
-    const PHONE_OR_TOUCH: [&str; 3] = ["16", "22", "9.5"];
-    let sizes: Vec<String> = text::ALL.iter().map(|(_, s)| s.size.to_string()).collect();
-    for (at, _) in CSS.match_indices("font-size:") {
-        let value = &CSS[at + 10..];
-        let Some(value) = value[..value.find([';', '}', '!']).unwrap()].strip_suffix("px") else {
-            continue;
-        };
-        assert!(
-            PHONE_OR_TOUCH.contains(&value) || sizes.iter().any(|size| size == value),
-            "no name for {value}px"
-        );
+fn every_size_and_weight_on_a_desktop_screen_has_a_name() {
+    let heaviest = 600.0;
+    for line in SIZES.lines() {
+        let values: Vec<&str> = line.split(' ').collect();
+        let size: f32 = values[1].parse().unwrap();
+        let weight = values[2].parse::<f32>().unwrap().min(heaviest);
+        let named = text::ALL.iter().any(|(_, style)| {
+            let is = |ours: f32| (ours - size).abs() < 1e-3;
+            style.weight == weight && (is(style.size) || is(text::code(*style).size))
+        });
+        assert!(named, "no name for {line}");
+    }
+}
+
+fn numbers(words: &[&str]) -> Vec<f32> {
+    words.iter().map(|word| word.parse().unwrap()).collect()
+}
+
+fn same_colour(ours: Color, browser: &[f32], what: &str) {
+    let encode = rune::color::srgb_encode;
+    let ours = [encode(ours.r), encode(ours.g), encode(ours.b), ours.a];
+    for (ours, browser) in ours.iter().zip(browser) {
+        near(*ours, *browser, 2e-4, what);
+    }
+}
+
+fn between(stops: &[(f32, Color)], at: f32) -> [f32; 3] {
+    let after = stops.iter().position(|(stop, _)| *stop >= at).unwrap();
+    let ((from, a), (to, b)) = (stops[after - 1], stops[after]);
+    let share = (at - from) / (to - from);
+    let encode = rune::color::srgb_encode;
+    let lane = |a: f32, b: f32| (encode(a) + (encode(b) - encode(a)) * share) * 255.0;
+    [lane(a.r, b.r), lane(a.g, b.g), lane(a.b, b.b)]
+}
+
+#[test]
+fn every_theme_paints_what_the_browser_paints() {
+    let themes: Vec<&str> = THEMES.split("theme ").skip(1).collect();
+    assert_eq!(themes.len(), Scheme::ALL.len() * 2);
+    for theme in themes {
+        let mut lines = theme.lines();
+        let id = lines.next().unwrap();
+        let (scheme, mode) = id.split_once(' ').unwrap();
+        let scheme = Scheme::ALL.into_iter().find(|s| s.id() == scheme).unwrap();
+        let mode = [Mode::Light, Mode::Dark]
+            .into_iter()
+            .find(|m| mode_id(*m) == mode)
+            .unwrap();
+        let t = Theme::new(scheme, mode);
+        let (colours, stops) = (named(&t), icons::logo_stops(&t));
+        let mut shadows = Vec::new();
+        for line in lines {
+            let what = format!("{id}: {line}");
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[0] {
+                "colour" => {
+                    let found = colours.iter().find(|(name, _)| *name == words[1]);
+                    same_colour(found.unwrap().1, &numbers(&words[2..]), &what);
+                }
+                "severity" => {
+                    let severity = match words[1] {
+                        "ok" => Severity::Ok,
+                        "warn" => Severity::Warn,
+                        _ => Severity::Crit,
+                    };
+                    assert_eq!(severity.icon().name, words[1]);
+                    same_colour(severity.color(&t), &numbers(&words[2..]), &what);
+                }
+                "shadow" => shadows.push((words, what)),
+                "logo" if words[1] == "angle" => {
+                    near(icons::LOGO_ANGLE, numbers(&words[2..])[0], 0.0, &what);
+                }
+                _ => {
+                    let at = (numbers(&words[1..2])[0] + 0.5) / 101.0;
+                    let browser = numbers(&words[2..]);
+                    for (ours, browser) in between(&stops, at).iter().zip(browser) {
+                        near(*ours, browser, 1.5, &what);
+                    }
+                }
+            }
+        }
+        for (name, ours) in [
+            ("card", t.card_shadows()),
+            ("raised", t.raised_shadows()),
+            ("groove", t.groove_shadows()),
+            ("popover", t.popover_shadows()),
+        ] {
+            let layers: Vec<_> = shadows.iter().filter(|(w, _)| w[1] == name).collect();
+            assert_eq!(layers.len(), ours.len(), "{id} {name}");
+            for (ours, (words, what)) in ours.iter().zip(layers) {
+                let browser = numbers(&words[2..6]);
+                let shape = [ours.x, ours.y, ours.blur, ours.spread];
+                assert_eq!(shape.as_slice(), browser, "{what}");
+                assert_eq!(ours.inset, words[6] == "inset", "{what}");
+                same_colour(ours.color, &numbers(&words[7..]), what);
+            }
+        }
     }
 }
 
@@ -279,6 +338,8 @@ fn every_icon_equals_the_drawing_of_the_web() {
     let drawing = |name: &str| {
         let key = match name {
             "warn" | "crit" | "ok" => format!("\n  {name}:html`<svg class"),
+            "waiting" => return BACKUPS.to_owned(),
+            "unset" => return UPTIME.to_owned(),
             _ => format!("\n  {name}: "),
         };
         let entry = &HELPERS[HELPERS.find(&key).unwrap_or_else(|| panic!("{name}")) + 1..];
@@ -308,10 +369,14 @@ fn every_icon_equals_the_drawing_of_the_web() {
         &HELPERS[HELPERS.find("const I = {").unwrap()..HELPERS.find("\n};\nconst ICON").unwrap()];
     let small_copies = 2;
     let severities = 3;
+    let dashed = 2;
     assert_eq!(
-        set.lines().count() - 1 - small_copies + severities,
+        set.lines().count() - 1 - small_copies + severities + dashed,
         icons::ALL.len()
     );
+    let scale = LOGO.split("const LOGO = {k:").nth(1).unwrap();
+    let scale = &scale[..scale.find(',').unwrap()];
+    assert!(icons::MARK.body.contains(&format!("scale({scale})")));
     for mark in [icons::MARK.body, icons::MARK_SMALL.body] {
         let path = mark.split(" d=\"").nth(1).unwrap();
         assert!(LOGO.contains(&path[..path.find('"').unwrap()]));
