@@ -337,8 +337,8 @@ const WITHHELD = {
   hub_stalling: 'The hub has stalled several times in a row, or its clock has jumped, so a server that goes down may not be reported.',
 };
 const UNTIL = {
-  restarted_repeatedly: 'it has run for 7 minutes without another restart',
-  hub_stalling: 'it has run for 7 minutes without a stall',
+  restarted_repeatedly: 'it has run for 5 to 7 minutes without another restart',
+  hub_stalling: 'it has run for 5 to 7 minutes without a stall',
 };
 
 function systemBanners({phase, hub, me, settings, offset, connection}){
