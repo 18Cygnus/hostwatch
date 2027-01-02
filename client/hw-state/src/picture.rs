@@ -86,6 +86,12 @@ impl Data {
                     _ => old?.$field.clone(),
                 }
             };
+            ($read:expr, $kind:ident, $field:ident, or_empty) => {
+                match got.remove(&$read) {
+                    Some(Answer::$kind(new)) => kept(old.map(|old| &old.$field), new),
+                    _ => old.map(|old| old.$field.clone()).unwrap_or_default(),
+                }
+            };
         }
         let mut active =
             |status, old: Option<&Arc<Incidents>>| match got.remove(&Read::Active(status)) {
@@ -108,10 +114,6 @@ impl Data {
             }
             _ => old?.hosts.clone(),
         };
-        let checks = match got.remove(&Read::Checks { host: None }) {
-            Some(Answer::Checks(new)) => kept(old.map(|old| &old.checks), new),
-            _ => old.map(|old| old.checks.clone()).unwrap_or_default(),
-        };
         Some(Self {
             me: part!(Read::Me, Me, me),
             hub: part!(Read::Hub, Hub, hub),
@@ -121,9 +123,9 @@ impl Data {
             counts: part!(Read::Counts { group: None }, Counts, counts),
             open,
             acknowledged,
-            silences: part!(Read::Silences, Silences, silences),
-            windows: part!(Read::Windows, Windows, windows),
-            checks,
+            silences: part!(Read::Silences, Silences, silences, or_empty),
+            windows: part!(Read::Windows, Windows, windows, or_empty),
+            checks: part!(Read::Checks { host: None }, Checks, checks, or_empty),
             results: old.map(|old| old.results.clone()).unwrap_or_default(),
         })
     }

@@ -22,11 +22,11 @@ use crate::{
 const GRACE: u64 = 3_000;
 const POLLING_AFTER: u64 = 60_000;
 const POLL: u64 = 5_000;
-const ASK_AGAIN: u64 = 30_000;
+const ASK_AGAIN: u64 = 300_000;
 const RENEW: u64 = 30 * 60_000;
 const GATHER: u64 = 200;
 const GREETING: u64 = 100;
-const UNANSWERED: u64 = 10_000;
+const CATCH_UP: u64 = 10_000;
 const GIVE_UP: u64 = 30_000;
 const NO_FIRST_BYTE: u64 = 10_000;
 const IDLE: u64 = 45_000;
@@ -177,7 +177,8 @@ pub struct State {
     heard: Option<u64>,
     contact: u64,
     fresh: u64,
-    unanswered: Option<u64>,
+    old_at: Option<u64>,
+    missed: bool,
     wanted: BTreeSet<Read>,
     round: Option<BTreeMap<Read, Answer>>,
     held: Vec<(Option<u64>, Happened)>,
@@ -316,7 +317,7 @@ impl State {
         }
         self.out.push(Effect::DropConnections);
         self.heard = None;
-        self.unanswered = None;
+        self.old_at = Some(self.now);
         self.retry();
     }
 
@@ -334,6 +335,7 @@ impl State {
     }
 
     fn forget(&mut self) {
+        self.take_back_the_end();
         self.drop_reads(|_| true);
         for id in mem::take(&mut self.writes).into_keys() {
             self.out.push(Effect::Cancel { id });
@@ -351,7 +353,7 @@ impl State {
             }),
             clock: self.clock,
             now: self.now,
-            contact: self.now,
+            contact: self.contact,
             next_id: self.next_id,
             stream: Stream {
                 conn: self.stream.conn,
@@ -364,8 +366,16 @@ impl State {
         };
     }
 
+    fn take_back_the_end(&mut self) {
+        if self.phase == Phase::SessionEnded {
+            self.out.push(Effect::Withdraw(Subject::SessionEnded));
+        }
+    }
+
     fn enter(&mut self) {
+        self.take_back_the_end();
         self.phase = Phase::In;
+        self.old_at = Some(self.now);
         self.reachable = true;
         self.was_greeted = false;
         self.down = None;
@@ -376,6 +386,9 @@ impl State {
     }
 
     fn end(&mut self, phase: Phase) {
+        if phase == Phase::SessionEnded && self.phase != phase {
+            self.out.push(Effect::Notify(Notice::SessionEnded));
+        }
         self.phase = phase;
         self.drop_reads(|_| true);
         self.close_stream();
@@ -386,7 +399,6 @@ impl State {
         self.held.clear();
         self.wanted.clear();
         self.seen.clear();
-        self.unanswered = None;
         self.timers.clear();
         self.after(Timer::Poll, ASK_AGAIN);
     }
@@ -485,6 +497,8 @@ impl State {
             self.after(Timer::Renew, RENEW);
         }
         self.round = Some(BTreeMap::new());
+        self.missed = false;
+        self.old_at.get_or_insert(self.now + CATCH_UP);
         for part in parts {
             self.ask(Owner::Round, part);
         }
@@ -505,7 +519,6 @@ impl State {
     fn send(&mut self, fetch: Fetch, cursor: Option<&str>) {
         self.next_id += 1;
         let (id, path) = (self.next_id, fetch.read.path(cursor));
-        self.unanswered.get_or_insert(self.now);
         self.fetches.insert(
             id,
             Fetch {
@@ -519,9 +532,6 @@ impl State {
     fn drop_reads(&mut self, of: impl Fn(Owner) -> bool) {
         let gone = self.fetches.extract_if(.., |_, fetch| of(fetch.owner));
         self.out.extend(gone.map(|(id, _)| Effect::Cancel { id }));
-        if self.fetches.is_empty() && self.picture.error.is_none() {
-            self.unanswered = None;
-        }
     }
 
     fn answered(&mut self, id: u32, reply: Result<Reply, Lost>) {
@@ -535,9 +545,6 @@ impl State {
             Ok(reply) => reply,
             Err(lost) => return self.failed(fetch, lost.into()),
         };
-        if reply.status != 429 && reply.status < 502 {
-            self.unanswered = None;
-        }
         self.contacted();
         match reply.status {
             401 if fetch.read == Read::Me || fetch.owner == Owner::Doubt => {
@@ -585,13 +592,7 @@ impl State {
                 }
                 let round = self.round.get_or_insert_default();
                 round.insert(fetch.read, answer);
-                if !self
-                    .fetches
-                    .values()
-                    .any(|fetch| fetch.owner == Owner::Round)
-                {
-                    self.land();
-                }
+                self.land();
             }
         }
     }
@@ -612,23 +613,32 @@ impl State {
                 self.after(Timer::Old, POLL);
             }
             Owner::Round => {
-                let done = self.round.take().unwrap_or_default();
-                self.wanted.extend(done.into_keys().chain([fetch.read]));
-                let rest = self
-                    .fetches
-                    .values()
-                    .filter(|other| other.owner == Owner::Round);
-                self.wanted.extend(rest.map(|other| other.read.clone()));
+                self.missed = true;
+                self.wanted.insert(fetch.read);
                 self.reachable = !failure.unreachable();
+                if !self.reachable {
+                    let rest = self
+                        .fetches
+                        .values()
+                        .filter(|other| other.owner == Owner::Round);
+                    self.wanted.extend(rest.map(|other| other.read.clone()));
+                    self.drop_reads(|owner| owner == Owner::Round);
+                }
                 self.edit().error = Some(failure);
-                self.drop_reads(|owner| owner == Owner::Round);
                 self.after(Timer::Poll, POLL);
-                self.release();
+                self.land();
             }
         }
     }
 
     fn land(&mut self) {
+        if self
+            .fetches
+            .values()
+            .any(|fetch| fetch.owner == Owner::Round)
+        {
+            return;
+        }
         let mut got = self.round.take().unwrap_or_default();
         let old = self.picture.data.clone();
         let (read_windows, read_incidents) = (
@@ -640,6 +650,10 @@ impl State {
         }
         let with_checks = got.contains_key(&Read::Checks { host: None });
         let Some(data) = Data::merged(old.as_ref(), &mut got) else {
+            if self.missed {
+                self.wanted.extend(everything());
+                return self.release();
+            }
             return self.restart_round();
         };
         if read_incidents {
@@ -667,12 +681,15 @@ impl State {
             _ => None,
         };
         let moved = old.as_ref().is_some_and(|old| status(old) != status(&data));
-        let picture = self.edit();
-        picture.data = Some(data);
-        picture.error = None;
-        self.freshen();
-        let was_gone = !mem::replace(&mut self.reachable, true);
-        if was_gone && self.timers.contains_key(&Timer::Reconnect) {
+        self.edit().data = Some(data);
+        let was_gone = !self.reachable;
+        if !self.missed {
+            self.edit().error = None;
+            self.reachable = true;
+            self.old_at = None;
+            self.freshen();
+        }
+        if was_gone && self.reachable && self.timers.contains_key(&Timer::Reconnect) {
             self.open_stream();
         }
         self.release();
@@ -690,7 +707,7 @@ impl State {
         if changed_internet {
             self.want_soon([Read::Events, Read::Hosts]);
         }
-        if !self.timers.contains_key(&Timer::Gather) {
+        if !self.missed && !self.timers.contains_key(&Timer::Gather) {
             self.begin();
         }
     }
@@ -805,7 +822,6 @@ impl State {
             };
             self.down = None;
             self.reachable = true;
-            self.freshen();
             self.stream.last_id = Some(id.clone()).filter(|id| !id.is_empty());
             match event.as_str() {
                 "bye" => {
@@ -814,13 +830,16 @@ impl State {
                 }
                 "hello" | "resync" => {
                     if event == "resync" {
+                        self.release();
                         self.applied = 0;
-                        self.held.clear();
                     }
                     self.greet(&data);
                     greeted = true;
                 }
                 _ => {
+                    if self.old_at.is_none() {
+                        self.freshen();
+                    }
                     let (id, happened) = (id.parse().ok(), Happened::read(&event, &data));
                     if self.round.is_some() {
                         self.held.push((id, happened));
@@ -881,7 +900,7 @@ impl State {
             Happened::HostUpdated(update) => self.update_host(data, *update),
             Happened::HostCreated => self.want_soon([Read::Hub, Read::Hosts, Read::Events]),
             Happened::HostDeleted(id) => {
-                self.want_soon([Read::Hub]);
+                self.want_soon([Read::Hub, Read::Events]);
                 let left = data
                     .hosts
                     .iter()
@@ -1068,7 +1087,7 @@ impl State {
         self.after(Timer::Pull, if hurried { GATHER } else { 0 });
         if opened {
             self.timers.entry(Timer::Mutes).or_insert(self.now);
-            if self.phase == Phase::SessionEnded {
+            if matches!(self.phase, Phase::SessionEnded | Phase::HubTooOld) {
                 self.doubt();
             }
         }
@@ -1288,13 +1307,11 @@ impl State {
         };
         let away = self.down.map_or(0, |at| self.now - at);
         let aged = self.now > self.aged_at(data);
-        let unanswered = self
-            .unanswered
-            .is_some_and(|at| self.now - at >= UNANSWERED);
+        let old = self.old_at.is_some_and(|at| at <= self.now);
         let silent = self.heard.is_none_or(|at| self.now - at >= IDLE);
         if !self.reachable && away >= GRACE || away >= POLLING_AFTER && aged {
             Connection::Offline
-        } else if unanswered {
+        } else if old {
             Connection::Stale
         } else if away >= POLLING_AFTER {
             Connection::Polling
@@ -1333,7 +1350,7 @@ impl State {
             self.down.map(|at| at + GRACE),
             self.down.map(|at| at + POLLING_AFTER),
             self.heard.map(|at| at + IDLE),
-            self.unanswered.map(|at| at + UNANSWERED),
+            self.old_at,
             data.map(|data| self.aged_at(data) + 1),
         ];
         match edges

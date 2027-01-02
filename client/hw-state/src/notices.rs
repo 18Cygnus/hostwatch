@@ -12,12 +12,14 @@ use crate::{picture::Incidents, state::Effect, types::Incident};
 pub enum Notice {
     Incident(Arc<Incident>),
     Summary { incidents: usize },
+    SessionEnded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Subject {
     Incident(String),
     Summary,
+    SessionEnded,
 }
 
 #[derive(Default)]

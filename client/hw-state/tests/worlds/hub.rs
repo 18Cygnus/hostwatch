@@ -30,7 +30,7 @@ pub struct Hub {
     pub up: bool,
     pub refuses: bool,
     pub revoked: bool,
-    pub failing: bool,
+    pub failing: Option<&'static str>,
     pub servers: BTreeMap<String, Server>,
     pub alerts: BTreeMap<String, Alert>,
     pub ever: Vec<String>,
@@ -61,7 +61,7 @@ impl Hub {
             up: true,
             refuses: false,
             revoked: false,
-            failing: false,
+            failing: None,
             servers: BTreeMap::new(),
             alerts: BTreeMap::new(),
             ever: vec![],
@@ -251,7 +251,7 @@ impl Hub {
         if self.refuses || self.revoked {
             return refused(401, "unauthenticated");
         }
-        if self.failing {
+        if self.failing.is_some_and(|part| path.contains(part)) {
             return refused(500, "internal");
         }
         let (path, query) = path.split_once('?').unwrap_or((path, ""));
@@ -323,7 +323,7 @@ impl Hub {
     }
 
     pub fn write(&mut self, path: &str) -> (u16, String) {
-        if self.refuses || self.revoked || self.failing {
+        if self.refuses || self.revoked || self.failing == Some("") {
             return self.answer("/api/v1/me");
         }
         let parts: Vec<&str> = path.split('/').collect();

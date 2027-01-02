@@ -52,7 +52,6 @@ words! {
     Change { Opened, Acknowledged, Resolved, Reopened, Muted, Updated }
     WindowKind { Once, Weekly }
     Weekday { Mon, Tue, Wed, Thu, Fri, Sat, Sun }
-    DayMark { Ok, Partial, Down, NoData }
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -411,12 +410,6 @@ pub struct Uptime {
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Day {
-    pub day: String,
-    pub state: DayMark,
-}
-
-#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Check {
     pub id: String,
     pub name: String,
@@ -437,8 +430,6 @@ pub struct Check {
     pub uptime: Uptime,
     pub tls_days_left: Option<i64>,
     pub created_at: Time,
-    #[serde(default, deserialize_with = "rows")]
-    pub history_90d: Vec<Day>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
