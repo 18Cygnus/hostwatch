@@ -4,7 +4,7 @@ const twoDigits = n => String(n).padStart(2, '0');
 
 const wheelDrum = html`<div class="wheel-drum">${Array.from({length: WHEEL_SLOTS}, (_, i) => html`<b style="transform:rotateX(${-i * WHEEL_ROW_ANGLE}deg)"></b>`)}</div>`;
 const wheelHTML = (end, name, size) => html`<div class="wheel" role="spinbutton" tabindex="0" data-wheel="${end}" aria-label="${name}, ${size === 24 ? 'hour' : 'minute'}" aria-valuemin="0" aria-valuemax="${size - 1}"><div class="wheel-far" aria-hidden="true">${wheelDrum}</div><div class="wheel-on" aria-hidden="true">${wheelDrum}</div></div>`;
-const wheelsHTML = html`<div class="wheels" inert>${[['s', 'Starts'], ['e', 'Ends']].map(([end, name]) => html`<div class="wheel-pair"><div class="wheel-band"></div>${wheelHTML(end, name, 24)}<i aria-hidden="true">:</i>${wheelHTML(end, name, 60)}</div>`)}<p class="wheel-hint">Tap the time again to type it.</p></div>`;
+const wheelsHTML = ends => html`<div class="wheels" inert>${ends.map(([end, name]) => html`<div class="wheel-pair"><div class="wheel-band"></div>${wheelHTML(end, name, 24)}<i aria-hidden="true">:</i>${wheelHTML(end, name, 60)}</div>`)}<p class="wheel-hint">Tap the time again to type it.</p></div>`;
 
 function timeWheels(box, {current, take, type}){
   const wheels = [...box.querySelectorAll('.wheel')].map((el, i) => ({el, end: el.dataset.wheel, part: i % 2, size: i % 2 ? 60 : 24, drums: [...el.querySelectorAll('.wheel-drum')], texts: [], pitch: 0, pos: 0, speed: 0, glide: null, to: 0, pointer: null, scrolling: 0}));

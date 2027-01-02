@@ -796,6 +796,16 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (pointer:coarse){.wheel-hint{display:block}}
 +@media (max-height:480px){.cal-pop[data-panel=time] .cal-months{display:none}.wheel-pair{height:calc(var(--p)*3)}}
 +.modal-scrim[data-kb] .cal-pop[data-panel=time] .cal-months{display:none}.modal-scrim[data-kb] .wheel-pair{height:calc(var(--p)*3)}
++.clock-layer{pointer-events:none}.clock-layer>*{pointer-events:auto}body>.cal-layer{position:fixed;z-index:90}
++.clock-cover{position:absolute;inset:0}
++.clock-pop{min-width:min(232px,calc(100% - 16px));max-width:calc(100% - 16px)}.clock-pop:has(.wheel-pair+.wheel-pair){min-width:min(328px,calc(100% - 16px))}
++.clock-pop[data-up]{transform-origin:bottom left}.clock-pop .cal-long{color:var(--text);font-weight:500}.clock-pop .wheel-pair{height:calc(var(--p)*5)}
++.clock-pop .wheels:not(:has(.wheel-pair+.wheel-pair)){grid-template-columns:minmax(0,1fr)}
++.clock-pop:not([data-fit=tall]) .wheel-pair{height:calc(var(--p)*3)}.clock-pop:not([data-fit=tall]) .wheel-hint{display:none}
++.clock-pop[data-fit=flat]{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px}
++.clock-pop[data-fit=flat] .cal-foot{flex-direction:column;align-items:flex-end;max-width:92px;margin:0;padding:0;border:0;text-align:right}
++.m-inp[data-clock][aria-expanded=true]{box-shadow:inset 0 0 0 1px var(--accent)}.m-inp[data-clock][aria-expanded=true]:not(:focus){color:var(--accent)}
++.m-grid[data-clocks]{grid-template-columns:repeat(2,minmax(0,1fr))}
 ```
 ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
 
@@ -993,6 +1003,12 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 ## Big charts for a finger (ARY-145)
 
 The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+
+## The same wheels at every time (ARY-161)
+
+**Starts at** of **Every week**, **From**, **To** and **Summary at** of the quiet hours, and the time of the nightly backup open the wheels of the maintenance window in a small dialog beside the field (`js/32-7-clock-popup.js`, classes `clock-*`). The field stays in the form and stays a text field: a mouse types in it at once, a finger taps it a second time. From and To share one dialog and turn on their own. They stand side by side on a phone too. A press outside keeps the time and reaches nothing behind it, except another time field, which opens in its turn; Escape puts back what the fields said. With the keyboard a field types as before, and an arrow up or down opens the wheels. The keys of the page and the command palette wait until the wheels are closed.
+
+The dialog stands under the field, or above its label where there is no room below. It shows five rows, three where five do not fit, and on a phone on its side **Done** moves beside the wheels. **Every week** now says when the window ends, or that it never does, and the quiet hours for how long they last, in the form and in the dialog. IDs: FR-ALERT-09, FR-ALERT-10, FR-BACKUP-01, FR-UI-01.
 
 ## Maintenance window: time wheels (ARY-158)
 

@@ -401,6 +401,8 @@ export const STATES = {
     } },
     mwcalendar: { label: 'Maintenance calendar', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: calm },
     mwtimes: { label: 'Time wheels of a window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range'], ['type', '#mw-starts-time', '2307'], ['type', '#mw-ends-time', '0052'], ['click', '#mw-starts-time']], shows: /Starts.*Ends.*1 h 45 min.*Done/s, apply: calm },
+    mwweekly: { label: 'Time wheels of every week', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-kind [data-v=weekly]'], ['type', '#mw-start', '23:07'], ['type', '#mw-mins', '105'], ['click', '#mw-start']], shows: /Ends at 00:52 the next day.*Done/s, apply: calm },
+    quiethours: { label: 'Time wheels of quiet hours', hash: '#/alerts', then: [['click', '[data-act=qedit]'], ['wait', '#q-quiet_start'], ['type', '#q-quiet_start', '23:07'], ['type', '#q-quiet_end', '07:00'], ['click', '#q-quiet_start']], shows: /Quiet for 7 h 53 min.*Done/s, apply: calm },
     mwrunning: { label: 'Calendar of a running window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=winedit]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: (hub) => {
       calm(hub);
       hub.windows = [maintenance('move', { name: 'Move to the new disk', starts_at: at(-2 * DAY), ends_at: at(DAY) })];
@@ -416,6 +418,7 @@ export const STATES = {
   },
   backups: {
     healthy: { label: 'Healthy', ...backups(() => {}), shows: /Last backup finished/ },
+    time: { label: 'Time wheels of the nightly backup', ...backups(() => {}), then: [['wait', '#bk-schedule_time'], ['click', '#bk-schedule_time']], shows: /Back up every night/ },
     never: { label: 'Never run', ...backups((hub) => { hub.runs = []; hub.backup.last_success_at = null; }), shows: /No backup has been made yet/ },
     running: { label: 'Running', ...backups((hub) => {
       const made = run('now', { trigger: 'manual', status: 'running', started_at: at(-3000), finished_at: null, size_bytes: null, sha256: null, downloadable: false });

@@ -213,7 +213,7 @@ function backupFormHTML(){
   return html`<section class="set-sec"><h2>Settings</h2><form class="bk-form" id="bk-form" novalidate>
     <label class="m-chk"><input type="checkbox" id="bk-enabled" data-bk="enabled" ${shown('enabled') ? 'checked' : ''}> Back up every night</label>
     <div class="m-grid">
-      <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label><input class="m-inp" id="bk-schedule_time" data-bk="schedule_time" value="${shown('schedule_time')}" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${invalid('schedule_time')}>${error('schedule_time')}</div>
+      <div class="m-sec"><label for="bk-schedule_time">Time (${ZONE})</label>${clockField('bk-schedule_time', shown('schedule_time'), 'Time', {attrs: html`data-bk="schedule_time" ${invalid('schedule_time')}`})}${error('schedule_time')}</div>
       <div class="m-sec"><label for="bk-keep_count">Backups to keep</label><input class="m-inp" id="bk-keep_count" data-bk="keep_count" inputmode="numeric" autocomplete="off" value="${shown('keep_count')}" ${invalid('keep_count')}>${error('keep_count')}</div>
     </div>
     <p class="m-note">That many nightly backups are kept, and as many made by hand or before an upgrade. A lower number removes the oldest at the next backup.</p>
