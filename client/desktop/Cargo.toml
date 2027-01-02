@@ -10,10 +10,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "embedded-sans", "partial-damage", "png", "retained-paint", "x11"] }
+rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "embedded-sans", "json", "partial-damage", "png", "retained-paint", "x11"] }
+rune-notify.workspace = true
+signal-hook.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rune = { workspace = true, features = ["direct-vulkan"] }
+rune-dbus.workspace = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 rune = { workspace = true, features = ["metal-backend"] }
