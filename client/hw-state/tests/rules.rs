@@ -296,27 +296,78 @@ fn s12_a_hub_that_always_says_bye_gets_twenty_streams_a_minute() {
 #[test]
 fn s14_a_poll_that_reaches_the_hub_again_opens_the_stream_at_once() {
     let mut desk = Desk::live();
-    (desk.streams, desk.answers) = (false, false);
+    desk.streams = false;
+    for _ in 0..5 {
+        desk.cut(None, None);
+        desk.run(16_000);
+    }
     desk.cut(None, None);
-    desk.run(4_000);
+    desk.hub.failing = true;
+    desk.run(5_000);
+    desk.answers = false;
+    desk.run(5_000);
     let read = desk.did.iter().rev().find_map(|(_, effect)| match effect {
         Effect::Read { id, .. } => Some(*id),
         _ => None,
     });
-    desk.tell(Event::Answered {
-        id: read.unwrap(),
-        reply: Err(Lost::Network),
-    });
+    let (id, reply) = (read.unwrap(), Err(Lost::Network));
+    desk.tell(Event::Answered { id, reply });
     assert_eq!(desk.connection(), Connection::Offline);
-    desk.cut(None, None);
-    desk.cut(None, None);
-    (desk.streams, desk.answers) = (true, true);
+    (desk.streams, desk.answers, desk.hub.failing) = (true, true, false);
     desk.did.clear();
     desk.run(5_000);
+    assert_eq!(desk.opened(), desk.reads("/me")[..1]);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn s4_an_event_is_applied_once() {
+    let mut desk = Desk::live();
+    let result = |latency: u64| json!({ "check_id": "chk_1", "last_result": hub::result(latency) });
+    let latency = |desk: &Desk| desk.picture().data.as_ref().unwrap().results["chk_1"].latency_ms;
+    for (id, sent, shown) in [
+        (2_000, 7, 7.0),
+        (2_000, 8, 7.0),
+        (1_999, 9, 7.0),
+        (2_001, 10, 10.0),
+    ] {
+        desk.say(&format!(
+            "id: {id}\nevent: check.updated\ndata: {}\n\n",
+            result(sent)
+        ));
+        assert_eq!(latency(&desk), Some(shown));
+    }
+}
+
+#[test]
+fn s5_after_a_resync_the_numbers_start_again() {
+    let mut desk = Desk::live();
+    desk.answers = false;
+    desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
+    desk.run(200);
+    let held = json!({ "check_id": "chk_1", "last_result": hub::result(1) });
+    desk.say(&format!("id: 9000\nevent: check.updated\ndata: {held}\n\n"));
+    desk.answers = true;
+    desk.say("id: 5\nevent: resync\ndata: {}\n\n");
+    let next = json!({ "check_id": "chk_2", "last_result": hub::result(2) });
+    desk.say(&format!("id: 6\nevent: check.updated\ndata: {next}\n\n"));
+    let results = desk.picture().data.as_ref().unwrap().results.clone();
+    assert_eq!(results.keys().collect::<Vec<_>>(), ["chk_2"]);
+}
+
+#[test]
+fn t3b_small_steps_of_a_clock_read_the_hub_again() {
+    let mut desk = Desk::live();
+    desk.sleep(-3_000);
+    desk.run(1_000);
+    assert!(desk.reads("").is_empty());
+    desk.sleep(-3_000);
+    desk.run(1_000);
     assert_eq!(
-        (desk.opened(), desk.connection()),
-        (desk.reads("/me")[..1].to_vec(), Connection::Live)
+        (desk.reads("").len(), desk.reads("/hub/status").len()),
+        (1, 1)
     );
+    assert_eq!(desk.picture().hub_ahead_ms, 0);
 }
 
 #[test]
