@@ -19,6 +19,40 @@ for (const width of [390, 320]) {
   });
 }
 
+for (const [width, least] of [[390, 8], [360, 5]]) {
+  test(`ARY129 at ${width} px all six Settings tabs show, with at least ${least} px at both sides of each name`, async ({ page, origin }) => {
+    await open(page, origin, 'settings.account', width);
+    const room = await page.locator('.set-nav').evaluate((nav) => [...nav.querySelectorAll('button')].flatMap((tab) => {
+      const name = document.createRange(), box = tab.getBoundingClientRect();
+      name.selectNodeContents(tab);
+      return [name.getBoundingClientRect().left - box.left, box.right - name.getBoundingClientRect().right];
+    }));
+    expect(room).toHaveLength(12);
+    expect(Math.min(...room)).toBeGreaterThanOrEqual(least);
+    await expect(page.locator('.set-nav')).not.toHaveClass(/goes-/);
+    expect(await page.locator('.set-nav').evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBe(0);
+  });
+}
+
+test('ARY129 at 320 px the Settings tabs fade out where they go on, and never over the open one', async ({ page, origin }) => {
+  await open(page, origin, 'settings.account', 320);
+  const tabs = page.locator('.set-nav');
+  await expect(tabs).toHaveClass(/goes-on/);
+  await expect(tabs).not.toHaveClass(/goes-back/);
+  expect(await tabs.evaluate((nav) => getComputedStyle(nav).maskImage)).toContain('linear-gradient');
+  for (const name of ['Hub', 'Backups', 'Appearance']) {
+    await tabs.getByRole('button', { name }).evaluate((e: HTMLElement) => e.click());
+    await expect(tabs.locator('[aria-pressed=true]')).toHaveText(name);
+    expect(await tabs.evaluate((nav) => {
+      const box = nav.getBoundingClientRect(), tab = nav.querySelector('[aria-pressed=true]')!.getBoundingClientRect();
+      const fade = (side: string) => nav.classList.contains(side) ? 24 : 0;
+      return tab.left >= box.left + fade('goes-back') && tab.right <= box.right - fade('goes-on');
+    })).toBe(true);
+  }
+  await expect(tabs).toHaveClass(/goes-back/);
+  await expect(tabs).not.toHaveClass(/goes-on/);
+});
+
 test('ARY137_11 the highlight of a scrolled tab row leaves from the tab it was on', async ({ page, origin }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.addInitScript(() => localStorage.setItem('hw-tune', '0'));
