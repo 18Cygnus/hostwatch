@@ -308,7 +308,7 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 		interval time.Duration
 		burst    int
 	}{
-		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 200},
+		"health": {500 * time.Millisecond, 120}, "default": {time.Second, 60}, "default_user": {100 * time.Millisecond, 200}, "read_user": {20 * time.Millisecond, 200},
 		"setup": {6 * time.Second, 10}, "sensitive": {6 * time.Minute, 10}, "test": {6 * time.Second, 10}, "expensive": {10 * time.Second, 6},
 		"download": {12 * time.Minute, 5}, "stream": {3 * time.Second, 20}, "agent_enroll": {6 * time.Second, 10}, "agent_push": {2 * time.Second, 5}, "auth": {time.Second, 60},
 	} {
@@ -335,6 +335,31 @@ func TestFR_HUB_01_H1_07_RateLimitKeys(t *testing.T) {
 		}
 	}
 	call(t, s, "POST", "/api/v1/login", "", nil).wantProblem(t, 429, "rate_limited")
+}
+
+func TestARY126_FR_HUB_01_SignedInReadsRefillFasterThanWrites(t *testing.T) {
+	fake := testkit.NewClock()
+	s := app(t, Config{Clock: fake, Authorize: func(_ http.ResponseWriter, r *http.Request, _ Route) (*http.Request, string, *httpx.Problem) {
+		return r, "usr_a", nil
+	}}, allHandlers(testRoutes, okHandler))
+	served := func(method string) (n int) {
+		for call(t, s, method, "/api/v1/hosts/hst_1", "", nil).status == 200 {
+			n++
+		}
+		return n
+	}
+	for _, c := range []struct {
+		method    string
+		perSecond int
+	}{{"GET", 50}, {"DELETE", 10}} {
+		if got := served(c.method); got != 200 {
+			t.Fatalf("%s burst: %d", c.method, got)
+		}
+		fake.Advance(time.Second)
+		if got := served(c.method); got != c.perSecond {
+			t.Fatalf("%s after a second: %d", c.method, got)
+		}
+	}
 }
 
 func TestNFR_23_H1_04_SlowBodyIsCutStreamEndsOnShutdown(t *testing.T) {

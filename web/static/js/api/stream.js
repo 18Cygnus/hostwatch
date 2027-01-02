@@ -110,3 +110,44 @@ function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
     get attempt() { return attempt; },
   };
 }
+
+/** @param {Parameters<typeof createStream>[0]} options @param {() => void} refused @returns {ReturnType<typeof createStream>} */
+function createSharedStream(options, refused) {
+  /** @type {ReturnType<typeof createStream> | undefined} */
+  let own;
+  let wanted = false, retryAt = 0, attempt = 0;
+  const worker = new SharedWorker('/js/stream-worker.js');
+  const {port} = worker;
+  worker.onerror = () => {
+    own = createStream(options);
+    if (wanted) own.open();
+  };
+  port.onmessage = ({data}) => {
+    if (!wanted) return;
+    ({retryAt, attempt} = data);
+    if (data.type === 'frame') options.onFrame(data.frame);
+    else if (data.type === 'beat') options.onBeat();
+    else if (data.type === 'down') options.onDown();
+    else refused();
+  };
+  addEventListener('pagehide', () => port.postMessage('stop'));
+  addEventListener('pageshow', (event) => {
+    if (event.persisted && wanted) port.postMessage('open');
+  });
+  return {
+    async open() {
+      wanted = true;
+      own ? own.open() : port.postMessage('open');
+    },
+    stop() {
+      wanted = false;
+      own ? own.stop() : port.postMessage('stop');
+    },
+    wake() {
+      if (own) own.wake();
+      else if (wanted) port.postMessage('wake');
+    },
+    get retryAt() { return own ? own.retryAt : retryAt; },
+    get attempt() { return own ? own.attempt : attempt; },
+  };
+}

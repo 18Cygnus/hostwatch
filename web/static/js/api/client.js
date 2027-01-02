@@ -41,6 +41,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
   let csrf = '';
   let signedOut = false;
   let changes = 0, settled = 0;
+  let unansweredSince = 0;
   /** @type {Promise<unknown>} */
   let change = Promise.resolve();
   /** @type {Map<string, {tag: string, text: string}>} */
@@ -81,11 +82,15 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
     const kept = tagged, known = method === 'GET' ? kept.get(path) : undefined;
     if (known) headers['If-None-Match'] = known.tag;
     let response, text = '';
+    const started = Date.now();
+    if (method === 'GET') unansweredSince ||= started;
     try {
       response = await send('/api/v1' + path, {method, headers, signal: abort.signal, body: body === undefined ? undefined : JSON.stringify(body)});
+      if (response.status !== 429 && response.status < 502) unansweredSince = 0;
       if (as === 'blob' && response.ok) return {file: await response.blob(), name: response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? ''};
       text = await response.text();
     } catch {
+      if (cancel?.aborted && unansweredSince === started) unansweredSince = 0;
       throw abort.signal.aborted
         ? new ApiError('timeout', 'The hub took too long to answer.')
         : new ApiError('network', 'Could not reach the hub. Check the connection and try again.');
@@ -110,6 +115,7 @@ function createClient({fetch, onUnauthenticated, timeoutMs = 30000}) {
 
   return {
     request,
+    get unansweredSince() { return unansweredSince; },
     /** @param {string} path @param {AbortSignal} [cancel] */
     get: (path, cancel) => request('GET', path, undefined, cancel),
     /** @returns {Promise<Me>} */
