@@ -1286,7 +1286,11 @@ impl State {
     }
 
     fn aged_at(&self, data: &Data) -> u64 {
-        let interval = data.settings.agent_interval_seconds.unwrap_or(15);
+        let interval = data
+            .settings
+            .agent_interval_seconds
+            .unwrap_or(15)
+            .min(3_600);
         self.fresh.max(self.heard.unwrap_or(0)) + 2 * 1_000 * interval
     }
 

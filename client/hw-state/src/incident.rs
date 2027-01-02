@@ -288,7 +288,7 @@ fn spans(window: &Window, zone: &Zone) -> Vec<(i64, i64)> {
         let Some(next) = next.and_then(|gap| zone.days_later(from, gap, time)) else {
             break;
         };
-        spans.push((next, next + lasts * 60_000));
+        spans.push((next, next.saturating_add(lasts.saturating_mul(60_000))));
     }
     spans
 }

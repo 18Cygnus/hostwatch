@@ -1,6 +1,6 @@
 CARGO ?= cargo
 
-.PHONY: check fmt state deny clippy test build
+.PHONY: check fmt state deny clippy test build rows
 
 check: fmt state deny clippy test build
 
@@ -21,3 +21,6 @@ test:
 
 build:
 	$(CARGO) build --locked --workspace
+
+rows:
+	$(CARGO) test --locked -p hw-state --test states -- --include-ignored

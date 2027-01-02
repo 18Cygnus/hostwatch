@@ -24,3 +24,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.dev.package.hw-state]
+opt-level = 1

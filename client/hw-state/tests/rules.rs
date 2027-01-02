@@ -364,6 +364,26 @@ fn t4_ages_follow_the_clock_of_the_hub() {
 }
 
 #[test]
+fn an_absurd_interval_does_not_stop_the_app() {
+    let mut desk = Desk::signed_out();
+    desk.answers = false;
+    desk.tell(Event::SignedIn);
+    for (_, effect) in desk.did.clone() {
+        let Effect::Read { id, path } = effect else {
+            continue;
+        };
+        let (status, mut body) = desk.hub.answer(&path);
+        if path.ends_with("/settings") {
+            let mut settings: serde_json::Value = serde_json::from_str(&body).unwrap();
+            settings["agent_interval_seconds"] = u64::MAX.into();
+            body = settings.to_string();
+        }
+        desk.reply(id, status, body);
+    }
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
 fn r2_a_read_lands_whole_or_not_at_all() {
     let mut desk = Desk::live();
     desk.answers = false;

@@ -1,5 +1,20 @@
 # The rules of hw-state
 
+## How the network layer drives it
+
+`step(&mut state, event, clock)` is the only way in, and its effects are the only way out.
+
+1. Give every event both clocks: one that never goes back, in milliseconds from any start, and the time of day.
+2. After each step, call `step` with `Event::Tick` at `state.wake_at()`, which is a time on the first clock, or earlier when something happens.
+3. `OpenStream` replaces the stream that is open. Hand over its bytes as they come, in `Event::Bytes` with its `conn`. Report its end, or an answer that is not `200`, once in `Event::StreamEnded`.
+4. Answer `Read` and `Write` with their `id`. `Cancel` means that nobody waits any more. Never send a `Write` twice, also not after a lost connection.
+5. `DropConnections` means that idle connections may be dead. Use new ones from now on, and let writes that are on their way end by themselves.
+6. `Event::SignedIn` says that there is a session to use, `Event::SignedOut` that there is none. No effect ever asks to delete a session: a `SessionEnded` picture keeps its data and is checked again.
+7. After `Changed`, read `state.picture()`. A picture that was handed out never changes, and a part that stayed the same keeps its address.
+8. `Show(None)` means that no window is open. Notifications keep coming.
+
+## The rules
+
 Each rule names the web line it was ported from. The lines are those of `web/static/js/api/` at `9e33f0f1`. "New" means that the web has no such rule, and "Changed" that it has another one.
 
 The letter names the property in `tests/worlds.rs` that random worlds keep:
