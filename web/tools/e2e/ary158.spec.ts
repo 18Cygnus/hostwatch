@@ -73,7 +73,9 @@ test('FR_ALERT_09 FR_UI_01 ARY158 a mouse wheel over a wheel turns it and leaves
   await a.page.mouse.wheel(0, 100);
   await a.rest();
   expect(await a.times()).toEqual(['23:07', '01:52']);
-  for (const delta of [-3, -12, -25, -18, -6]) { await a.page.mouse.wheel(0, delta); await a.page.waitForTimeout(12); }
+  await a.page.locator('.wheel').nth(2).evaluate(async (on) => {
+    for (const deltaY of [-3, -12, -25, -18, -6]) { on.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })); await new Promise(requestAnimationFrame); }
+  });
   await a.rest();
   expect(await a.times()).toEqual(['23:07', '23:52']);
   expect(await a.page.evaluate(() => [scrollY, ...[...document.querySelectorAll('.modal, .cal-pop')].map((e) => e.scrollTop)])).toEqual([0, 0, 0]);

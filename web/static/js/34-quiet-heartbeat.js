@@ -2,6 +2,10 @@ const quietSettings = () => STORE.state.settings ?? {};
 function quietSay({quiet_start: start, quiet_end: end, digest_time: digest}){
   return start === end ? 'The same start and end means no quiet hours.' : `From ${start} to ${end}, Wake me up still rings. Tell me today alerts arrive together in one summary at ${digest}.`;
 }
+function quietLength({quiet_start: start, quiet_end: end}){
+  const [from, to] = [start, end].map(time => wallOf('1970-01-01', time) / 1000);
+  return start === end ? 'No quiet hours' : `Quiet for ${spanText(wrapTo(to - from, 86400))}`;
+}
 function pushText(urgency){
   const {quiet_enabled, quiet_start: start, quiet_end: end, digest_time: digest} = DEMO ? {} : quietSettings();
   if (urgency === 'wake') return 'Pushes the moment it fires, day or night.';
@@ -43,13 +47,13 @@ const TIMING = [['group_wait_seconds', 'Gather new alerts for', 30, 'A new alert
 function openQuietHours(){
   const ui = sheet('Quiet hours and message timing', 'Wake me up still rings. The rest waits for one summary.'), {$, alive} = ui;
   const old = quietSettings(), keys = ['quiet_start', 'quiet_end', 'digest_time'];
-  const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label>${clockField(`q-${key}`, old[key])}</div>`;
+  const time = (key, label) => html`<div class="m-sec"><label for="q-${key}">${label}</label>${clockField(`q-${key}`, old[key], label, key === 'digest_time' ? {} : {note: 'q-zone'})}</div>`;
   ui.paint(html`
     <label class="m-chk"><input type="checkbox" id="q-on" ${old.quiet_enabled ? html`checked` : ''}><span>Quiet hours on</span></label>
-    <div class="m-grid">${time('quiet_start', 'From')}${time('quiet_end', 'To')}</div>
+    <div class="m-grid" data-clocks>${time('quiet_start', 'From')}${time('quiet_end', 'To')}</div>
     ${time('digest_time', 'Summary at')}
     <p class="m-info" id="q-say"></p>
-    <p class="m-note">Times are in the hub’s time zone, ${hubZone()}.</p>
+    <p class="m-note" id="q-zone"></p>
     ${TIMING.map(([key, label, usual, say]) => html`<div class="m-sec"><label for="q-${key}">${label}</label><span class="m-num"><input class="m-inp" id="q-${key}" inputmode="numeric" autocomplete="off" value="${old[key] ?? usual}"><span class="m-u">seconds</span></span><p class="m-note">${say}</p></div>`)}
     <div class="m-foot"><span class="sp"></span><button class="ghost btn" id="q-cancel">Cancel</button><button class="ghost primary btn" id="q-save">Save</button></div>`, '#q-on');
   const seconds = raw => /^\d+$/.test(raw.trim()) ? Number(raw) : NaN;
@@ -58,6 +62,7 @@ function openQuietHours(){
   const sync = () => {
     const v = values(), filled = keys.every(key => v[key]), counted = TIMING.every(([key]) => !Number.isNaN(v[key]));
     $('#q-say').textContent = !filled ? 'Write all three times as HH:MM.' : !counted ? 'Write both waits as whole seconds.' : quietSay(v);
+    setHTML($('#q-zone'), v.quiet_start && v.quiet_end ? html`<b>${quietLength(v)}</b> · in the hub’s time zone, ${hubZone()}.` : html`Times are in the hub’s time zone, ${hubZone()}.`);
     $('#q-save').disabled = !filled || !counted;
   };
   ui.body.oninput = sync;

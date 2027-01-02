@@ -20,6 +20,7 @@ function stub(window) {
     CSS: { escape: (v) => String(v).replace(/[^\w-]/g, (c) => `\\${c}`) },
     scrollTo: none,
   });
+  window.document.elementsFromPoint = () => [];
   Object.assign(window.Element.prototype, {
     animate: () => ({ finished: new Promise(none), cancel: none }),
     getAnimations: () => [],

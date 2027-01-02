@@ -199,8 +199,9 @@ document.addEventListener('click', e => {
 addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.cmd')){ e.preventDefault(); e.stopPropagation(); if (!e.repeat) e.target.click(); } }, true);
 document.addEventListener('input', e => { if (e.target.id === 'hq'){ S.q = e.target.value; applySearch(); } });
 document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); if (!modalOpen()) cmdkOpen() ? closeCmdk() : openCmdk(); return; }   // over a modal it would act behind it and drop what was typed (B10)
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'){ e.preventDefault(); if (!modalOpen() && !clock) cmdkOpen() ? closeCmdk() : openCmdk(); return; }   // over a modal it would act behind it and drop what was typed (B10)
   if (cmdkOpen()){ handleCmdkKey(e); return; }
+  if (clock) return;
   if (e.key === 'Escape' && document.querySelector('#modal-scrim[data-leave], #msheet-scrim[data-leave]')){ e.preventDefault(); return; }   // already closing: the same Esc must not also act on the page behind
   if (modalOpen()){
     if (activeSelect && e.key !== 'Tab'){ handleSelectKey(e); return; }

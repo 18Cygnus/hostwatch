@@ -8,7 +8,15 @@ const clockValue = text => {
   const [, hour, minute] = /^(\d{1,2}):?([0-5]\d)$/.exec(text.trim()) ?? [];
   return hour < 24 ? `${hour.padStart(2, '0')}:${minute}` : '';
 };
-const clockField = (id, value) => html`<input class="m-inp mono" id="${id}" value="${value}" inputmode="numeric" placeholder="HH:MM" autocomplete="off">`;
+const clockField = (id, value, name, {note = '', attrs} = {}) => html`<input class="m-inp mono" id="${id}" value="${value}" data-clock="${name}" data-note="${note}" role="combobox" aria-haspopup="dialog" aria-expanded="false" inputmode="numeric" placeholder="HH:MM" autocomplete="off" ${attrs ?? ''}>`;
+const timeOfMinutes = minutes => new Date(minutes * 60000).toISOString().slice(11, 16);
+const endMinute = w => wallOf('1970-01-01', w.start_time) / 60000 + w.duration_minutes;
+function weeklyEndText(w){
+  if (w.weekdays.length && endless(w)) return 'Never ends';
+  const end = endMinute(w), days = end / 1440 | 0;
+  return `Ends at ${timeOfMinutes(end)}${['', ' the next day'][days] ?? `, ${days} days later`}`;
+}
+const validMinutes = minutes => Number.isInteger(minutes) && minutes >= 1 && minutes <= 10080;
 const dayTime = at => `${weekdayOf(at)} ${dayText(at, Math.abs(at - hubNow()) > 183 * DAY ? {year: 'numeric'} : {})} ${clockText(at, hubZone()).slice(0, 5)}`;
 function runText({starts_at, ends_at}){
   const from = Date.parse(starts_at), to = Date.parse(ends_at), sameDay = dayText(from, {year: 'numeric'}) === dayText(to, {year: 'numeric'});
@@ -18,9 +26,8 @@ function scheduleText(w){
   if (w.kind === 'once') return `Once · ${runText(w)}`;
   if (endless(w)) return 'Every week, without a break';
   const days = w.weekdays.length === 7 ? 'Every day' : `Every ${w.weekdays.map(d => DAY_NAMES[d]).join(', ')}`;
-  const [hour, minute] = w.start_time.split(':').map(Number), end = hour * 60 + minute + w.duration_minutes;
   if (w.duration_minutes >= 1440) return `${days} from ${w.start_time} for ${spanText(w.duration_minutes * 60)}`;
-  return `${days} · ${w.start_time}–${new Date(end % 1440 * 60000).toISOString().slice(11, 16)}`;
+  return `${days} · ${w.start_time}–${timeOfMinutes(endMinute(w))}`;
 }
 function named(picked, all, what, known){
   if (picked === '*') return all;
@@ -84,7 +91,7 @@ function openHubWindow(id){
       <div class="m-stack" data-grow="mw-when-box"><div class="m-sec"><label>Schedule</label>${seg('mw-kind', 'Schedule', [['once', 'Once'], ['weekly', 'Every week']], old?.kind ?? 'once')}</div>
       <div id="mw-once" class="m-sec"><span class="m-lbl" id="mw-range-l">Starts and ends</span><button type="button" class="msel-btn mw-range btn" id="mw-range" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="mw-range-l mw-range-v" aria-describedby="mw-when"><span class="msel-v" id="mw-range-v"></span>${I.caret}</button></div>
       <div id="mw-weekly" class="m-stack">${checks('mw-days', 'Days', Object.entries(DAY_NAMES), old?.weekdays ?? [])}
-        <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00')}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
+        <div class="m-grid"><div class="m-sec"><label for="mw-start">Starts at</label>${clockField('mw-start', old?.start_time ?? '02:00', 'Starts at', {note: 'mw-when'})}</div><div class="m-sec"><label for="mw-mins">Lasts</label><div class="m-num"><input class="m-inp mono" id="mw-mins" type="number" min="1" max="10080" value="${old?.duration_minutes ?? 60}" inputmode="numeric"><span class="m-u">min</span></div></div></div></div>
       <p class="m-note" id="mw-when"></p></div>
       <div class="m-stack" data-grow="mw-hosts-box"><div class="m-sec"><label>Hosts</label>${seg('mw-where', 'Hosts', [['all', 'All hosts'], ['some', 'Chosen']], all.hosts ? 'all' : 'some')}</div>
       <div id="mw-where-some" class="m-stack">${box('mw-groups', groups, affects.groups ?? [])}${box('mw-hosts', hostsByName(), affects.hosts)}
@@ -135,7 +142,7 @@ function openHubWindow(id){
     $('#mw-range-err')?.remove();
     const said = $('#mw-when');
     said.classList.toggle('bad', backwards);
-    setHTML(said, !once ? html`Times are in ${zone}.` : backwards ? html`It has to end after it starts.` : html`<b>${lengthText(range)}</b> · in ${zone}.`);
+    setHTML(said, !once ? v.start_time && validMinutes(v.duration_minutes) ? html`<b>${weeklyEndText(v)}</b> · in ${zone}.` : html`Times are in ${zone}.` : backwards ? html`It has to end after it starts.` : html`<b>${lengthText(range)}</b> · in ${zone}.`);
     $('#mw-err').hidden = true;
   }
   function problem(v){
@@ -143,7 +150,7 @@ function openHubWindow(id){
     if (v.kind === 'once' && !rangeEnds(range)) return [null, 'It has to end after it starts.'];
     if (v.kind === 'weekly' && !v.weekdays.length) return [null, 'Tick at least one day.'];
     if (v.kind === 'weekly' && !v.start_time) return ['#mw-start', 'Set when it starts, as HH:MM.'];
-    if (v.kind === 'weekly' && !(Number.isInteger(v.duration_minutes) && v.duration_minutes >= 1 && v.duration_minutes <= 10080)) return ['#mw-mins', 'Lasts must be 1 to 10080 min.'];
+    if (v.kind === 'weekly' && !validMinutes(v.duration_minutes)) return ['#mw-mins', 'Lasts must be 1 to 10080 min.'];
     if (old && v.kind === start.kind && JSON.stringify(v.affects) === JSON.stringify(start.affects)) return;
     if (v.affects.hosts !== '*' && !v.affects.hosts.length && !v.affects.groups) return [null, 'Tick a group or a host, or choose All hosts.'];
     if (v.affects.rules !== '*' && !v.affects.rules.length) return [null, 'Tick a rule, or choose All rules.'];
