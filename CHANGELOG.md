@@ -4,7 +4,7 @@
 
 **Update your hub:** with 0.1.1 and older you may not hear that a server is down.
 
-- **When the DNS of the hub fails,** it takes that for a cut internet line and holds back alerts about everything outside your network. Now servers and checks of IP addresses alert as always.
+- **When the DNS of the hub fails,** it takes that for a cut internet line and holds back alerts about everything outside your network. Now servers and checks of IP addresses alert as always, and messages wait for their channel's name instead of running out of retries.
 - **A hub that keeps freezing or restarting** never finishes the wait of an alert, and still looks healthy to your heartbeat service. Now it stops calling that service.
 
 [Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#set-up-your-backup)
