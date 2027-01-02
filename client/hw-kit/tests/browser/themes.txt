@@ -1,0 +1,742 @@
+theme hostwatch light
+colour bg 0.96471 0.96471 0.96863 1
+colour side 1 1 1 1
+colour panel 1 1 1 1
+colour text 0.06667 0.06667 0.07451 1
+colour body 0.23529 0.24706 0.27059 1
+colour muted 0.37647 0.39216 0.42353 1
+colour faint 0.4 0.40784 0.44706 1
+colour accent 0.05882 0.46275 0.43137 1
+colour on-accent 1 1 1 1
+colour warn 0.9098 0.46275 0.05882 1
+colour warn-ink 0.66275 0.29804 0.03529 1
+colour crit 0.89804 0.28235 0.30196 1
+colour crit-ink 0.76863 0.14902 0.17255 1
+colour ok 0.05882 0.46275 0.43137 1
+colour seg-ok 0.83137 0.83529 0.8549 1
+colour info 0.1451 0.38824 0.92157 1
+colour panel-2 0.98412 0.98412 0.98588 1
+colour hover 0.06667 0.06667 0.07451 0.04
+colour raise 0.06667 0.06667 0.07451 0.06
+colour line 0.06667 0.06667 0.07451 0.08
+colour line-2 0.06667 0.06667 0.07451 0.14
+colour accent-soft 0.05882 0.46275 0.43137 0.08
+colour press 0.06667 0.06667 0.07451 0.09
+colour warn-soft 0.9098 0.46275 0.05882 0.12
+colour warn-edge 0.9098 0.46275 0.05882 0.26
+colour crit-soft 0.89804 0.28235 0.30196 0.12
+colour crit-edge 0.89804 0.28235 0.30196 0.3
+colour hatch 0.89804 0.28235 0.30196 0.08
+colour pill-bg 0.95937 0.91012 0.91529 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.06667 0.06667 0.07451 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.05882 0.46275 0.43137 1
+severity warn 0.9098 0.46275 0.05882 1
+severity crit 0.89804 0.28235 0.30196 1
+shadow card 0 0 0 1 outset 0.06667 0.06667 0.07451 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.06667 0.06667 0.07451 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.06667 0.06667 0.07451 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.06667 0.06667 0.07451 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.05882 0.46275 0.43137 0.6
+logo angle 160
+logo 10 103 167 162
+logo 30 87 156 150
+logo 50 71 145 139
+logo 70 53 134 127
+logo 90 31 124 116
+theme hostwatch dark
+colour bg 0.04314 0.05098 0.06275 1
+colour side 0.0549 0.06275 0.07843 1
+colour panel 0.06667 0.07843 0.09804 1
+colour text 0.92941 0.93333 0.94118 1
+colour body 0.76863 0.78431 0.8 1
+colour muted 0.60784 0.63137 0.65098 1
+colour faint 0.51765 0.5451 0.58431 1
+colour accent 0.17647 0.83137 0.74902 1
+colour on-accent 0.01176 0.14118 0.12549 1
+colour warn 1 0.69804 0.14118 1
+colour warn-ink 1 0.79216 0.08627 1
+colour crit 1 0.38824 0.41176 1
+colour crit-ink 1 0.58431 0.57255 1
+colour ok 0.17647 0.83137 0.74902 1
+colour seg-ok 0.22745 0.25098 0.28627 1
+colour info 0.43922 0.72157 1 1
+colour panel-2 0.05608 0.06608 0.08216 1
+colour hover 0.92941 0.93333 0.94118 0.04
+colour raise 0.92941 0.93333 0.94118 0.07
+colour line 0.92941 0.93333 0.94118 0.08
+colour line-2 0.92941 0.93333 0.94118 0.14
+colour accent-soft 0.17647 0.83137 0.74902 0.1
+colour press 0.92941 0.93333 0.94118 0.09
+colour warn-soft 1 0.69804 0.14118 0.12
+colour warn-edge 1 0.69804 0.14118 0.26
+colour crit-soft 1 0.38823 0.41176 0.12
+colour crit-edge 1 0.38823 0.41176 0.3
+colour hatch 1 0.38823 0.41176 0.08
+colour pill-bg 0.11969 0.07796 0.09067 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.17647 0.83137 0.74902 1
+severity warn 1 0.69804 0.14118 1
+severity crit 1 0.38824 0.41176 1
+shadow card 0 0 0 1 inset 0.92941 0.93333 0.94118 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.17647 0.83137 0.74902 0.6
+logo angle 160
+logo 10 123 228 214
+logo 30 110 224 209
+logo 50 95 221 204
+logo 70 79 217 199
+logo 90 59 214 194
+theme github light
+colour bg 0.96471 0.97255 0.98039 1
+colour side 1 1 1 1
+colour panel 1 1 1 1
+colour text 0.12157 0.13725 0.15686 1
+colour body 0.25882 0.2902 0.32549 1
+colour muted 0.39608 0.42745 0.46275 1
+colour faint 0.54902 0.58431 0.62353 1
+colour accent 0.03529 0.41176 0.8549 1
+colour on-accent 1 1 1 1
+colour warn 0.74902 0.52941 0 1
+colour warn-ink 0.60392 0.40392 0 1
+colour crit 0.81176 0.13333 0.18039 1
+colour crit-ink 0.64314 0.0549 0.14902 1
+colour ok 0.10196 0.49804 0.21569 1
+colour seg-ok 0.81569 0.84314 0.87059 1
+colour info 0.03529 0.41176 0.8549 1
+colour panel-2 0.98412 0.98765 0.99118 1
+colour hover 0.12157 0.13725 0.15686 0.04
+colour raise 0.12157 0.13725 0.15686 0.07
+colour line 0.12157 0.13725 0.15686 0.08
+colour line-2 0.12157 0.13725 0.15686 0.14
+colour accent-soft 0.03529 0.41176 0.8549 0.12
+colour press 0.12157 0.13725 0.15686 0.09
+colour warn-soft 0.74902 0.52941 0 0.12
+colour warn-edge 0.74902 0.52941 0 0.26
+colour crit-soft 0.81176 0.13333 0.18039 0.12
+colour crit-edge 0.81176 0.13333 0.18039 0.3
+colour hatch 0.81176 0.13333 0.18039 0.08
+colour pill-bg 0.95247 0.90541 0.91639 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.12157 0.13725 0.15686 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.10196 0.49804 0.21569 1
+severity warn 0.74902 0.52941 0 1
+severity crit 0.81176 0.13333 0.18039 1
+shadow card 0 0 0 1 outset 0.12157 0.13725 0.15686 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.12157 0.13725 0.15686 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.12157 0.13725 0.15686 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.12157 0.13725 0.15686 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.03529 0.41176 0.8549 0.6
+logo angle 160
+logo 10 99 159 232
+logo 30 83 148 229
+logo 50 66 136 226
+logo 70 48 124 223
+logo 90 26 112 220
+theme github dark
+colour bg 0.05098 0.06667 0.0902 1
+colour side 0.00392 0.01569 0.03529 1
+colour panel 0.08627 0.10588 0.13333 1
+colour text 0.90196 0.92941 0.95294 1
+colour body 0.78824 0.81961 0.85098 1
+colour muted 0.55294 0.58824 0.62745 1
+colour faint 0.43137 0.46275 0.50588 1
+colour accent 0.18431 0.50588 0.96863 1
+colour on-accent 1 1 1 1
+colour warn 0.82353 0.6 0.13333 1
+colour warn-ink 0.8902 0.70196 0.2549 1
+colour crit 0.97255 0.31765 0.28627 1
+colour crit-ink 1 0.48235 0.44706 1
+colour ok 0.24706 0.72549 0.31373 1
+colour seg-ok 0.18824 0.21176 0.23922 1
+colour info 0.3451 0.65098 1 1
+colour panel-2 0.07039 0.08824 0.11392 1
+colour hover 0.90196 0.92941 0.95294 0.04
+colour raise 0.90196 0.92941 0.95294 0.07
+colour line 0.90196 0.92941 0.95294 0.08
+colour line-2 0.90196 0.92941 0.95294 0.14
+colour accent-soft 0.18431 0.50588 0.96863 0.12
+colour press 0.90196 0.92941 0.95294 0.09
+colour warn-soft 0.82353 0.6 0.13333 0.12
+colour warn-edge 0.82353 0.6 0.13333 0.26
+colour crit-soft 0.97255 0.31765 0.28628 0.12
+colour crit-edge 0.97255 0.31765 0.28628 0.3
+colour hatch 0.97255 0.31765 0.28628 0.08
+colour pill-bg 0.12471 0.08675 0.10588 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.24706 0.72549 0.31373 1
+severity warn 0.82353 0.6 0.13333 1
+severity crit 0.97255 0.31765 0.28627 1
+shadow card 0 0 0 1 inset 0.90196 0.92941 0.95294 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.18431 0.50588 0.96863 0.6
+logo angle 160
+logo 10 122 175 250
+logo 30 107 165 250
+logo 50 91 155 249
+logo 70 75 145 249
+logo 90 57 135 248
+theme catppuccin light
+colour bg 0.93725 0.9451 0.96078 1
+colour side 0.90196 0.91373 0.93725 1
+colour panel 0.98431 0.98431 0.99216 1
+colour text 0.29804 0.3098 0.41176 1
+colour body 0.36078 0.37255 0.46667 1
+colour muted 0.42353 0.43529 0.52157 1
+colour faint 0.54902 0.56078 0.63137 1
+colour accent 0.53333 0.22353 0.93725 1
+colour on-accent 1 1 1 1
+colour warn 0.99608 0.39216 0.04314 1
+colour warn-ink 0.78824 0.3098 0.03137 1
+colour crit 0.82353 0.05882 0.22353 1
+colour crit-ink 0.82353 0.05882 0.22353 1
+colour ok 0.25098 0.62745 0.16863 1
+colour seg-ok 0.8 0.81569 0.8549 1
+colour info 0.11765 0.4 0.96078 1
+colour panel-2 0.96314 0.96667 0.97804 1
+colour hover 0.29804 0.3098 0.41176 0.04
+colour raise 0.29804 0.3098 0.41176 0.07
+colour line 0.29804 0.3098 0.41176 0.08
+colour line-2 0.29804 0.3098 0.41176 0.14
+colour accent-soft 0.53333 0.22353 0.93725 0.12
+colour press 0.29804 0.3098 0.41176 0.09
+colour warn-soft 0.99608 0.39216 0.04314 0.12
+colour warn-edge 0.99608 0.39216 0.04314 0.26
+colour crit-soft 0.82353 0.05882 0.22353 0.12
+colour crit-edge 0.82353 0.05882 0.22353 0.3
+colour hatch 0.82353 0.05882 0.22353 0.08
+colour pill-bg 0.92816 0.8742 0.9018 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.29804 0.3098 0.41176 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.25098 0.62745 0.16863 1
+severity warn 0.99608 0.39216 0.04314 1
+severity crit 0.82353 0.05882 0.22353 1
+shadow card 0 0 0 1 outset 0.29804 0.3098 0.41176 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.29804 0.3098 0.41176 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.29804 0.3098 0.41176 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.29804 0.3098 0.41176 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.53333 0.22353 0.93725 0.6
+logo angle 160
+logo 10 178 129 245
+logo 30 169 116 244
+logo 50 159 101 243
+logo 70 150 86 242
+logo 90 141 68 240
+theme catppuccin dark
+colour bg 0.11765 0.11765 0.18039 1
+colour side 0.09412 0.09412 0.1451 1
+colour panel 0.14118 0.14118 0.22745 1
+colour text 0.80392 0.83922 0.95686 1
+colour body 0.72941 0.76078 0.87059 1
+colour muted 0.65098 0.67843 0.78431 1
+colour faint 0.49804 0.51765 0.61176 1
+colour accent 0.79608 0.65098 0.96863 1
+colour on-accent 0.11765 0.11765 0.18039 1
+colour warn 0.98039 0.70196 0.52941 1
+colour warn-ink 0.97647 0.88627 0.68627 1
+colour crit 0.95294 0.5451 0.65882 1
+colour crit-ink 0.95294 0.5451 0.65882 1
+colour ok 0.65098 0.8902 0.63137 1
+colour seg-ok 0.27059 0.27843 0.35294 1
+colour info 0.53725 0.70588 0.98039 1
+colour panel-2 0.13059 0.13059 0.20627 1
+colour hover 0.80392 0.83922 0.95686 0.04
+colour raise 0.80392 0.83922 0.95686 0.07
+colour line 0.80392 0.83922 0.95686 0.08
+colour line-2 0.80392 0.83922 0.95686 0.14
+colour accent-soft 0.79608 0.65098 0.96863 0.12
+colour press 0.80392 0.83922 0.95686 0.09
+colour warn-soft 0.98039 0.70196 0.52941 0.12
+colour warn-edge 0.98039 0.70196 0.52941 0.26
+colour crit-soft 0.95294 0.5451 0.65882 0.12
+colour crit-edge 0.95294 0.5451 0.65882 0.3
+colour hatch 0.95294 0.5451 0.65882 0.08
+colour pill-bg 0.18447 0.15184 0.21867 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.65098 0.8902 0.63137 1
+severity warn 0.98039 0.70196 0.52941 1
+severity crit 0.95294 0.5451 0.65882 1
+shadow card 0 0 0 1 inset 0.80392 0.83922 0.95686 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.79608 0.65098 0.96863 0.6
+logo angle 160
+logo 10 222 198 250
+logo 30 218 191 250
+logo 50 214 184 249
+logo 70 209 177 248
+logo 90 205 170 248
+theme rosepine light
+colour bg 0.98039 0.95686 0.92941 1
+colour side 1 0.98039 0.95294 1
+colour panel 1 0.98039 0.95294 1
+colour text 0.34118 0.32157 0.47451 1
+colour body 0.38431 0.36471 0.50196 1
+colour muted 0.47451 0.45882 0.57647 1
+colour faint 0.59608 0.57647 0.64706 1
+colour accent 0.84314 0.5098 0.49412 1
+colour on-accent 1 1 1 1
+colour warn 0.91765 0.61569 0.20392 1
+colour warn-ink 0.72157 0.47843 0.12157 1
+colour crit 0.70588 0.38824 0.47843 1
+colour crit-ink 0.70588 0.38824 0.47843 1
+colour ok 0.15686 0.41176 0.51373 1
+colour seg-ok 0.87451 0.8549 0.85098 1
+colour info 0.56471 0.47843 0.66275 1
+colour panel-2 0.99118 0.9698 0.94235 1
+colour hover 0.34118 0.32157 0.47451 0.04
+colour raise 0.34118 0.32157 0.47451 0.07
+colour line 0.34118 0.32157 0.47451 0.08
+colour line-2 0.34118 0.32157 0.47451 0.14
+colour accent-soft 0.84314 0.5098 0.49412 0.12
+colour press 0.34118 0.32157 0.47451 0.09
+colour warn-soft 0.91765 0.61569 0.20392 0.12
+colour warn-edge 0.91765 0.61569 0.20392 0.26
+colour crit-soft 0.70588 0.38823 0.47843 0.12
+colour crit-edge 0.70588 0.38823 0.47843 0.3
+colour hatch 0.70588 0.38823 0.47843 0.08
+colour pill-bg 0.95843 0.91137 0.89333 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.34118 0.32157 0.47451 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.15686 0.41176 0.51373 1
+severity warn 0.91765 0.61569 0.20392 1
+severity crit 0.70588 0.38824 0.47843 1
+shadow card 0 0 0 1 outset 0.34118 0.32157 0.47451 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.34118 0.32157 0.47451 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.34118 0.32157 0.47451 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.34118 0.32157 0.47451 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.84314 0.5098 0.49412 0.6
+logo angle 160
+logo 10 230 175 172
+logo 30 227 165 162
+logo 50 224 155 152
+logo 70 221 145 142
+logo 90 217 135 131
+theme rosepine dark
+colour bg 0.09804 0.0902 0.14118 1
+colour side 0.12157 0.11373 0.18039 1
+colour panel 0.12157 0.11373 0.18039 1
+colour text 0.87843 0.87059 0.95686 1
+colour body 0.81176 0.79608 0.90196 1
+colour muted 0.56471 0.54902 0.66667 1
+colour faint 0.43137 0.41569 0.52549 1
+colour accent 0.92157 0.73725 0.72941 1
+colour on-accent 0.09804 0.0902 0.14118 1
+colour warn 0.96471 0.75686 0.46667 1
+colour warn-ink 0.96471 0.75686 0.46667 1
+colour crit 0.92157 0.43529 0.57255 1
+colour crit-ink 0.92157 0.43529 0.57255 1
+colour ok 0.61176 0.81176 0.84706 1
+colour seg-ok 0.25098 0.23922 0.32157 1
+colour info 0.76863 0.6549 0.90588 1
+colour panel-2 0.11098 0.10314 0.16275 1
+colour hover 0.87843 0.87059 0.95686 0.04
+colour raise 0.87843 0.87059 0.95686 0.07
+colour line 0.87843 0.87059 0.95686 0.08
+colour line-2 0.87843 0.87059 0.95686 0.14
+colour accent-soft 0.92157 0.73725 0.72941 0.12
+colour press 0.87843 0.87059 0.95686 0.09
+colour warn-soft 0.96471 0.75686 0.46667 0.12
+colour warn-edge 0.96471 0.75686 0.46667 0.26
+colour crit-soft 0.92157 0.43529 0.57255 0.12
+colour crit-edge 0.92157 0.43529 0.57255 0.3
+colour hatch 0.92157 0.43529 0.57255 0.08
+colour pill-bg 0.16392 0.1178 0.17569 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.61176 0.81176 0.84706 1
+severity warn 0.96471 0.75686 0.46667 1
+severity crit 0.92157 0.43529 0.57255 1
+shadow card 0 0 0 1 inset 0.87843 0.87059 0.95686 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.92157 0.73725 0.72941 0.6
+logo angle 160
+logo 10 242 212 211
+logo 30 241 207 205
+logo 50 239 202 200
+logo 70 238 196 195
+logo 90 236 191 189
+theme tokyonight light
+colour bg 0.88235 0.88627 0.90588 1
+colour side 0.84706 0.85098 0.87451 1
+colour panel 0.94118 0.94118 0.95686 1
+colour text 0.20392 0.23137 0.3451 1
+colour body 0.29804 0.32549 0.45882 1
+colour muted 0.38039 0.44706 0.6902 1
+colour faint 0.51765 0.54902 0.7098 1
+colour accent 0.18039 0.4902 0.91373 1
+colour on-accent 1 1 1 1
+colour warn 0.69412 0.36078 0 1
+colour warn-ink 0.58824 0.31373 0.15294 1
+colour crit 0.96078 0.16471 0.39608 1
+colour crit-ink 0.81961 0.09804 0.29804 1
+colour ok 0.3451 0.45882 0.22353 1
+colour seg-ok 0.76863 0.78431 0.8549 1
+colour info 0 0.44314 0.59216 1
+colour panel-2 0.91471 0.91647 0.93392 1
+colour hover 0.20392 0.23137 0.3451 0.04
+colour raise 0.20392 0.23137 0.3451 0.07
+colour line 0.20392 0.23137 0.3451 0.08
+colour line-2 0.20392 0.23137 0.3451 0.14
+colour accent-soft 0.18039 0.4902 0.91373 0.12
+colour press 0.20392 0.23137 0.3451 0.09
+colour warn-soft 0.69412 0.36078 0 0.12
+colour warn-edge 0.69412 0.36078 0 0.26
+colour crit-soft 0.96078 0.16471 0.39608 0.12
+colour crit-edge 0.96078 0.16471 0.39608 0.3
+colour hatch 0.96078 0.16471 0.39608 0.08
+colour pill-bg 0.88863 0.82855 0.8651 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.20392 0.23137 0.3451 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.3451 0.45882 0.22353 1
+severity warn 0.69412 0.36078 0 1
+severity crit 0.96078 0.16471 0.39608 1
+shadow card 0 0 0 1 outset 0.20392 0.23137 0.3451 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.20392 0.23137 0.3451 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.20392 0.23137 0.3451 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.20392 0.23137 0.3451 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.18039 0.4902 0.91373 0.6
+logo angle 160
+logo 10 122 172 241
+logo 30 106 162 240
+logo 50 90 152 238
+logo 70 74 142 236
+logo 90 56 131 234
+theme tokyonight dark
+colour bg 0.10196 0.10588 0.14902 1
+colour side 0.08627 0.08627 0.11765 1
+colour panel 0.12157 0.13725 0.20784 1
+colour text 0.75294 0.79216 0.96078 1
+colour body 0.66275 0.69412 0.83922 1
+colour muted 0.45098 0.47843 0.63529 1
+colour faint 0.33725 0.37255 0.53725 1
+colour accent 0.47843 0.63529 0.96863 1
+colour on-accent 0.08627 0.08627 0.11765 1
+colour warn 0.87843 0.68627 0.40784 1
+colour warn-ink 0.87843 0.68627 0.40784 1
+colour crit 0.96863 0.46275 0.55686 1
+colour crit-ink 0.96863 0.46275 0.55686 1
+colour ok 0.61961 0.80784 0.41569 1
+colour seg-ok 0.23137 0.25882 0.38039 1
+colour info 0.4902 0.81176 1 1
+colour panel-2 0.11274 0.12314 0.18137 1
+colour hover 0.75294 0.79216 0.96078 0.04
+colour raise 0.75294 0.79216 0.96078 0.07
+colour line 0.75294 0.79216 0.96078 0.08
+colour line-2 0.75294 0.79216 0.96078 0.14
+colour accent-soft 0.47843 0.63529 0.96863 0.12
+colour press 0.75294 0.79216 0.96078 0.09
+colour warn-soft 0.87843 0.68627 0.40784 0.12
+colour warn-edge 0.87843 0.68627 0.40784 0.26
+colour crit-soft 0.96863 0.46275 0.55686 0.12
+colour crit-edge 0.96863 0.46275 0.55686 0.3
+colour hatch 0.96863 0.46275 0.55686 0.08
+colour pill-bg 0.17129 0.13443 0.18165 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.61961 0.80784 0.41569 1
+severity warn 0.87843 0.68627 0.40784 1
+severity crit 0.96863 0.46275 0.55686 1
+shadow card 0 0 0 1 inset 0.75294 0.79216 0.96078 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.47843 0.63529 0.96863 0.6
+logo angle 160
+logo 10 170 196 250
+logo 30 159 188 250
+logo 50 149 181 249
+logo 70 138 174 248
+logo 90 128 166 248
+theme gruvbox light
+colour bg 0.98431 0.9451 0.78039 1
+colour side 0.94902 0.89804 0.73725 1
+colour panel 0.97647 0.96078 0.84314 1
+colour text 0.23529 0.21961 0.21176 1
+colour body 0.31373 0.28627 0.27059 1
+colour muted 0.4 0.36078 0.32941 1
+colour faint 0.57255 0.51373 0.4549 1
+colour accent 0.25882 0.48235 0.3451 1
+colour on-accent 0.98431 0.9451 0.78039 1
+colour warn 0.7098 0.46275 0.07843 1
+colour warn-ink 0.68627 0.22745 0.01176 1
+colour crit 0.61569 0 0.02353 1
+colour crit-ink 0.61569 0 0.02353 1
+colour ok 0.47451 0.4549 0.0549 1
+colour seg-ok 0.83529 0.76863 0.63137 1
+colour info 0.02745 0.4 0.47059 1
+colour panel-2 0.98 0.95373 0.8149 1
+colour hover 0.23529 0.21961 0.21177 0.04
+colour raise 0.23529 0.21961 0.21177 0.07
+colour line 0.23529 0.21961 0.21177 0.08
+colour line-2 0.23529 0.21961 0.21177 0.14
+colour accent-soft 0.25882 0.48235 0.3451 0.12
+colour press 0.23529 0.21961 0.21177 0.09
+colour warn-soft 0.7098 0.46275 0.07843 0.12
+colour warn-edge 0.7098 0.46275 0.07843 0.26
+colour crit-soft 0.61569 0 0.02353 0.12
+colour crit-edge 0.61569 0 0.02353 0.3
+colour hatch 0.61569 0 0.02353 0.08
+colour pill-bg 0.95482 0.86949 0.71984 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.23529 0.21961 0.21177 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.47451 0.4549 0.0549 1
+severity warn 0.7098 0.46275 0.07843 1
+severity crit 0.61569 0 0.02353 1
+shadow card 0 0 0 1 outset 0.23529 0.21961 0.21177 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.23529 0.21961 0.21177 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.23529 0.21961 0.21177 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.23529 0.21961 0.21177 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.25882 0.48235 0.3451 0.6
+logo angle 160
+logo 10 134 170 148
+logo 30 119 160 134
+logo 50 104 149 121
+logo 70 89 139 108
+logo 90 74 129 95
+theme gruvbox dark
+colour bg 0.15686 0.15686 0.15686 1
+colour side 0.11373 0.12549 0.12941 1
+colour panel 0.19608 0.18824 0.18431 1
+colour text 0.92157 0.85882 0.69804 1
+colour body 0.83529 0.76863 0.63137 1
+colour muted 0.65882 0.6 0.51765 1
+colour faint 0.48627 0.43529 0.39216 1
+colour accent 0.55686 0.75294 0.48627 1
+colour on-accent 0.11373 0.12549 0.12941 1
+colour warn 0.99608 0.50196 0.09804 1
+colour warn-ink 0.98039 0.74118 0.18431 1
+colour crit 0.98431 0.28627 0.20392 1
+colour crit-ink 0.98431 0.28627 0.20392 1
+colour ok 0.72157 0.73333 0.14902 1
+colour seg-ok 0.31373 0.28627 0.27059 1
+colour info 0.51373 0.64706 0.59608 1
+colour panel-2 0.17843 0.17412 0.17196 1
+colour hover 0.92157 0.85882 0.69804 0.04
+colour raise 0.92157 0.85882 0.69804 0.07
+colour line 0.92157 0.85882 0.69804 0.08
+colour line-2 0.92157 0.85882 0.69804 0.14
+colour accent-soft 0.55686 0.75294 0.48628 0.12
+colour press 0.92157 0.85882 0.69804 0.09
+colour warn-soft 0.99608 0.50196 0.09804 0.12
+colour warn-edge 0.99608 0.50196 0.09804 0.26
+colour crit-soft 0.98431 0.28628 0.20392 0.12
+colour crit-edge 0.98431 0.28628 0.20392 0.3
+colour hatch 0.98431 0.28628 0.20392 0.08
+colour pill-bg 0.22306 0.16722 0.16063 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.72157 0.73333 0.14902 1
+severity warn 0.99608 0.50196 0.09804 1
+severity crit 0.98431 0.28627 0.20392 1
+shadow card 0 0 0 1 inset 0.92157 0.85882 0.69804 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.55686 0.75294 0.48627 0.6
+logo angle 160
+logo 10 183 215 171
+logo 30 174 210 161
+logo 50 165 205 151
+logo 70 156 200 140
+logo 90 147 195 130
+theme solarized light
+colour bg 0.99216 0.96471 0.8902 1
+colour side 0.93333 0.9098 0.83529 1
+colour panel 1 0.98431 0.93725 1
+colour text 0.02745 0.21176 0.25882 1
+colour body 0.33725 0.42353 0.45098 1
+colour muted 0.39608 0.48235 0.51373 1
+colour faint 0.57647 0.63137 0.63137 1
+colour accent 0.12157 0.54118 0.5098 1
+colour on-accent 0.99216 0.96471 0.8902 1
+colour warn 0.7098 0.53725 0 1
+colour warn-ink 0.60392 0.4549 0 1
+colour crit 0.86275 0.19608 0.18431 1
+colour crit-ink 0.75294 0.15686 0.12157 1
+colour ok 0.52157 0.6 0 1
+colour seg-ok 0.8902 0.86275 0.77647 1
+colour info 0.14902 0.5451 0.82353 1
+colour panel-2 0.99647 0.97549 0.91608 1
+colour hover 0.02745 0.21177 0.25882 0.04
+colour raise 0.02745 0.21177 0.25882 0.07
+colour line 0.02745 0.21177 0.25882 0.08
+colour line-2 0.02745 0.21177 0.25882 0.14
+colour accent-soft 0.12157 0.54118 0.5098 0.12
+colour press 0.02745 0.21177 0.25882 0.09
+colour warn-soft 0.7098 0.53726 0 0.12
+colour warn-edge 0.7098 0.53726 0 0.26
+colour crit-soft 0.86274 0.19608 0.18431 0.12
+colour crit-edge 0.86274 0.19608 0.18431 0.3
+colour hatch 0.86274 0.19608 0.18431 0.08
+colour pill-bg 0.9818 0.90322 0.83373 1
+colour neu-hi 1 1 1 0.95
+colour neu-lo 0.02745 0.21177 0.25882 0.13
+colour neu-edge 1 1 1 0.7
+severity ok 0.52157 0.6 0 1
+severity warn 0.7098 0.53725 0 1
+severity crit 0.86275 0.19608 0.18431 1
+shadow card 0 0 0 1 outset 0.02745 0.21177 0.25882 0.08
+shadow card 0 1 2 0 outset 0 0 0 0.04
+shadow card 0 8 20 -12 outset 0 0 0 0.14
+shadow raised -3 -3 8 0 outset 1 1 1 0.95
+shadow raised 4 4 10 0 outset 0.02745 0.21177 0.25882 0.13
+shadow raised 1 1 0 0 inset 1 1 1 0.7
+shadow groove 2 2 4 0 inset 0.02745 0.21177 0.25882 0.13
+shadow groove -2 -2 4 0 inset 1 1 1 0.95
+shadow popover 0 0 0 1 outset 0.02745 0.21177 0.25882 0.08
+shadow popover 0 10 30 -12 outset 0 0 0 0.18
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.12157 0.54118 0.5098 0.6
+logo angle 160
+logo 10 113 180 175
+logo 30 98 171 165
+logo 50 82 161 155
+logo 70 64 152 145
+logo 90 44 143 135
+theme solarized dark
+colour bg 0 0.16863 0.21176 1
+colour side 0 0.1451 0.18039 1
+colour panel 0.02745 0.21176 0.25882 1
+colour text 0.93333 0.9098 0.83529 1
+colour body 0.57647 0.63137 0.63137 1
+colour muted 0.51373 0.58039 0.58824 1
+colour faint 0.3451 0.43137 0.45882 1
+colour accent 0.16471 0.63137 0.59608 1
+colour on-accent 0 0.16863 0.21176 1
+colour warn 0.7098 0.53725 0 1
+colour warn-ink 0.82745 0.65098 0.17255 1
+colour crit 0.86275 0.19608 0.18431 1
+colour crit-ink 0.94118 0.40392 0.37255 1
+colour ok 0.52157 0.6 0 1
+colour seg-ok 0.0549 0.26275 0.31765 1
+colour info 0.14902 0.5451 0.82353 1
+colour panel-2 0.0151 0.19235 0.23765 1
+colour hover 0.93333 0.9098 0.83529 0.04
+colour raise 0.93333 0.9098 0.83529 0.07
+colour line 0.93333 0.9098 0.83529 0.08
+colour line-2 0.93333 0.9098 0.83529 0.14
+colour accent-soft 0.16471 0.63137 0.59608 0.12
+colour press 0.93333 0.9098 0.83529 0.09
+colour warn-soft 0.7098 0.53726 0 0.12
+colour warn-edge 0.7098 0.53726 0 0.26
+colour crit-soft 0.86274 0.19608 0.18431 0.12
+colour crit-edge 0.86274 0.19608 0.18431 0.3
+colour hatch 0.86274 0.19608 0.18431 0.08
+colour pill-bg 0.06902 0.17082 0.20957 1
+colour neu-hi 1 1 1 0.05
+colour neu-lo 0 0 0 0.55
+colour neu-edge 1 1 1 0.035
+severity ok 0.52157 0.6 0 1
+severity warn 0.7098 0.53725 0 1
+severity crit 0.86275 0.19608 0.18431 1
+shadow card 0 0 0 1 inset 0.93333 0.9098 0.83529 0.08
+shadow card 0 1 0 0 inset 1 1 1 0.03
+shadow raised -3 -3 8 0 outset 1 1 1 0.05
+shadow raised 4 4 10 0 outset 0 0 0 0.55
+shadow raised 1 1 0 0 inset 1 1 1 0.035
+shadow groove 2 2 4 0 inset 0 0 0 0.55
+shadow groove -2 -2 4 0 inset 1 1 1 0.05
+shadow popover 0 10 30 -12 outset 0 0 0 0.6
+shadow logo 0 1 0 0 inset 1 1 1 0.35
+shadow logo 0 4 12 -4 outset 0.16471 0.63137 0.59608 0.6
+logo angle 160
+logo 10 120 195 189
+logo 30 105 187 181
+logo 50 90 180 173
+logo 70 74 173 164
+logo 90 54 165 156

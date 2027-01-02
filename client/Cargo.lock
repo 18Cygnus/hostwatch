@@ -169,6 +169,7 @@ dependencies = [
 name = "desktop"
 version = "0.1.0"
 dependencies = [
+ "hw-kit",
  "png",
  "rune",
 ]
@@ -391,6 +392,15 @@ dependencies = [
  "hw-state",
  "reqwest",
  "tokio",
+]
+
+[[package]]
+name = "hw-kit"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "rune",
+ "rune-headless",
 ]
 
 [[package]]
@@ -1172,6 +1182,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-headless"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=4f880ae11408b5f8010b9a3a63694642ac927ac6#4f880ae11408b5f8010b9a3a63694642ac927ac6"
+dependencies = [
+ "rune",
+]
+
+[[package]]
 name = "rune-host"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=4f880ae11408b5f8010b9a3a63694642ac927ac6#4f880ae11408b5f8010b9a3a63694642ac927ac6"
@@ -1502,7 +1520,6 @@ dependencies = [
  "libc",
  "procwatch",
  "rune-core",
- "rune-deflate",
  "rune-font",
  "rune-objc",
  "rune-text-types",

@@ -1,0 +1,50 @@
+CAPS|.sec|sans 10.5 500 1.05 14 - upper
+CAPS_STRONG|.agrp b|sans 10.5 600 1.05 14 - upper
+FIELD_CAPS|.m-lbl|sans 11 600 0.88 14 - upper
+GROUP_CAPS|.msel-grp|sans 10 600 0.8 13 - upper
+KEY|.kbd|mono 10.5 400 -0.065 14 - -
+TINY|.brand small|sans 11 400 -0.065 14 - -
+TINY_MEDIUM|span.hostchip|sans 11 500 0 14 - -
+TINY_STRONG|.av|sans 11 600 -0.065 14 - -
+control TINY_STRONG|.nav-i .badge|sans 11 600 0 14 tnum -
+META|.listhint|sans 11.5 400 -0.065 15 - -
+META_MEDIUM|.tabs .c|sans 11.5 500 0 15 tnum -
+CODE|code.m-code|mono 11.5 400 -0.065 17.825 - -
+SMALL|.top-acts .live|sans 12 400 -0.065 16 - -
+control SMALL|.scope-i .n|sans 12 400 0 16 tnum -
+SMALL_MEDIUM|.chart-act|sans 12 500 0 16 - -
+flowing SMALL_MEDIUM|.downmsg .nohb|sans 12 500 -0.065 16 - -
+SMALL_STRONG|.u-kick .sevline|sans 12 600 -0.065 16 - -
+HINT|.m-note|sans 12 400 -0.065 18 - -
+ALERT|.m-warn|sans 12 400 -0.065 17.4 - -
+CONTROL|.mutes-t|sans 12.5 400 0 17 - -
+CONTROL_MEDIUM|.seg button|sans 12.5 500 0 17 - -
+CONTROL_STRONG|.as-i b|sans 12.5 600 -0.065 17 - -
+BODY|.crumb .sep|sans 13 400 -0.065 17 - -
+control BODY|input.m-inp:not(.mono)|sans 13 400 0 17 - -
+BODY_MEDIUM|button.ghost|sans 13 500 0 17 - -
+flowing BODY_MEDIUM|button.a-nm|sans 13 500 -0.065 17 - -
+BODY_STRONG|.crumb b|sans 13 600 -0.065 17 - -
+ROW_NAME|.hn .hn-t|sans 13 500 -0.13 17 - -
+LEAD|.empty-card p|sans 13.5 400 -0.065 20.925 - -
+LEAD_MEDIUM|.fact button.hostlink|sans 13.5 500 0 18 - -
+HEADING|.card h3|sans 13.5 600 -0.2025 18 - -
+SENTENCE|.a-unit .s-w|sans 14 400 -0.065 24 - -
+SETTING|.set-lbl b|sans 14 500 -0.14 18 - -
+INCIDENT|.inc .ttl|sans 14 500 -0.21 18.9 - -
+BRAND|.brand b|sans 14.5 600 -0.3625 17.4 - -
+LARGE|.doc .lede|sans 15 400 -0.065 24 - -
+LARGE_MEDIUM|.bk-state b|sans 15 500 -0.065 22.5 - -
+LARGE_STRONG|.lede b.num|sans 15 600 -0.065 24 tnum -
+DIALOG_TITLE|.m-head h2|sans 17 600 -0.34 22 - -
+SECTION_TITLE|.hub-facts dd|sans 18 600 -0.36 23 tnum -
+EMPTY_TITLE|.empty-card h2|sans 20 600 -0.6 26 - -
+DETAIL_TITLE|.udet h2|sans 24 600 -0.72 28 - -
+PAGE_TITLE|.set-head h1|sans 26 600 -0.78 34 - -
+HOST_TITLE|.title h1|sans 28 600 -0.98 32 - -
+RULE_TITLE|.doc h1|sans 30 600 -1.05 34 - -
+PERCENT|.card .val .u-pct|mono 26 500 0 30 tnum -
+STAT|.stat .v|mono 28 500 -1.12 28 tnum -
+READING|.card .val|mono 30 500 -1.5 30 tnum -
+code SMALL|.m-note code|mono 11.04 400 -0.065 16.56 - -
+code BODY|.a-todo code|mono 11.96 400 -0.065 19.136 - -
