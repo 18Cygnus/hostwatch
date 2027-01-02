@@ -11,10 +11,8 @@ workspace = true
 
 [dependencies]
 rune = { workspace = true, features = ["animated", "autohint", "cpu-boot", "icons", "text-edit", "text-full", "virtual-list"] }
-rune-headless.workspace = true
 
 [dev-dependencies]
-png = "0.18"
 rune = { workspace = true, features = ["accessibility", "desktop-shell", "partial-damage", "png", "retained-paint", "tooling", "x11"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

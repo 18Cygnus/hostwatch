@@ -69,6 +69,7 @@ func TestCI_ARY157_OnlyAChangeOfTheClientAloneSkipsTheHub(t *testing.T) {
 		{"both", func() { write("internal/c.go"); write("client/d.rs") }, "hub=true"},
 		{"a name that starts like the client", func() { write("client.go"); write("clients/a.go") }, "hub=true"},
 		{"a folder named client elsewhere", func() { write("internal/agent/client/a.go") }, "hub=true"},
+		{"a Go file in the folder of the client, which ./... finds", func() { write("client/tool.go") }, "hub=true"},
 		{"the contract", func() { write("spec/openapi.yaml") }, "hub=true"},
 		{"the workflow of the client", func() { write(".github/workflows/client.yml") }, "hub=true"},
 		{"a file moved from the hub to the client", func() { run(origin, "git", "mv", "internal/a.go", "client/moved.go") }, "hub=true"},
@@ -99,8 +100,9 @@ func TestCI_ARY157_TheRequiredCheckAnswersWhetherTheHubRanOrNot(t *testing.T) {
 			t.Errorf("%s does not wait for the list of changes", name)
 		}
 	}
-	if !strings.Contains(jobs["changes"], "BASE: ${{ github.ref_type != 'tag' && (") {
-		t.Error("a tag can skip the tests of the hub")
+	const base = "BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}\n"
+	if !strings.Contains(jobs["changes"], base) {
+		t.Error("something else than a push to main or a pull request into main can skip the tests of the hub")
 	}
 	_, body, ok := strings.Cut(jobs["check"], "run: |\n")
 	if !ok {

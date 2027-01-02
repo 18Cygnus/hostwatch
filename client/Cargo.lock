@@ -398,9 +398,7 @@ dependencies = [
 name = "hw-kit"
 version = "0.1.0"
 dependencies = [
- "png",
  "rune",
- "rune-headless",
 ]
 
 [[package]]
@@ -1176,14 +1174,6 @@ dependencies = [
  "rune-win32",
  "wasm-bindgen",
  "web-sys",
-]
-
-[[package]]
-name = "rune-headless"
-version = "0.0.1"
-source = "git+https://github.com/anomalyco/rune?rev=4f880ae11408b5f8010b9a3a63694642ac927ac6#4f880ae11408b5f8010b9a3a63694642ac927ac6"
-dependencies = [
- "rune",
 ]
 
 [[package]]

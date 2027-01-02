@@ -66,6 +66,8 @@ icons! {
     CARET_UP, "caretUp", "2.5", r#"<path d="m6 15 6-6 6 6"/>"#;
     WARN, "warn", "2.25", r#"<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>"#;
     CRIT, "crit", "2.25", r#"<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/>"#;
+    WAITING, "waiting", "2.25", r#"<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/>"#;
+    UNSET, "unset", "2.25", r#"<circle cx="12" cy="12" r="9" stroke-dasharray="4 3.1"/><path d="M12 8v5M12 16h.01"/>"#;
     OK, "ok", "2.25", r#"<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 5-5"/>"#;
 }
 
@@ -84,18 +86,21 @@ impl Severity {
             Severity::Crit => t.crit,
         }
     }
+
+    pub const fn icon(self) -> &'static Icon {
+        match self {
+            Severity::Ok => &OK,
+            Severity::Warn => &WARN,
+            Severity::Crit => &CRIT,
+        }
+    }
 }
 
-pub fn severity(t: &Theme, severity: Severity, size: f32) -> El {
-    let (drawing, name) = match severity {
-        Severity::Ok => (&OK, "Resolved"),
-        Severity::Warn => (&WARN, "Warning"),
-        Severity::Crit => (&CRIT, "Down"),
-    };
-    icon(drawing, size)
+pub fn severity(t: &Theme, severity: Severity, size: f32, says: &str) -> El {
+    icon(severity.icon(), size)
         .color(severity.color(t))
         .role("img")
-        .label(name)
+        .label(says)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -117,6 +122,20 @@ pub static MARK_SMALL: Icon = Icon {
     body: r#"<path fill="currentColor" d="M32 200C32 194.01 32.18 188 32.52 182.02C32.86 176.04 33.39 170.06 34.09 164.1C34.78 158.13 35.65 152.19 36.69 146.27C37.73 140.36 38.94 134.45 40.34 128.57C41.74 122.31 43.32 116.04 45.15 109.75C46.97 103.45 49.02 97.15 51.45 90.8C53.89 84.45 56.69 78.14 60.22 72.09C63.74 66.03 68 59.89 73.57 54.06C79.15 48.22 85.17 42.66 92.45 38.61C99.73 34.57 108.47 32.21 117.29 32.77C126.11 33.31 134.73 36.9 141.41 41.75C148.09 46.6 152.88 52.29 156.66 57.09C160.45 61.87 163.63 66.25 166.63 70.14C169.62 74.04 171.85 76.48 173.39 77.63C174.93 78.76 175.97 79.23 178.78 79.62C181.59 80.01 186.37 80 191.41 80L200 80A24 24 0 0 1 200 128L191.41 128C186.37 128 180.99 128.27 173.78 127.23C166.56 126.17 157.77 122.82 150.91 117.38C144.04 111.95 139.4 105.58 135.84 100.64C132.27 95.69 129.1 91.05 126.22 87.16C123.35 83.28 121.01 80.68 119.25 79.35C117.48 78.06 116.28 77.7 115.01 77.62C113.75 77.54 112.33 77.81 110.57 78.79C108.82 79.76 106.79 81.59 104.76 84.28C102.73 86.96 100.72 90.48 98.86 94.52C97 98.56 95.29 103.13 93.73 107.95C92.18 112.78 90.76 117.88 89.49 123.09C88.22 128.29 87.08 133.27 86.06 138.3C85.06 143.34 84.17 148.42 83.42 153.54C82.66 158.65 82.02 163.79 81.51 168.94C81.01 174.1 80.63 179.27 80.38 184.45C80.13 189.63 80 194.81 80 200A24 24 0 0 1 32 200Z"/>"#,
 };
 
+pub const LOGO_ANGLE: f32 = 160.0;
+
+pub fn logo_stops(t: &Theme) -> [(f32, Color); 9] {
+    let (from, to) = (
+        mix(t.accent, 0.6, Color::WHITE).to_oklab(),
+        t.accent.to_oklab(),
+    );
+    std::array::from_fn(|step| {
+        let at = step as f32 / 8.0;
+        let lane = |i: usize| from[i] + (to[i] - from[i]) * at;
+        (at, Color::from_oklab([lane(0), lane(1), lane(2), 1.0]))
+    })
+}
+
 pub fn logo(t: &Theme, colour: LogoColour) -> El {
     tile(t, colour, &MARK, 28.0, 8.0)
 }
@@ -129,10 +148,7 @@ fn tile(t: &Theme, colour: LogoColour, mark: &'static Icon, size: f32, radius: f
     let tile = el().size(size, size).radius(radius);
     match colour {
         LogoColour::Accent => tile
-            .linear_gradient(
-                160f32.to_radians(),
-                [(0.0, mix(t.accent, 0.6, Color::WHITE)), (1.0, t.accent)],
-            )
+            .linear_gradient(LOGO_ANGLE.to_radians(), logo_stops(t))
             .box_shadow(inset(0.0, 1.0, 0.0, Color::WHITE.alpha(0.35)))
             .box_shadow(drop(0.0, 4.0, 12.0, -4.0, t.accent.alpha(0.6)))
             .child(icon(mark, size).color(t.on_accent)),

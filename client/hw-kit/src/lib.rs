@@ -1,7 +1,6 @@
 pub mod blocks;
 pub mod controls;
 pub mod icons;
-pub mod motion;
 pub mod text;
 pub mod theme;
 
