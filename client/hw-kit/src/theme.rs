@@ -162,39 +162,39 @@ impl Theme {
             Mode::Dark => vec![
                 Shadow {
                     spread: 1.0,
-                    ..inset(0.0, 0.0, 0.0, self.line)
+                    ..inset_shadow(0.0, 0.0, 0.0, self.line)
                 },
-                inset(0.0, 1.0, 0.0, Color::WHITE.alpha(0.03)),
+                inset_shadow(0.0, 1.0, 0.0, Color::WHITE.alpha(0.03)),
             ],
             Mode::Light => vec![
                 ring(1.0, self.line),
-                drop(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.04)),
-                drop(0.0, 8.0, 20.0, -12.0, Color::BLACK.alpha(0.14)),
+                drop_shadow(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.04)),
+                drop_shadow(0.0, 8.0, 20.0, -12.0, Color::BLACK.alpha(0.14)),
             ],
         }
     }
 
     pub fn raised_shadows(&self) -> Vec<Shadow> {
         vec![
-            drop(-3.0, -3.0, 8.0, 0.0, self.neu_hi),
-            drop(4.0, 4.0, 10.0, 0.0, self.neu_lo),
-            inset(1.0, 1.0, 0.0, self.neu_edge),
+            drop_shadow(-3.0, -3.0, 8.0, 0.0, self.neu_hi),
+            drop_shadow(4.0, 4.0, 10.0, 0.0, self.neu_lo),
+            inset_shadow(1.0, 1.0, 0.0, self.neu_edge),
         ]
     }
 
     pub fn groove_shadows(&self) -> Vec<Shadow> {
         vec![
-            inset(2.0, 2.0, 4.0, self.neu_lo),
-            inset(-2.0, -2.0, 4.0, self.neu_hi),
+            inset_shadow(2.0, 2.0, 4.0, self.neu_lo),
+            inset_shadow(-2.0, -2.0, 4.0, self.neu_hi),
         ]
     }
 
     pub fn popover_shadows(&self) -> Vec<Shadow> {
         match self.mode {
-            Mode::Dark => vec![drop(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.6))],
+            Mode::Dark => vec![drop_shadow(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.6))],
             Mode::Light => vec![
                 ring(1.0, self.line),
-                drop(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.18)),
+                drop_shadow(0.0, 10.0, 30.0, -12.0, Color::BLACK.alpha(0.18)),
             ],
         }
     }
@@ -215,7 +215,7 @@ pub fn mix(over: Color, share: f32, under: Color) -> Color {
     }
 }
 
-pub fn cover(under: Color, over: Color) -> Color {
+pub fn composite(over: Color, under: Color) -> Color {
     let a = over.a + under.a * (1.0 - over.a);
     let channel = |top: f32, bottom: f32| {
         let (top, bottom) = (srgb_encode(top), srgb_encode(bottom));
@@ -232,7 +232,7 @@ pub fn cover(under: Color, over: Color) -> Color {
     }
 }
 
-pub fn drop(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
+pub fn drop_shadow(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
     Shadow {
         x,
         y,
@@ -244,13 +244,13 @@ pub fn drop(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
 }
 
 pub fn ring(width: f32, color: Color) -> Shadow {
-    drop(0.0, 0.0, 0.0, width, color)
+    drop_shadow(0.0, 0.0, 0.0, width, color)
 }
 
-pub fn inset(x: f32, y: f32, blur: f32, color: Color) -> Shadow {
+pub fn inset_shadow(x: f32, y: f32, blur: f32, color: Color) -> Shadow {
     Shadow {
         inset: true,
-        ..drop(x, y, blur, 0.0, color)
+        ..drop_shadow(x, y, blur, 0.0, color)
     }
 }
 

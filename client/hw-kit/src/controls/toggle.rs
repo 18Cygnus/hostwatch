@@ -6,7 +6,7 @@ use super::button::{pressable, veil};
 use crate::icons;
 use crate::motion::{HOVER, KNOB, TRACK};
 use crate::text::{self, num, prose, say};
-use crate::theme::{Theme, drop};
+use crate::theme::{Theme, drop_shadow};
 
 #[must_use]
 pub struct Switch<'a> {
@@ -54,7 +54,7 @@ impl Switch<'_> {
             .size(14.0, 14.0)
             .radius(7.0)
             .fill(Color::WHITE)
-            .box_shadow(drop(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.25)))
+            .box_shadow(drop_shadow(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.25)))
             .frame_motion(KNOB);
         let mut track = el().size(30.0, 18.0).radius(9.0).fill(t.line_2).child(lit);
         track = match self.blocked {
@@ -77,7 +77,7 @@ impl Switch<'_> {
                 toggle(s);
             });
         match self.blocked {
-            Some(why) => control.description(why).build().help(why),
+            Some(why) => control.build().help(why),
             None => control.build(),
         }
     }

@@ -1,10 +1,10 @@
 use rune::{Anim, Color, El, Icon, IntoPressHandler, TextStyle, el, icon, row};
 use rune_headless as headless;
 
-use super::DIMMED;
+use super::{BUSY, DIMMED};
 use crate::motion::HOVER;
 use crate::text::{self, say};
-use crate::theme::{Theme, cover};
+use crate::theme::{Theme, composite};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -75,11 +75,6 @@ impl Button<'_> {
         self
     }
 
-    pub fn beside_field(mut self) -> Self {
-        self.height = 36.0;
-        self
-    }
-
     pub fn busy(mut self, busy: bool) -> Self {
         if busy {
             self.can = Can::Wait;
@@ -124,7 +119,7 @@ impl Button<'_> {
         }
         let body = match self.can {
             Can::Press => pressable(body, fill, press),
-            Can::Wait => body.fill(fill).layer_opacity(0.7).busy(true),
+            Can::Wait => body.fill(fill).layer_opacity(BUSY).busy(true),
             Can::Not(_) => body.fill(fill).layer_opacity(DIMMED),
         };
         finish(body, self.key, self.label, self.can, handler)
@@ -133,9 +128,9 @@ impl Button<'_> {
 
 #[derive(Clone, Copy)]
 enum Frame {
-    Back,
+    Framed,
     Tool,
-    Close,
+    Bare,
 }
 
 #[must_use]
@@ -158,7 +153,7 @@ pub fn icon_button<'a>(
         icon,
         label: label.into(),
         key: None,
-        frame: Frame::Back,
+        frame: Frame::Framed,
         can: Can::Press,
     }
 }
@@ -175,7 +170,7 @@ impl IconButton<'_> {
     }
 
     pub fn close(mut self) -> Self {
-        self.frame = Frame::Close;
+        self.frame = Frame::Bare;
         self
     }
 
@@ -189,9 +184,9 @@ impl IconButton<'_> {
     pub fn on_press<M>(self, handler: impl IntoPressHandler<M>) -> El {
         let t = self.t;
         let (size, radius, drawn, framed) = match self.frame {
-            Frame::Back => (28.0, 8.0, 14.0, true),
+            Frame::Framed => (28.0, 8.0, 14.0, true),
             Frame::Tool => (32.0, 9.0, 16.0, true),
-            Frame::Close => (26.0, 7.0, 14.0, false),
+            Frame::Bare => (26.0, 7.0, 14.0, false),
         };
         let mut body = row().center().size(size, size).radius(radius);
         if framed {
@@ -199,7 +194,7 @@ impl IconButton<'_> {
         }
         let mut drawing = icon(self.icon, drawn).color(t.muted);
         let body = match (self.can, self.frame) {
-            (Can::Press, Frame::Back) => {
+            (Can::Press, Frame::Framed) => {
                 pressable(body, Color::TRANSPARENT, t.press).press_color(t.body)
             }
             (Can::Press, _) => {
@@ -225,7 +220,7 @@ pub(crate) fn veil(radius: f32, press: Color) -> El {
 
 pub(crate) fn pressable(body: El, fill: Color, press: Color) -> El {
     body.fill(fill)
-        .press_fill(cover(fill, press))
+        .press_fill(composite(press, fill))
         .press_motion(Anim::INSTANT, Anim::INSTANT)
 }
 
@@ -244,10 +239,6 @@ fn finish<M>(
     match can {
         Can::Press => button.build(),
         Can::Wait | Can::Not(None) => button.aria_disabled(true).build(),
-        Can::Not(Some(why)) => button
-            .aria_disabled(true)
-            .description(why)
-            .build()
-            .help(why),
+        Can::Not(Some(why)) => button.aria_disabled(true).build().help(why),
     }
 }

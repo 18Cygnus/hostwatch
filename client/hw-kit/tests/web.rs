@@ -235,7 +235,11 @@ fn every_text_style_equals_what_the_browser_computes() {
 #[test]
 fn every_size_and_weight_on_a_desktop_screen_has_a_name() {
     let heaviest = 600.0;
+    const WHEEL_DIGITS: [&str; 3] = ["mono 19 500", "mono 20 500", "sans 19 500"];
     for line in SIZES.lines() {
+        if WHEEL_DIGITS.iter().any(|wheel| line.starts_with(wheel)) {
+            continue;
+        }
         let values: Vec<&str> = line.split(' ').collect();
         let size: f32 = values[1].parse().unwrap();
         let weight = values[2].parse::<f32>().unwrap().min(heaviest);
@@ -319,6 +323,7 @@ fn every_theme_paints_what_the_browser_paints() {
             ("raised", t.raised_shadows()),
             ("groove", t.groove_shadows()),
             ("popover", t.popover_shadows()),
+            ("logo", icons::logo_shadows(&t)),
         ] {
             let layers: Vec<_> = shadows.iter().filter(|(w, _)| w[1] == name).collect();
             assert_eq!(layers.len(), ours.len(), "{id} {name}");

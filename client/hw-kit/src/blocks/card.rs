@@ -107,5 +107,11 @@ pub fn meter(t: &Theme, says: &str, percent: f64, mark: Severity) -> El {
         .role("meter")
         .label(says)
         .range_value(percent, 0.0, 100.0)
-        .child(el().w_frac(share).h_full().radius(2.0).fill(ink))
+        .child(
+            el().key("share")
+                .w_frac(share)
+                .h_full()
+                .radius(2.0)
+                .fill(ink),
+        )
 }

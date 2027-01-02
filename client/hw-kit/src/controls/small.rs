@@ -40,7 +40,7 @@ pub fn divider(t: &Theme) -> El {
     el().w_full().h(1.0).fill(t.line).a11y_hidden()
 }
 
-pub fn upright(t: &Theme) -> El {
+pub fn vertical_divider(t: &Theme) -> El {
     el().w(1.0).h_full().fill(t.line).a11y_hidden()
 }
 

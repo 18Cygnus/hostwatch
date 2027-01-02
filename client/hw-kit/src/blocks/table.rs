@@ -142,7 +142,7 @@ impl Table<'_> {
             key,
             move |s: &S, at| {
                 let open = open.clone();
-                line(&t, columns, at, draw(s, &t, at)).on_press(move |s: &mut S| open(s, at))
+                data_row(&t, columns, at, draw(s, &t, at)).on_press(move |s: &mut S| open(s, at))
             },
         );
         aria_table(
@@ -197,7 +197,7 @@ impl Table<'_> {
     }
 }
 
-fn line(t: &Theme, columns: &[Column], at: usize, content: Row) -> El {
+fn data_row(t: &Theme, columns: &[Column], at: usize, content: Row) -> El {
     let (name, cells) = match content {
         Row::Cells { name, cells } => {
             let last = cells.len().saturating_sub(1);
@@ -237,7 +237,7 @@ fn line(t: &Theme, columns: &[Column], at: usize, content: Row) -> El {
                 .h_full()
                 .center()
                 .child(hatch(t))
-                .child(silent(t, words, detail));
+                .child(down_pill(t, words, detail));
             (
                 name,
                 vec![
@@ -269,7 +269,7 @@ fn chevron(t: &Theme) -> El {
         .group_motion(HOVER, HOVER)
 }
 
-fn silent(t: &Theme, words: String, detail: String) -> El {
+fn down_pill(t: &Theme, words: String, detail: String) -> El {
     let detail = (!detail.is_empty()).then(|| {
         row()
             .items_center()

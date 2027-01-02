@@ -1,6 +1,6 @@
-use rune::{Color, El, Icon, el, icon};
+use rune::{Color, El, Icon, Shadow, el, icon};
 
-use crate::theme::{Theme, drop, inset, mix};
+use crate::theme::{Theme, drop_shadow, inset_shadow, lift, mix};
 
 macro_rules! icons {
     ($($name:ident, $id:literal, $width:literal, $body:literal;)*) => {
@@ -136,6 +136,13 @@ pub fn logo_stops(t: &Theme) -> [(f32, Color); 9] {
     })
 }
 
+pub fn logo_shadows(t: &Theme) -> Vec<Shadow> {
+    vec![
+        inset_shadow(0.0, 1.0, 0.0, Color::WHITE.alpha(0.35)),
+        drop_shadow(0.0, 4.0, 12.0, -4.0, t.accent.alpha(0.6)),
+    ]
+}
+
 pub fn logo(t: &Theme, colour: LogoColour) -> El {
     tile(t, colour, &MARK, 28.0, 8.0)
 }
@@ -147,10 +154,8 @@ pub fn logo_small(t: &Theme, colour: LogoColour) -> El {
 fn tile(t: &Theme, colour: LogoColour, mark: &'static Icon, size: f32, radius: f32) -> El {
     let tile = el().size(size, size).radius(radius);
     match colour {
-        LogoColour::Accent => tile
+        LogoColour::Accent => lift(tile, logo_shadows(t))
             .linear_gradient(LOGO_ANGLE.to_radians(), logo_stops(t))
-            .box_shadow(inset(0.0, 1.0, 0.0, Color::WHITE.alpha(0.35)))
-            .box_shadow(drop(0.0, 4.0, 12.0, -4.0, t.accent.alpha(0.6)))
             .child(icon(mark, size).color(t.on_accent)),
         LogoColour::Colorway => tile
             .fill(t.panel)

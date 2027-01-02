@@ -64,15 +64,15 @@ pub fn notice(t: &Theme, tone: Tone, lead: &str, words: &str) -> El {
         Tone::Warn => (t.warn_soft, t.warn_edge, t.warn_ink, t.warn_ink, 600.0),
         Tone::Crit => (t.crit_soft, t.crit_edge, t.crit_ink, t.crit_ink, 600.0),
     };
-    let (x, y, radius, font) = match tone {
-        Tone::Info => (12.0, 10.0, 10.0, text::SMALL.lh(18.0)),
-        Tone::Warn | Tone::Crit => (12.0, 10.0, 9.0, text::ALERT),
+    let (radius, font) = match tone {
+        Tone::Info => (10.0, text::HINT),
+        Tone::Warn | Tone::Crit => (9.0, text::ALERT),
     };
     let (words, span) = sentence(lead, words, lead_ink, weight);
     let notice = row()
         .w_full()
-        .px(x)
-        .py(y)
+        .px(12.0)
+        .py(10.0)
         .radius(radius)
         .fill(fill)
         .border(1.0, edge)

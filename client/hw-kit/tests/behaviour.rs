@@ -1,11 +1,14 @@
 use std::borrow::Cow;
 
 use hw_kit::blocks::{
-    Column, Copied, Row, Tone, banner, bone, copy_box, empty, list_row, name_button, notice, table,
+    Column, Copied, Row, Tone, banner, bone, card, copy_box, empty, list_row, meter, name_button,
+    notice, table,
 };
 use hw_kit::controls::{
     Choice, button, checkbox, chip, field, icon_button, password, pill, switch, tabs,
 };
+use hw_kit::icons::Severity;
+use hw_kit::theme::composite;
 use hw_kit::{Mode, Scheme, Theme, icons};
 use rune::rune_json::Value;
 use rune::runtime::PaintCommand;
@@ -345,6 +348,41 @@ fn a_press_on_the_chosen_option_shows_over_the_pill() {
 }
 
 #[test]
+fn a_press_paints_the_colour_the_browser_paints() {
+    for (light, browser) in [(false, [187, 189, 191]), (true, [67, 67, 69])] {
+        let mut rt = open(controls);
+        rt.update(move |s, _| s.light = light);
+        rt.settle_all();
+        rt.frame(FRAME);
+        let (x, y) = middle(&rt, "move:ack");
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        let held = *fills(&mut rt, "move:ack").last().unwrap();
+        for (ours, browser) in [held.r, held.g, held.b].into_iter().zip(browser) {
+            let ours = rune::color::srgb_encode(ours) * 255.0;
+            assert!(
+                (ours - browser as f32).abs() <= 1.0,
+                "{ours} is not {browser}"
+            );
+        }
+    }
+    let t = Theme::new(Scheme::Hostwatch, Mode::Dark);
+    let on_tint = composite(t.press, t.accent_soft);
+    assert!((on_tint.a - 0.181).abs() < 1e-3, "{on_tint:?}");
+}
+
+#[test]
+fn a_card_casts_every_shadow_of_the_theme() {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
+        let t = &theme(s);
+        hw_kit::page(t, cx).child(card(t).key("card"))
+    }
+    let rt = open(view);
+    let cast = rt.presented_pose("card").unwrap();
+    assert_eq!(cast.shadows(), theme(&rt.state).card_shadows());
+}
+
+#[test]
 fn keyboard_focus_on_a_row_does_not_look_like_hover() {
     let mut rt = open(hosts);
     rt.update(|_, tx| tx.focus("host-1", true));
@@ -537,6 +575,31 @@ fn keys_and_reduced_motion_land_the_pill_at_once() {
 }
 
 #[test]
+fn a_key_lands_the_switch_at_once() {
+    let mut rt = open(controls);
+    let knob = rect(&rt, "knob")[0];
+    rt.update(|_, tx| tx.focus("atoggle", true));
+    rt.frame(FRAME);
+    strike(&mut rt, space());
+    assert_eq!(rect(&rt, "knob")[0], knob + 12.0);
+}
+
+#[test]
+fn a_meter_says_and_shows_its_share() {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
+        let t = &theme(s);
+        hw_kit::page(t, cx)
+            .items_start()
+            .child(meter(t, "Disk", 75.0, Severity::Warn).key("disk"))
+    }
+    let rt = open(view);
+    assert_eq!(rect(&rt, "disk")[2], 44.0);
+    assert_eq!(rect(&rt, "share")[2], 33.0);
+    let said = node(&rt, "disk").to_string();
+    assert!(said.contains("Disk") && said.contains("75"), "{said}");
+}
+
+#[test]
 fn the_switch_moves_its_knob_and_keeps_its_place() {
     let mut rt = open(controls);
     let (track, knob) = (rect(&rt, "atoggle"), rect(&rt, "knob"));
@@ -596,12 +659,11 @@ fn a_skeleton_holds_still_under_reduced_motion() {
         hw_kit::page(t, cx).child(bone(t, 90.0, 24.0))
     }
     let mut rt = open(view);
-    let (one, _) = (painted(&mut rt), wait(&mut rt, 0.3));
+    wait(&mut rt, 0.3);
     assert!(rt.frame(FRAME), "the sweep runs");
     rt.set_system_reduced_motion(true);
     wait(&mut rt, 0.1);
     assert!(!rt.frame(FRAME), "the sweep stops");
-    drop(one);
 }
 
 #[test]

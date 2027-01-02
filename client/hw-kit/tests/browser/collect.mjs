@@ -44,13 +44,13 @@ function readText(styles) {
   const named = Object.entries(styles).flatMap(([name, selector]) =>
     [...document.querySelectorAll(selector)].filter(shown).map((element) => [name, read(element).join(' ')]));
   const ownText = (element) => element.matches('input,textarea') || [...element.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
-  const sizes = [...document.querySelectorAll('.app *,.modal *,.gate *')].filter((element) => ownText(element) && shown(element)).map((element) => read(element).slice(0, 3).join(' '));
+  const sizes = [...document.querySelectorAll('body *')].filter((element) => ownText(element) && shown(element)).map((element) => read(element).slice(0, 3).join(' '));
   probe.remove();
   return { named, sizes };
 }
 
 const COLOURS = 'bg side panel text body muted faint accent on-accent warn warn-ink crit crit-ink ok seg-ok info panel-2 hover raise line line-2 accent-soft press warn-soft warn-edge crit-soft crit-edge hatch pill-bg neu-hi neu-lo neu-edge'.split(' ');
-const SHADOWS = { card: 'card-shadow', raised: 'neu-raise-sm', groove: 'neu-groove', popover: 'pop-shadow' };
+const SHADOWS = { card: 'card-shadow', raised: 'neu-raise-sm', groove: 'neu-groove', popover: 'pop-shadow', logo: 'logo-shadow' };
 
 async function readTheme({ COLOURS, SHADOWS }) {
   const probe = document.body.appendChild(document.createElement('div'));

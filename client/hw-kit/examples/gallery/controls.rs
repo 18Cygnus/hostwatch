@@ -1,6 +1,6 @@
 use hw_kit::controls::{
     Choice, badge, button, checkbox, chip, divider, field, icon_button, key_cap, password, pill,
-    switch, tabs, tag, upright,
+    switch, tabs, tag, vertical_divider,
 };
 use hw_kit::text::{self, say};
 use hw_kit::{Theme, icons};
@@ -162,7 +162,7 @@ pub fn small(_: &Gallery, t: &Theme) -> El {
         .child(key_cap(t, "↓"))
         .child(key_cap(t, "Esc"))
         .child(say("to switch", text::META, t.faint))
-        .child(row().h(18.0).child(upright(t)))
+        .child(row().h(18.0).child(vertical_divider(t)))
         .child(col().w(180.0).child(divider(t)))
 }
 
