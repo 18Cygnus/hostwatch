@@ -615,6 +615,8 @@ impl State {
             Owner::Doubt => {
                 self.after(Timer::Poll, POLL);
                 if self.phase == Phase::In {
+                    self.old_at.get_or_insert(self.now + CATCH_UP);
+                    self.unread.insert(fetch.read);
                     self.reconnect_later(None);
                 }
             }
@@ -1408,7 +1410,10 @@ impl State {
         }
         self.look_at_freshness();
         let data = self.picture.data.as_ref();
-        let read_at = |read: Read| Some(self.landed.get(&read)? + JUST_READ + 1);
+        let read_at = |read: Read| {
+            self.down?;
+            Some(self.landed.get(&read)? + JUST_READ + 1)
+        };
         let edges = [
             read_at(Read::Active(IncidentStatus::Open)),
             read_at(Read::Hosts),

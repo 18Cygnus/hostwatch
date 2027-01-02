@@ -98,6 +98,8 @@ async fn nothing_but_a_hub_is_ever_sent_the_password() {
     for (mode, fault) in [
         (Mode::Portal { status: 200 }, Fault::NotAHub),
         (Mode::Portal { status: 401 }, Fault::NotAHub),
+        (Mode::Json(r#"{"status":"ok"}"#), Fault::NotAHub),
+        (Mode::Json(r#"{"needs_setup":true}"#), Fault::NeedsSetup),
         (
             Mode::Redirect(format!("{}/login", fake.origin)),
             Fault::NotAHub,

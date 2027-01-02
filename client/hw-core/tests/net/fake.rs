@@ -33,6 +33,7 @@ pub struct Request {
 pub enum Mode {
     Hub,
     Portal { status: u16 },
+    Json(&'static str),
     Redirect(String),
     Buffering,
     Starting,
@@ -162,6 +163,7 @@ impl Fake {
                 Mode::Portal { status } => {
                     answer(status, portal, "<html>Welcome to the hotel</html>")
                 }
+                Mode::Json(body) => answer(200, "", body),
                 Mode::Redirect(to) => answer(302, &format!("Location: {to}\r\n"), ""),
                 Mode::Starting => answer(503, "Retry-After: 5\r\n", &problem(503, "unavailable")),
                 Mode::TooMany { seconds } => answer(

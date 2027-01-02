@@ -65,10 +65,12 @@ impl Look {
     fn line(&self, name: &str, hint: String) -> El {
         row().w_full().py(16.0).gap(16.0).center_y().child(
             col()
+                .w(0.0)
                 .grow(1.0)
+                .min_w(0.0)
                 .gap(3.0)
                 .child(self.words(name, 14.0, 500.0, self.text))
-                .child(self.words(hint, 13.0, 400.0, self.muted)),
+                .child(self.words(hint, 13.0, 400.0, self.muted).w_full().wrap()),
         )
     }
 

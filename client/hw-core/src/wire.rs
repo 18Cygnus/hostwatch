@@ -3,7 +3,7 @@ use std::{collections::HashMap, env::consts::OS, str::FromStr, time::Duration};
 use bytes::Bytes;
 use hw_state::{Event, Failure, Reply};
 use reqwest::{
-    Client, ClientBuilder, Method, RequestBuilder, Response,
+    Client, ClientBuilder, Method, RequestBuilder,
     header::{
         ACCEPT, CONTENT_TYPE, COOKIE, ETAG, HeaderMap, HeaderName, HeaderValue, IF_NONE_MATCH,
         LOCATION, ORIGIN, RETRY_AFTER, SET_COOKIE,
@@ -202,17 +202,12 @@ pub(crate) async fn ask(request: RequestBuilder) -> Result<Got, Fault> {
     })
 }
 
-fn is_stream(answer: &Response) -> bool {
-    let kind = text(answer.headers(), &CONTENT_TYPE).unwrap_or_default();
-    answer.status() == 200 && kind.starts_with("text/event-stream")
-}
-
 pub(crate) async fn listen(conn: u32, request: RequestBuilder, hear: impl Fn(Event)) {
     let (mut status, mut retry_after_seconds) = (None, None);
     if let Ok(mut answer) = request.send().await {
         status = Some(answer.status().as_u16());
         retry_after_seconds = wait(answer.headers());
-        if is_stream(&answer) {
+        if status == Some(200) {
             while let Ok(Some(bytes)) = answer.chunk().await {
                 let bytes = bytes.to_vec();
                 hear(Event::Bytes { conn, bytes });

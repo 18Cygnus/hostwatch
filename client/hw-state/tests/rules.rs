@@ -1670,3 +1670,14 @@ fn n7_rings_while_another_part_of_the_hub_stays_broken() {
     assert_eq!(desk.connection(), Connection::Stale);
     assert_eq!(desk.notices(), [format!("{id} 0")]);
 }
+
+#[test]
+fn c5_who_you_are_that_cannot_be_read_is_old_after_ten_seconds_too() {
+    let mut desk = Desk::live();
+    desk.hub.failing = Some("");
+    desk.cut(Some(401), None);
+    desk.run(9_000);
+    assert_eq!(desk.connection(), Connection::Live);
+    desk.run(1_000);
+    assert_eq!(desk.connection(), Connection::Stale);
+}

@@ -457,6 +457,10 @@ fn without_a_wallet_the_app_says_how_long_you_stay_signed_in() {
         assert!(says.contains("until hostwatch quits"), "{says}");
     }
     rt.frame(9.0);
+    for button in ["retry", "sign-out"] {
+        let (x, _) = rt.find(button).unwrap();
+        assert!(x < 588.0, "{button} is pushed off the page to {x}");
+    }
     rt.click("retry");
     until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
     assert!(!rt.state.sign_in_says().contains("quits"));
