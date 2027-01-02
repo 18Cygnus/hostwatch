@@ -12,11 +12,13 @@ The owner wants a desktop app with a tray icon and notifications, for Linux firs
 
 | Package | Version | License | Used for |
 |---|---|---|---|
-| `rune` | git, commit `4f880ae1` | MIT, its bundled Inter font OFL-1.1 | the window, in `desktop` only |
+| `rune`, `rune-notify`, `rune-dbus` | git, commit `4f880ae1` | MIT, the bundled Inter font OFL-1.1 | the window, tray, notifications and asking the wallet whether it is locked, in `desktop` only |
 | `reqwest` with `rustls` | 0.13 | MIT or Apache-2.0 | HTTPS to the hub, with the certificates of the system |
 | `tokio` | 1 | MIT | the runtime under `reqwest` |
-| `serde` | 1 | MIT or Apache-2.0 | reading answers |
-| `anyhow`, `serde_json`, `tempfile`, `png` | | MIT or Apache-2.0 | the lab and the tests, never released |
+| `signal-hook` | 0.4 | MIT or Apache-2.0 | leaving in order when the session ends, in `desktop` only |
+| `serde`, `serde_json` | 1 | MIT or Apache-2.0 | reading answers |
+| `jiff` with its copy of the time zone database | 1 | MIT or Unlicense | times in the zone of the hub. It works without an operating system, which `hw-state` requires |
+| `anyhow`, `tempfile`, `png` | | MIT or Apache-2.0 | the lab and the tests, never released |
 
 Rune has no releases to depend on, so it is pinned to a commit, the one the trials of 2 January 2027 ran on.
 

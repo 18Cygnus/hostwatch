@@ -10,7 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+jiff = { version = "1", default-features = false, features = ["alloc", "tzdb-bundle-always"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc", "float_roundtrip"] }
 
 [dev-dependencies]
-serde_json = "1"
+jiff = { version = "1", default-features = false, features = ["std"] }

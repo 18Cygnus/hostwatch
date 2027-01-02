@@ -1,6 +1,6 @@
 CARGO ?= cargo
 
-.PHONY: check fmt state deny clippy test build inventory states refs node_modules
+.PHONY: check fmt state deny clippy test build rows inventory states refs node_modules
 
 check: fmt state deny clippy test build
 
@@ -36,3 +36,6 @@ refs: node_modules
 
 node_modules:
 	test -d ../web/tools/node_modules || npm ci --prefix ../web/tools
+
+rows:
+	$(CARGO) test --locked -p hw-state --test states -- --include-ignored
