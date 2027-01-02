@@ -14,6 +14,9 @@ hw-core = { path = "hw-core" }
 hw-state = { path = "hw-state" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json"] }
 rune = { git = "https://github.com/anomalyco/rune", rev = "4f880ae11408b5f8010b9a3a63694642ac927ac6", default-features = false }
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "4f880ae11408b5f8010b9a3a63694642ac927ac6" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "4f880ae11408b5f8010b9a3a63694642ac927ac6" }
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
 tokio = { version = "1", default-features = false, features = ["rt", "macros"] }
 
 [workspace.lints.rust]
@@ -24,3 +27,6 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+[profile.dev.package.hw-state]
+opt-level = 1

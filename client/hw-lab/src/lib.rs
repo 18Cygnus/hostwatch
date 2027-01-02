@@ -3,22 +3,25 @@ pub mod compare;
 
 use std::{
     fs::{self, File},
-    net::TcpListener,
-    path::Path,
+    io::Write,
+    net::{TcpListener, UdpSocket},
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, ensure};
-use hw_core::Hub;
 use hw_state::{HostPage, Status};
 use reqwest::{
-    Client,
+    Client, Method,
     header::{COOKIE, HeaderMap, ORIGIN, SET_COOKIE},
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tokio::time::sleep;
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    time::sleep,
+};
 
 pub const EMAIL: &str = "lab@example.test";
 pub const PASSWORD: &str = "TESTTESTTEST-not-a-secret";
@@ -27,8 +30,11 @@ pub const SERVERS: [&str; 3] = ["web-1", "db-1", "backup-1"];
 pub struct LabHub {
     pub url: String,
     pub token: String,
-    _processes: Processes,
-    _folder: TempDir,
+    pub admin: Admin,
+    channel: String,
+    binary: PathBuf,
+    processes: Processes,
+    folder: TempDir,
 }
 
 struct Processes(Vec<Child>);
@@ -62,15 +68,15 @@ fn dies_with_the_lab(binary: &Path) -> Command {
     command
 }
 
-struct Admin {
+pub struct Admin {
     client: Client,
     api: String,
     headers: HeaderMap,
 }
 
 impl Admin {
-    async fn send(&self, path: &str, body: Value) -> Result<(HeaderMap, Value)> {
-        let request = self.client.post(format!("{}{path}", self.api));
+    async fn send(&self, method: Method, path: &str, body: Value) -> Result<(HeaderMap, Value)> {
+        let request = self.client.request(method, format!("{}{path}", self.api));
         let answer = request
             .headers(self.headers.clone())
             .json(&body)
@@ -85,8 +91,16 @@ impl Admin {
         Ok((headers, serde_json::from_str(&body).unwrap_or_default()))
     }
 
-    async fn post(&self, path: &str, body: Value) -> Result<Value> {
-        Ok(self.send(path, body).await?.1)
+    pub async fn get(&self, path: &str) -> Result<Value> {
+        Ok(self.send(Method::GET, path, Value::Null).await?.1)
+    }
+
+    pub async fn post(&self, path: &str, body: Value) -> Result<Value> {
+        Ok(self.send(Method::POST, path, body).await?.1)
+    }
+
+    pub async fn patch(&self, path: &str, body: Value) -> Result<Value> {
+        Ok(self.send(Method::PATCH, path, body).await?.1)
     }
 
     async fn set_up(&mut self, setup_code: &str, url: &str) -> Result<()> {
@@ -103,8 +117,12 @@ impl Admin {
             "timezone": "UTC",
         });
         self.post("/setup/bootstrap", owner).await?;
-        let login = json!({ "email": EMAIL, "password": PASSWORD });
-        let (headers, session) = self.send("/auth/login", login).await?;
+        self.sign_in(EMAIL, PASSWORD).await
+    }
+
+    pub async fn sign_in(&mut self, email: &str, password: &str) -> Result<()> {
+        let login = json!({ "email": email, "password": password });
+        let (headers, session) = self.send(Method::POST, "/auth/login", login).await?;
         let cookie = headers
             .get(SET_COOKIE)
             .context("login sets no cookie")?
@@ -141,10 +159,10 @@ async fn setup_code(log: &Path) -> Result<String> {
     }
 }
 
-async fn wait_until(hub: &Hub, ready: impl Fn(&HostPage) -> bool) -> Result<HostPage> {
+async fn wait_until(admin: &Admin, ready: impl Fn(&HostPage) -> bool) -> Result<HostPage> {
     let start = Instant::now();
     loop {
-        let page = hub.hosts().await?;
+        let page: HostPage = serde_json::from_value(admin.get("/hosts").await?)?;
         if ready(&page) {
             return Ok(page);
         }
@@ -156,82 +174,140 @@ async fn wait_until(hub: &Hub, ready: impl Fn(&HostPage) -> bool) -> Result<Host
     }
 }
 
+async fn believing_everything() -> Result<String> {
+    let probe = UdpSocket::bind("0.0.0.0:0")?;
+    probe.connect("192.0.2.1:9")?;
+    let listener = tokio::net::TcpListener::bind((probe.local_addr()?.ip(), 0)).await?;
+    let url = format!("http://{}/hook", listener.local_addr()?);
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let answer = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+                stream.read(&mut [0; 65_536]).await?;
+                stream.write_all(answer).await
+            });
+        }
+    });
+    Ok(url)
+}
+
 impl LabHub {
     pub async fn start(binary: &Path) -> Result<Self> {
         let folder = tempfile::tempdir()?;
-        let at = |name: &str| folder.path().join(name);
-        let mut processes = Processes(Vec::new());
-        let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string();
+        let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
         let url = format!("http://{address}");
+        let mut lab = Self {
+            admin: Admin {
+                client: Client::builder().timeout(Duration::from_secs(10)).build()?,
+                api: format!("{url}/api/v1"),
+                headers: HeaderMap::new(),
+            },
+            url: url.clone(),
+            token: String::new(),
+            channel: String::new(),
+            binary: binary.into(),
+            processes: Processes(Vec::new()),
+            folder,
+        };
+        lab.start_hub()?;
+        let code = setup_code(&lab.folder.path().join("hub.log")).await?;
+        lab.admin.set_up(&code, &url).await?;
+        let token = json!({ "name": "desktop", "scope": "write" });
+        let token = lab.admin.post("/me/tokens", token).await?;
+        lab.token = string_at(&token, "/secret")?.into();
+        for server in SERVERS {
+            lab.start_agent(server).await?;
+        }
+        wait_until(&lab.admin, |page| page.items.len() == SERVERS.len()).await?;
 
-        let mut hub = dies_with_the_lab(binary);
-        hub.args(["hub", "--listen", &address, "--public-url", &url]);
-        hub.arg("--data-dir")
+        let settings = json!({ "allow_private_targets": true, "group_wait_seconds": 0 });
+        lab.admin.patch("/hub/settings", settings).await?;
+        let channel = json!({
+            "name": "Everything arrives",
+            "type": "webhook",
+            "config": { "url": believing_everything().await? },
+        });
+        let channel = lab.admin.post("/channels", channel).await?;
+        lab.channel = string_at(&channel, "/id")?.into();
+        lab.open_incident(SERVERS[0]).await?;
+        Ok(lab)
+    }
+
+    fn hub(&self, command: &[&str]) -> Command {
+        let mut hub = dies_with_the_lab(&self.binary);
+        let at = |name: &str| self.folder.path().join(name);
+        hub.args(command)
+            .arg("--data-dir")
             .arg(at("data"))
             .arg("--config-dir")
             .arg(at("config"));
-        processes.start(&mut hub, &at("hub.log"))?;
-        let code = setup_code(&at("hub.log")).await?;
+        hub
+    }
 
-        let client = Client::builder().timeout(Duration::from_secs(10)).build()?;
-        let mut admin = Admin {
-            client,
-            api: format!("{url}/api/v1"),
-            headers: HeaderMap::new(),
+    pub fn start_hub(&mut self) -> Result<()> {
+        let address = self.url.trim_start_matches("http://");
+        let command = ["hub", "--listen", address, "--public-url", &self.url];
+        let (mut hub, log) = (self.hub(&command), self.folder.path().join("hub.log"));
+        self.processes.start(&mut hub, &log)?;
+        self.processes.0.rotate_right(1);
+        Ok(())
+    }
+
+    pub fn stop_hub(&mut self) -> Result<()> {
+        let mut hub = self.processes.0.remove(0);
+        hub.kill()?;
+        hub.wait()?;
+        Ok(())
+    }
+
+    pub fn run(&self, command: &[&str], input: &str) -> Result<()> {
+        let mut running = self.hub(command).stdin(Stdio::piped()).spawn()?;
+        writeln!(running.stdin.as_mut().context("no input")?, "{input}")?;
+        ensure!(running.wait()?.success(), "{command:?} failed");
+        Ok(())
+    }
+
+    async fn start_agent(&mut self, server: &str) -> Result<()> {
+        let enrollment = self.admin.post("/enrollment-tokens", json!({})).await?;
+        let at = |name: String| self.folder.path().join(name);
+        let (log, credentials) = (at(format!("{server}.log")), at(format!("{server}.json")));
+        let mut agent = dies_with_the_lab(&self.binary);
+        agent.args([
+            "agent",
+            "run",
+            "-allow-insecure-http",
+            "-interval",
+            "10",
+            "-hub",
+            &self.url,
+            "-name",
+            server,
+        ]);
+        agent.arg("-creds-file").arg(credentials);
+        agent.env("HW_TOKEN", string_at(&enrollment, "/secret")?);
+        self.processes.start(&mut agent, &log)
+    }
+
+    pub async fn open_incident(&self, server: &str) -> Result<()> {
+        let named = |page: &HostPage| {
+            let host = page.items.iter().find(|host| host.name == server)?;
+            Some((host.id.clone(), host.status.clone()))
         };
-        admin.set_up(&code, &url).await?;
-        let token = admin
-            .post("/me/tokens", json!({ "name": "desktop", "scope": "write" }))
-            .await?;
-        let token = string_at(&token, "/secret")?.to_string();
-
-        for server in SERVERS {
-            let enrollment = admin.post("/enrollment-tokens", json!({})).await?;
-            let mut agent = dies_with_the_lab(binary);
-            agent.args([
-                "agent",
-                "run",
-                "-allow-insecure-http",
-                "-interval",
-                "10",
-                "-hub",
-                &url,
-                "-name",
-                server,
-            ]);
-            agent.arg("-creds-file").arg(at(&format!("{server}.json")));
-            agent.env("HW_TOKEN", string_at(&enrollment, "/secret")?);
-            processes.start(&mut agent, &at(&format!("{server}.log")))?;
-        }
-
-        let client = Hub::new(url.parse()?, token.clone().into())?;
-        let page = wait_until(&client, |page| page.items.len() == SERVERS.len()).await?;
-        let web = page.items.iter().find(|host| host.name == SERVERS[0]);
-        let channel = json!({
-            "name": "Nowhere",
-            "type": "webhook",
-            "config": { "url": "https://lab.invalid/hook" },
-        });
-        let channel = admin.post("/channels", channel).await?;
+        let page = wait_until(&self.admin, |page| named(page).is_some()).await?;
         let rule = json!({
             "name": "Disk in use",
             "kind": "metric_threshold",
             "urgency": "wake",
             "for_seconds": 0,
-            "channel_ids": [string_at(&channel, "/id")?],
+            "channel_ids": [self.channel],
             "params": { "metric": "disk", "operator": "above", "threshold": 1 },
-            "scope": { "type": "host", "id": web.context("no web-1")?.id },
+            "scope": { "type": "host", "id": named(&page).context("no such server")?.0 },
         });
-        admin.post("/alert-rules", rule).await?;
-        wait_until(&client, |page| {
-            page.items.iter().any(|host| host.status == Status::Crit)
+        self.admin.post("/alert-rules", rule).await?;
+        wait_until(&self.admin, |page| {
+            named(page).is_some_and(|(_, status)| status == Status::Crit)
         })
         .await?;
-        Ok(Self {
-            url,
-            token,
-            _processes: processes,
-            _folder: folder,
-        })
+        Ok(())
     }
 }

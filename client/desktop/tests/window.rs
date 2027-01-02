@@ -1,7 +1,7 @@
 use std::{env, fs::File, io::BufReader, path::Path, process::Command};
 
 #[test]
-fn an_empty_window_is_drawn_to_a_png_without_a_screen() {
+fn the_window_is_drawn_to_a_png_without_a_screen() {
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("window.png");
     let drawn = Command::new(env!("CARGO_BIN_EXE_desktop"))
         .arg("--snap")
@@ -18,5 +18,5 @@ fn an_empty_window_is_drawn_to_a_png_without_a_screen() {
     let frame = reader.next_frame(&mut pixels).unwrap();
     assert_eq!((frame.width, frame.height), (1280, 800));
     assert_eq!(frame.color_type, png::ColorType::Rgba);
-    assert!(pixels.chunks(4).all(|pixel| pixel == [11, 13, 16, 255]));
+    assert_eq!(pixels[..4], [11, 13, 16, 255]);
 }
