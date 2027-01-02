@@ -141,8 +141,11 @@ for (const [delivery, expected] of [['shown', ['sudo -u hostwatch hw master-key 
   });
 }
 
-test('FR_SETUP_03 ARY139 the toast of a copied command shows on the setup page and on no other public page', () => {
-  assert.match(css, /body:has\(>\.gate:not\(\[hidden\]\) \[data-step\]\)>\.toasts\{display:flex!important\}/);
+test('FR_SETUP_03 ARY139 the toast of a copied command shows on the setup page and on no other public page', async (t) => {
+  const { app } = await setup(t, 'cli');
+  assert.equal(app.document.body.dataset.gate, 'setup');
+  assert.match(css, /body\[data-gate=setup\]>\.toasts\{display:flex!important\}/);
+  assert.doesNotMatch(css, /body:has\(>\.gate/, 'a rule that looks for the gate from body makes the browser style the whole page again on each change');
 });
 
 test('FR_SETUP_03 ARY139 a command is part of its paragraph, and Enter and Space press it like a button', async (t) => {

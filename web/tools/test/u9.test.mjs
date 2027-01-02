@@ -738,3 +738,15 @@ test('FR_UI_01 FR_UI_11 U9_B1 Logs shows its page while the hub is being read ag
   assert.equal(a.$('.sk-page'), null);
   assert.ok(a.text('#view').includes(later));
 });
+
+test('FR_UI_01 ARY129 a rail that goes on below the screen says so, until it is at the end', async (t) => {
+  const a = await open(t, { setup: () => {} }, '#/overview');
+  const side = a.$('#side'), view = a.app.document.defaultView;
+  let top = 0;
+  Object.defineProperties(side, { scrollHeight: { get: () => 637 }, clientHeight: { get: () => 345 }, scrollTop: { get: () => top } });
+  view.dispatchEvent(new view.Event('resize'));
+  assert.ok(side.classList.contains('goes-on'));
+  top = 292;
+  side.dispatchEvent(new view.Event('scroll'));
+  assert.ok(!side.classList.contains('goes-on'));
+});

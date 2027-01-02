@@ -10,6 +10,11 @@ function settingsTabsHTML(){
   const shown = settingsShown(), on = settingsSection();
   return shown.length < 2 ? '' : html`<nav class="set-nav seg" aria-label="Settings sections">${shown.map(k => html`<button class="btn" data-act="setpage" data-arg="${k}" aria-pressed="${k === on}" ${k === on ? html`aria-current="page"` : ''}>${SETTINGS[k]}</button>`)}</nav>`;
 }
+const tabsGoOn = nav => {
+  nav.classList.toggle('goes-back', nav.scrollLeft > 8);
+  nav.classList.toggle('goes-on', nav.scrollWidth - nav.clientWidth - nav.scrollLeft > 8);
+};
+document.addEventListener('scroll', e => { if (e.target.matches?.('.set-nav')) tabsGoOn(e.target); }, {capture: true, passive: true});
 function drawSettings(view){
   const section = settingsSection();
   if (section === 'hub') return drawHub(view);

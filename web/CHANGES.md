@@ -92,6 +92,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
 +:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}:is(.m-body,.m-scroll)>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++@media (min-width:360px) and (max-width:640px){.set-nav.seg{display:flex}.set-nav.seg button{flex:1 0 auto;padding:0 4px;font-size:12px;text-align:center}}.set-nav:is(.goes-on,.goes-back){mask-image:linear-gradient(to right,transparent,#000 var(--back,0px),#000 calc(100% - var(--on,0px)),transparent)}.set-nav.goes-back{--back:24px}.set-nav.goes-on{--on:24px}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 ```diff css/app.css
@@ -159,6 +160,7 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 +.side.rail .side-foot .who{display:none}
 +.side.rail .side-foot .av{order:3;margin-top:4px}
 +.side.rail .side-foot .tune-btn{margin:0}
++.side.rail.goes-on::after{content:"";position:sticky;bottom:-12px;flex:none;height:40px;margin-top:-40px;background:linear-gradient(transparent,var(--side) 70%);pointer-events:none}
 ```
 ```diff css/app.css
 -.tune[data-corner=br]{right:16px;bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
@@ -656,7 +658,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@keyframes boot-fail{to{visibility:visible}}
 +.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 +.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-+body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu,pre){display:none!important}
++body[data-gate]>:not(.gate,.msel-menu,pre){display:none!important}
 +.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
 +.gate .brand{padding:0}
 +.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
@@ -673,7 +675,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate [data-step="1"] .m-info{background:none;line-height:2}
 +.gate p:has(.cmd){line-height:2}
-+body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
++body[data-gate=setup]>.toasts{display:flex!important}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
@@ -983,3 +985,7 @@ While a window runs, a press on a day moves its end; the start moves only after 
 ## Alerts of one disk: a bell on the Disk card (ARY-125)
 
 The Disk card of a server gains a bell that lists its disks with a switch each, as chosen by the owner (variant B1). A disk that is off gets a crossed bell on its box and on the card, loses its amber and is not the fullest disk; a disk opened from the file manager gets the same mark on its box. The rule page names what is not watched. The styles are `.dk-bell`, `.off-w`, `.dkm`, `.sw-l`, `.sw-r` and `.a-off`, in the disk hunk above. IDs: FR-ALERT-05, FR-ALERT-16, FR-UI-02.
+
+## Small screens and the cost of a change (ARY-129)
+
+On a phone 360 px wide or more the six Settings sections sit closer together, so none runs off the side; a narrower one scrolls the row as before (ARY-137), and the row fades out at each side where it goes on. A rail that has more below the screen, as on a phone on its side, fades out at the bottom until it is scrolled to the end. The public pages are told apart by `body[data-gate]`, set by the script, instead of two `body:has()` rules that made the browser style the page again on each change. IDs: FR-UI-01, FR-SETUP-03.

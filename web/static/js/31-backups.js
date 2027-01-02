@@ -358,7 +358,7 @@ document.addEventListener('input', e => {
   document.getElementById(`bk-${field}-err`)?.remove();
   e.target.removeAttribute('aria-invalid');
   const save = document.getElementById('bk-save');
-  if (save.dataset.held){
+  if (save.dataset.held && !BK.saving){
     delete save.dataset.held;
     save.removeAttribute('aria-disabled');
     syncReadOnly();

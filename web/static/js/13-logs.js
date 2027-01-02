@@ -663,7 +663,8 @@ function placePill(g, how = 'snap', stay = false){
   const p = g.querySelector(':scope > .pill'), b = g.querySelector(PILL_ON); if (!p) return;
   if (!b || !b.offsetWidth){ p.style.opacity = '0'; return; }
   p.style.opacity = '';
-  if (!stay && g.scrollWidth > g.clientWidth) g.scrollLeft = Math.min(b.offsetLeft - 3, Math.max(g.scrollLeft, b.offsetLeft + b.offsetWidth + 3 - g.clientWidth));
+  if (!stay && g.scrollWidth > g.clientWidth) g.scrollLeft = Math.min(b.offsetLeft - 27, Math.max(g.scrollLeft, b.offsetLeft + b.offsetWidth + 27 - g.clientWidth));
+  if (g.matches('.set-nav')) tabsGoOn(g);
   if (how === 'snap'){ p.classList.add('snap'); void p.offsetWidth; }
   setPill(p, b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight);
   if (how === 'snap'){ void p.offsetWidth; p.classList.remove('snap'); }

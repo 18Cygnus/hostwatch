@@ -197,3 +197,39 @@ func TestFR_HUB_05_ARY152_ARestartWhileTheLineIsOutIsNoReturn(t *testing.T) {
 		}
 	}
 }
+
+func TestFR_NOTIF_04_ARY155_TheIncidentSaysItsMessageWaitsForTheDNS(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.net.state(func(n *network) { n.noDNS = true })
+		h.run(20 * time.Minute)
+		h.net.state(func(n *network) { n.dead["198.51.100.40"] = true })
+		h.run(2 * time.Hour)
+		said := func() []string {
+			return h.rows("SELECT text FROM incident_events WHERE text LIKE '%waits for the DNS of%'")
+		}
+		want := []string{"Alert to " + mine + " waits for the DNS of " + mine}
+		if got := said(); !slices.Equal(got, want) {
+			t.Errorf("while the names are out %q", got)
+		}
+		h.net.state(func(n *network) { n.noDNS = false })
+		h.run(20 * time.Minute)
+		if got := said(); !slices.Equal(got, want) {
+			t.Errorf("after they came back %q", got)
+		}
+	})
+}
+
+func TestFR_NOTIF_04_ARY155_AMessageThatWaitsForTheInternetIsNotSaidToWaitForTheDNS(t *testing.T) {
+	settledHouse(t, usual(), func(h *house) {
+		h.line(true)
+		h.run(10 * time.Minute)
+		h.dies("nas")
+		h.run(20 * time.Minute)
+		if got := h.incidents(); !slices.Contains(got, "nas open") {
+			t.Errorf("incidents %q", got)
+		}
+		if got := h.rows("SELECT text FROM incident_events WHERE text LIKE '%waits for the DNS of%'"); len(got) > 0 {
+			t.Errorf("said %q", got)
+		}
+	})
+}

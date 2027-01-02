@@ -77,7 +77,7 @@ gh attestation verify "oci://$(docker image inspect -f '{{index .RepoDigests 0}}
   --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v$VERSION
 ```
 
-A good file prints `✓ Verification succeeded!` and the exit status is 0. A changed file, another image or a file from another release prints `✗ Sigstore verification failed` and the exit status is not 0. Do not use it then.
+A good file ends with exit status 0. In a terminal it also prints `✓ Verification succeeded!`; when the output goes anywhere else, as in a script or a pipe, a good file prints nothing. A changed file, another image or a file from another release ends with another exit status and says why: `✗ Sigstore verification failed` in a terminal, a line that starts with `Error:` otherwise. Do not use it then.
 
 Success means the release workflow of this project built these bytes from the tag `v$VERSION`. It does not mean the code is free of faults, and it does not help if someone has taken over the GitHub account: they can publish a new version with a valid signature.
 

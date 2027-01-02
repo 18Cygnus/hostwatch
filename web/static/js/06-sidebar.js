@@ -30,6 +30,9 @@ function overviewRail(state, host, anim){
     : h && h.status === 'crit' ? html`<svg class="st crit" viewBox="0 0 16 16" aria-hidden="true"><circle class="bg" cx="8" cy="8" r="6.2"/><path class="gl" d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2"/></svg>` : '';
   return [btn, html`<button class="rail-host btn${anim.includes('nest-in') ? ' nest-in' : ''}" data-act="host" data-arg="${host}" ${here ? html`aria-current="page"` : ''} data-tip="${nameOf(host)}" data-tip-mono data-tip-sub="${here ? 'Open now' : 'Return · O'}" aria-label="${nameOf(host)}${h && h.status !== 'ok' ? (h.status === 'crit' ? ', critical' : ', warning') : ''}${here ? ', open' : ', return (O)'}">${I.server}${st}</button>`];
 }
+const railGoesOn = side => side.classList.toggle('goes-on', side.scrollHeight - side.scrollTop - side.clientHeight > 8);
+document.getElementById('side').addEventListener('scroll', e => railGoesOn(e.currentTarget), {passive: true});
+addEventListener('resize', () => railGoesOn(document.getElementById('side')));
 function renderSide(){   // also called on its own (sidebar toggle): it keeps focus the same way render() does
   const f = focusSnap(), open = openIncidents();
   const openHost = currentOpenHost();
@@ -48,6 +51,7 @@ function renderSide(){   // also called on its own (sidebar toggle): it keeps fo
     <div class="side-foot"><span class="av" aria-hidden="true">${TEAM.initials}</span><div class="who" title="${TEAM.name}${TEAM.oncall ? ` · on call: ${TEAM.oncall}` : TEAM.role ? ` · ${TEAM.role}` : TEAM.name ? ' · no one on call' : ''}"><b class="team">${TEAM.name}</b>${TEAM.oncall ? html`<span>on call: ${TEAM.oncall}</span>` : TEAM.role ? html`<span>${TEAM.role}</span>` : TEAM.name ? html`<span class="nobody">No on-call</span>` : ''}</div>
       <button class="theme-btn tune-btn btn" data-act="tune" aria-expanded="${tuneOpen()}" aria-controls="tune" aria-label="Customize (,)" title="Customize (,)">${I.sliders}</button>
       <button class="theme-btn btn" data-act="theme" aria-label="Switch theme" title="Switch theme"><span class="i-sun">${I.sun}</span><span class="i-moon">${I.moon}</span></button></div>`);
+  railGoesOn(side);
   focusRestore(f);
 }
 

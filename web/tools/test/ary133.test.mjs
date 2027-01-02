@@ -174,7 +174,7 @@ test('ARY133_3 Escape closes the list and keeps the value, Tab leaves it', async
   press(app, $(app, '.msel-q'), 'Tab');
   assert.equal($(app, '.msel-menu').hidden, true);
   assert.equal(app.document.activeElement, button);
-  assert.match(css, /body:has\(>\.gate:not\(\[hidden\]\)\)>:not\(\.gate,\.msel-menu,pre\)/);
+  assert.match(css, /body\[data-gate\]>:not\(\.gate,\.msel-menu,pre\)/);
 });
 
 test('ARY133_2 a second press while it still says copied does not leave the word behind', async (t) => {

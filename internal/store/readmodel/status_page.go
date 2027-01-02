@@ -17,7 +17,8 @@ const warnings = `(SELECT json_group_array(w) FROM (
 		OR (SELECT s3_needs_reentry FROM backup_settings) OR (SELECT heartbeat_needs_reentry FROM hub_settings)
 	UNION ALL SELECT 'wake_channels_failing' WHERE EXISTS (SELECT 1 FROM hosts) AND EXISTS (SELECT 1 FROM alert_rules r WHERE r.enabled AND r.urgency = 'wake'
 		AND NOT EXISTS (SELECT 1 FROM alert_rule_channels a JOIN notification_channels c ON c.id = a.channel_id
-			WHERE a.rule_id = r.id AND c.enabled AND coalesce(c.last_error, 'telegram_no_topic') LIKE 'telegram_no_topic%' AND NOT c.needs_reentry))
+			WHERE a.rule_id = r.id AND c.enabled AND NOT c.needs_reentry AND (coalesce(c.last_error, 'telegram_no_topic') LIKE 'telegram_no_topic%'
+				OR EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'channel.forgiven:' || c.id AND value = c.last_error_at))))
 	UNION ALL SELECT 'backup_stale' WHERE ` + backupStale + `
 	UNION ALL SELECT 'heartbeat_failing' WHERE EXISTS (SELECT 1 FROM hub_settings WHERE heartbeat_url_enc IS NOT NULL AND NOT heartbeat_needs_reentry)
 		AND EXISTS (SELECT 1 FROM metrics.metrics_meta WHERE key = 'heartbeat.last_error')
