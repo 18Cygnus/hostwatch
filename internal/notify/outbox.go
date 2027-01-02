@@ -805,13 +805,13 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 			return nil
 		}
 	}
-	if slices.ContainsFunc(d.rows, func(r fate) bool { return slices.Contains(cancellations, r.Reason) }) {
+	if !d.sent {
 		current, err := storeconfig.Channels(ctx, tx, d.channel)
 		if err != nil {
 			return err
 		}
 		for _, c := range current {
-			testFailed := c.LastTestOK != nil && !*c.LastTestOK && c.LastTestAt == c.LastErrorAt
+			testFailed := c.LastTestOK != nil && !*c.LastTestOK && c.LastTestAt >= c.LastSuccessAt
 			if c.LastError != "" && !testFailed {
 				d.forgive = &c
 			}

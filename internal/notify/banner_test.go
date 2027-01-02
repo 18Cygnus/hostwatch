@@ -38,6 +38,19 @@ func (s *sender) disableRule(rule, incident string) {
 		s.clock.Now().Unix(), incident)
 }
 
+func (s *sender) failTest() {
+	s.t.Helper()
+	if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
+		channels, err := storeconfig.Channels(s.ctx, tx, "")
+		if err != nil {
+			return err
+		}
+		return storeconfig.RecordChannelTest(s.ctx, tx, channels[0], "http_5xx", s.clock.Now().Unix())
+	}); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
 func TestFR_ALERT_11_ARY153_ACancelledMessageTakesTheBannerWithIt(t *testing.T) {
 	t.Parallel()
 	for name, cancel := range map[string]func(s *sender) (cancel func()){
@@ -63,6 +76,27 @@ func TestFR_ALERT_11_ARY153_ACancelledMessageTakesTheBannerWithIt(t *testing.T) 
 			s.net.status(200)
 			s.fire(hostOffline, "app", "app broke")
 			s.minutes(10)
+			incident := s.failedOnce(hostOffline, "web")
+			return func() { s.ack(incident) }
+		},
+		"acknowledged while another waits, which recovers untried": func(s *sender) func() {
+			incident := s.failedOnce(hostOffline, "web")
+			other := s.fire(hostOffline, "db", "db broke")
+			return func() {
+				s.ack(incident)
+				s.step()
+				s.recover(other)
+			}
+		},
+		"acknowledged, after a success that came before the next try of a lost one": func(s *sender) func() {
+			s.net.status(500)
+			lost := s.fire(hostOffline, "db", "db broke")
+			s.minutes(5)
+			s.recover(lost)
+			s.minutes(1)
+			s.net.status(200)
+			s.fire(hostOffline, "app", "app broke")
+			s.minutes(1)
 			incident := s.failedOnce(hostOffline, "web")
 			return func() { s.ack(incident) }
 		},
@@ -140,16 +174,33 @@ func TestFR_ALERT_11_ARY153_ALostMessageKeepsTheBanner(t *testing.T) {
 		},
 		"a failed send test": func(s *sender) {
 			incident := s.failedOnce(hostOffline, "web")
-			if err := s.db.Hostwatch.Writer.Do(s.ctx, func(tx *sqlitex.Tx) error {
-				channels, err := storeconfig.Channels(s.ctx, tx, "")
-				if err != nil {
-					return err
-				}
-				return storeconfig.RecordChannelTest(s.ctx, tx, channels[0], "http_5xx", s.clock.Now().Unix())
-			}); err != nil {
-				s.t.Fatal(err)
-			}
+			s.failTest()
 			s.ack(incident)
+		},
+		"a failed send test before the message": func(s *sender) {
+			s.failTest()
+			s.minutes(1)
+			s.ack(s.failedOnce(hostOffline, "web"))
+		},
+		"a message refused long after it was queued, behind one that arrived": func(s *sender) {
+			s.reach(true, 0)
+			s.fire(hostOffline, "db", "db broke")
+			s.fire(hostOffline, "app", "app broke")
+			s.minutes(60)
+			arrived := false
+			s.net.answers(func(string) (int, string) {
+				if arrived {
+					return 404, ""
+				}
+				arrived = true
+				return 200, ""
+			})
+			s.reach(false, 0)
+			s.minutes(1)
+			if got := s.scalar(s.db.Metrics, "SELECT group_concat(state) FROM notification_outbox"); got != "sent,failed" {
+				s.t.Fatal(got)
+			}
+			s.ack(s.failedOnce(hostOffline, "web"))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

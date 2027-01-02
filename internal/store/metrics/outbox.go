@@ -68,7 +68,7 @@ type Settlement struct {
 }
 
 func Settle(ctx context.Context, tx *sqlitex.Tx, id int64, s Settlement, now int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET state = ?2, attempts = ?3, next_attempt_at = ?4,
+	_, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET state = ?2, attempts = ?3, next_attempt_at = iif(?2 IN ('failed', 'dropped'), ?6, ?4),
 		last_error = nullif(?5, ''), sent_at = iif(?2 = 'sent', ?6, NULL) WHERE id = ?1`,
 		id, s.State, s.Attempts, s.NextAttemptAt, s.Reason, now)
 	return err
