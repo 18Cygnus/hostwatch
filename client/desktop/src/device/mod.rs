@@ -109,7 +109,7 @@ impl Device {
         }
         if action == Some(notice::ACKNOWLEDGE) {
             self.core.act(Write::Acknowledge(incident));
-        } else if incident != notice::SUMMARY {
+        } else if ![notice::SUMMARY, notice::SESSION].contains(&incident.as_str()) {
             self.incident = Some(incident);
         }
     }

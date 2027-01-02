@@ -11,6 +11,7 @@ use super::{Device, tray};
 
 pub const ACKNOWLEDGE: &str = "acknowledge";
 pub const SUMMARY: &str = "summary";
+pub const SESSION: &str = "session";
 const TRY_AGAIN: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, PartialEq)]

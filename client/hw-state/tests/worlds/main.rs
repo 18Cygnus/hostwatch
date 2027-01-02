@@ -2,7 +2,7 @@ mod hub;
 
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
-    env,
+    env, mem,
     sync::Arc,
 };
 
@@ -14,6 +14,17 @@ use hw_state::{
 use serde_json::json;
 
 const LATENESS: u64 = 30;
+const EVERY_PAGE: [&str; 9] = [
+    "/me",
+    "/hub/status",
+    "/hub/settings",
+    "/hosts?limit=200",
+    "/events?limit=6",
+    "?status=open&limit=200",
+    "?status=ack&limit=200",
+    "/silences?limit=200",
+    "/maintenance-windows?limit=200",
+];
 
 struct Dice(u64);
 
@@ -87,9 +98,12 @@ struct World {
     woke: i64,
     long_break: bool,
     cancelled: BTreeSet<u32>,
+    asked: BTreeMap<u32, String>,
+    missed: BTreeMap<String, u64>,
     shown: BTreeSet<String>,
     summed: BTreeSet<String>,
     refused: bool,
+    told_the_end: bool,
     kept: Vec<(Arc<Picture>, String)>,
     seed: u64,
 }
@@ -123,9 +137,12 @@ impl World {
             woke: 0,
             long_break: false,
             cancelled: BTreeSet::new(),
+            asked: BTreeMap::new(),
+            missed: BTreeMap::new(),
             shown: BTreeSet::new(),
             summed: BTreeSet::new(),
             refused: false,
+            told_the_end: false,
             kept: vec![],
             seed,
         };
@@ -172,6 +189,13 @@ impl World {
                 self.long_break |= self.now - self.contact >= 120_000;
                 self.contact = self.now;
                 self.refused |= reply.status == 401;
+                if let Some(path) = self.asked.remove(id) {
+                    if reply.status == 200 {
+                        self.missed.remove(&path);
+                    } else {
+                        self.missed.entry(path).or_insert(self.now);
+                    }
+                }
             }
             _ => {}
         }
@@ -235,7 +259,12 @@ impl World {
                 self.listeners.clear();
                 self.newest = 0;
             }
-            Effect::Read { id, path } => self.send(id, path, false),
+            Effect::Read { id, path } => {
+                if !path.contains("host_id=") && EVERY_PAGE.iter().any(|one| path.ends_with(one)) {
+                    self.asked.insert(id, path.clone());
+                }
+                self.send(id, path, false);
+            }
             Effect::Write { id, path, .. } => self.send(id, path, true),
             Effect::Notify(Notice::Incident(incident)) => {
                 self.ring(&incident, false);
@@ -257,6 +286,20 @@ impl World {
                 );
             }
             Effect::Withdraw(Subject::Summary) => self.summed.clear(),
+            Effect::Notify(Notice::SessionEnded) => {
+                assert!(
+                    !mem::replace(&mut self.told_the_end, true),
+                    "{}",
+                    self.told("I: told twice that the session ended")
+                );
+            }
+            Effect::Withdraw(Subject::SessionEnded) => {
+                assert!(
+                    mem::take(&mut self.told_the_end),
+                    "{}",
+                    self.told("I: took back what was not told")
+                );
+            }
             Effect::Cancel { id } => {
                 self.cancelled.insert(id);
             }
@@ -323,6 +366,15 @@ impl World {
                 "{}",
                 self.told("B: Live without data")
             );
+            let missed = self
+                .missed
+                .iter()
+                .find(|(_, at)| self.now - **at > 10_000 + LATENESS);
+            assert!(
+                missed.is_none(),
+                "{}",
+                self.told(&format!("H: Live without an answer for {missed:?}"))
+            );
         }
         assert!(
             picture.connection != Connection::SignedOut,
@@ -330,6 +382,12 @@ impl World {
             self.told("G: signed out")
         );
         let ended = picture.connection == Connection::SessionEnded;
+        assert_eq!(
+            ended,
+            self.told_the_end,
+            "{}",
+            self.told("I: nobody was told that the session ended")
+        );
         assert!(
             !ended || self.refused,
             "{}",
@@ -413,7 +471,7 @@ impl World {
     }
 
     fn end_streams(&mut self) {
-        for listener in std::mem::take(&mut self.listeners) {
+        for listener in mem::take(&mut self.listeners) {
             let ended = Event::StreamEnded {
                 conn: listener.conn,
                 status: None,
@@ -642,7 +700,16 @@ impl World {
             }
             13 => self.hub.up = true,
             14 => self.hub.forget(),
-            15 => self.hub.failing = !self.hub.failing,
+            15 => {
+                self.hub.failing = self.dice.pick(&[
+                    None,
+                    None,
+                    Some(""),
+                    Some("/hosts"),
+                    Some("/silences"),
+                    Some("/events"),
+                ])
+            }
             16 => {
                 self.hub.refuses = !self.hub.refuses;
                 let off = self.dice.pick(&[0, 90_000_000]);
@@ -825,11 +892,19 @@ impl World {
         self.note("everything works again");
         self.network = Network::Fine;
         self.hub.up = true;
-        self.hub.failing = false;
+        self.hub.failing = None;
         self.hub.refuses = false;
         if self.hub.revoked {
             self.hub.revoked = false;
             self.app(Event::SignedIn);
+        }
+        self.run(10_000);
+        if self.state.picture().connection == Connection::SessionEnded {
+            if self.dice.chance(50) {
+                self.app(Event::Retry);
+            } else {
+                self.run(300_000);
+            }
         }
         for _ in 0..self.dice.below(3) {
             self.change();

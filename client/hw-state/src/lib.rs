@@ -19,7 +19,7 @@ use serde::Deserialize;
 
 pub use incident::{Held, IncidentRow, Now};
 pub use notices::{Notice, Subject};
-pub use picture::{Connection, Data, Incidents, Picture, View};
+pub use picture::{Connection, Data, Fresh, Incidents, Picture, View};
 pub use rows::{DiskRow, EventRow, HostRow, PersonRow, Skew, timeline};
 pub use screen::{Part, Parts, Screen};
 pub use state::{Clock, Effect, Event, Outcome, State, step};

@@ -1,4 +1,4 @@
-use std::{env, fs, process::Command, sync::Arc};
+use std::sync::Arc;
 
 use hw_core::{Distrust, Fault};
 use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, date_time_ymd};
@@ -8,14 +8,15 @@ use tokio_rustls::{
     rustls::{ServerConfig, crypto, pki_types::PrivateKeyDer},
 };
 
-use crate::{App, fake::Fake, fake::PASSWORD};
+use crate::{
+    app::App,
+    fake::{Fake, PASSWORD},
+};
 
-const TRUST: &str = "HW_TEST_TRUST";
-
-struct Authority(Issuer<'static, KeyPair>);
+pub struct Authority(Issuer<'static, KeyPair>);
 
 impl Authority {
-    fn new() -> (Self, String) {
+    pub fn new() -> (Self, String) {
         let key = KeyPair::generate().unwrap();
         let mut params = CertificateParams::new(vec![]).unwrap();
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -23,7 +24,7 @@ impl Authority {
         (Self(Issuer::new(params, key)), pem)
     }
 
-    async fn serve(&self, name: &str, years: [i32; 2]) -> String {
+    pub fn acceptor(&self, name: &str, years: [i32; 2]) -> TlsAcceptor {
         let key = KeyPair::generate().unwrap();
         let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
         params.not_before = date_time_ymd(years[0], 1, 1);
@@ -39,7 +40,11 @@ impl Authority {
                 PrivateKeyDer::try_from(key.serialize_der()).unwrap(),
             )
             .unwrap();
-        let acceptor = TlsAcceptor::from(Arc::new(config));
+        TlsAcceptor::from(Arc::new(config))
+    }
+
+    async fn serve(&self, name: &str, years: [i32; 2]) -> String {
+        let acceptor = self.acceptor(name, years);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
         tokio::spawn(async move {
@@ -85,6 +90,10 @@ async fn a_hub_without_https_is_named_as_such() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_trusted_certificate_still_has_to_be_in_time_and_of_this_address() {
+    use std::{env, fs, process::Command};
+
+    const TRUST: &str = "HW_TEST_TRUST";
+
     let name = "tls::a_trusted_certificate_still_has_to_be_in_time_and_of_this_address";
     let Ok(folder) = env::var(TRUST) else {
         let folder = env::temp_dir().join(format!("hw-trust-{}", std::process::id()));

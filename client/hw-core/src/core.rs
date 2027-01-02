@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     io,
+    net::{IpAddr, UdpSocket},
     sync::Arc,
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -139,8 +140,24 @@ fn forbid_core_dumps() {
 #[cfg(not(unix))]
 fn forbid_core_dumps() {}
 
+type Here = [Option<IpAddr>; 2];
+
+fn here() -> Here {
+    let towards = |from: &str, to: &str| {
+        let probe = UdpSocket::bind((from, 0)).ok()?;
+        probe.connect((to, 9)).ok()?;
+        Some(probe.local_addr().ok()?.ip())
+    };
+    [
+        towards("0.0.0.0", "192.0.2.1"),
+        towards("::", "2001:db8::1"),
+    ]
+}
+
 struct Engine<T> {
     tell: T,
+    here: fn() -> Here,
+    was_here: Here,
     started: Instant,
     state: State,
     link: Option<Link>,
@@ -157,6 +174,8 @@ impl<T: Fn(News)> Engine<T> {
         let (arrivals, arrived) = mpsc::unbounded_channel();
         Self {
             tell,
+            here,
+            was_here: here(),
             started: Instant::now(),
             state: State::default(),
             link: None,
@@ -193,9 +212,16 @@ impl<T: Fn(News)> Engine<T> {
                     None => return,
                 },
                 Some(arrived) = self.arrived.recv() => self.take_in(arrived),
-                () = tick => self.step(Event::Tick),
+                () = tick => self.tick(),
             }
         }
+    }
+
+    fn tick(&mut self) {
+        let here = (self.here)();
+        let moved = here != self.was_here && here != [None; 2];
+        self.was_here = here;
+        self.step(if moved { Event::Woke } else { Event::Tick });
     }
 
     fn obey(&mut self, order: Order) {

@@ -9,7 +9,7 @@ use rune::AppHandle;
 
 use super::{
     Device,
-    notice::{Notice, SUMMARY, Say},
+    notice::{Notice, SESSION, SUMMARY, Say},
     tray::Health,
     wallet::{Job, SignIn},
 };
@@ -67,6 +67,16 @@ fn summary(incidents: &[Arc<Incident>]) -> Notice {
         urgent: incidents
             .iter()
             .any(|incident| incident.urgency == Urgency::Wake),
+        can_acknowledge: false,
+    }
+}
+
+fn session_ended() -> Notice {
+    Notice {
+        id: SESSION.into(),
+        title: "Your hostwatch session ended".into(),
+        body: "You hear about no incident until you sign in again.".into(),
+        urgent: true,
         can_acknowledge: false,
     }
 }
@@ -155,6 +165,10 @@ impl Device {
             }
             News::Notify(Rung::Summary { incidents }) => {
                 self.notices.say(Say::Post(summary(&incidents)));
+            }
+            News::Notify(Rung::SessionEnded) => self.notices.say(Say::Post(session_ended())),
+            News::Withdraw(Subject::SessionEnded) => {
+                self.notices.say(Say::Withdraw(SESSION.into()));
             }
             News::Withdraw(Subject::Incident(id)) => self.notices.say(Say::Withdraw(id)),
             News::Withdraw(Subject::Summary) => self.notices.say(Say::Withdraw(SUMMARY.into())),

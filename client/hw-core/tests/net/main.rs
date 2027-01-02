@@ -1,106 +1,30 @@
+mod app;
 mod fake;
 #[path = "../../../hw-state/tests/worlds/hub.rs"]
 #[allow(dead_code)]
 mod hub;
+#[cfg(target_os = "linux")]
+mod password;
 mod tls;
 
 use std::{
-    sync::{Arc, mpsc},
-    thread,
+    sync::mpsc,
     time::{Duration, Instant},
 };
 
+use app::{App, SOON};
 use fake::{Fake, Mode, PASSWORD};
-use hw_core::{Address, Core, Fault, News, Secret};
-use hw_state::{Connection, Notice, Outcome, Picture, Write};
+use hw_core::{Address, Fault, News, Secret};
+use hw_state::{Connection, Notice, Outcome, Write};
 
-const SOON: Duration = Duration::from_secs(5);
-
-struct App {
-    core: Core,
-    news: mpsc::Receiver<News>,
-    picture: Arc<Picture>,
-}
-
-impl App {
-    fn new() -> Self {
-        let (tell, news) = mpsc::channel();
-        let core = Core::start(move |one| drop(tell.send(one))).unwrap();
-        Self {
-            core,
-            news,
-            picture: Arc::default(),
-        }
-    }
-
-    async fn hear<T>(&mut self, within: Duration, wanted: impl Fn(&Self, &News) -> Option<T>) -> T {
-        let start = Instant::now();
-        loop {
-            while let Ok(news) = self.news.try_recv() {
-                if let News::Picture(picture) = &news {
-                    self.picture = picture.clone();
-                }
-                if let Some(found) = wanted(self, &news) {
-                    return found;
-                }
-            }
-            assert!(
-                start.elapsed() < within,
-                "it never happened: {:?} {:?}",
-                self.picture.connection,
-                self.picture.error
-            );
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    }
-
-    async fn until(&mut self, within: Duration, connection: Connection) -> Duration {
-        let start = Instant::now();
-        if self.picture.connection != connection {
-            self.hear(within, |app, _| {
-                (app.picture.connection == connection).then_some(())
-            })
-            .await;
-        }
-        start.elapsed()
-    }
-
-    fn sign_in(&self, origin: &str, password: &str) {
-        let (address, email) = (origin.parse().unwrap(), "ada@example.test".into());
-        self.core
-            .sign_in(address, email, Secret::from(password.to_owned()));
-    }
-
-    async fn fault(&mut self) -> Fault {
-        self.hear(SOON, |_, news| match news {
-            News::SignInFailed { fault, .. } => Some(fault.clone()),
-            News::SignedIn => panic!("signed in"),
-            _ => None,
-        })
-        .await
-    }
-
-    async fn live(fake: &Fake) -> Self {
-        let mut app = Self::new();
-        app.core.resume(
-            fake.origin.parse().unwrap(),
-            Secret::from("hw_session=TESTONE".to_owned()),
-        );
-        app.until(SOON, Connection::Live).await;
-        app
-    }
-
-    async fn outcome(&mut self, within: Duration) -> Outcome {
-        self.hear(within, |_, news| match news {
-            News::Acted { outcome, .. } => Some(outcome.clone()),
-            _ => None,
-        })
-        .await
-    }
-
-    fn open_incident(&self) -> String {
-        self.picture.data.as_ref().unwrap().open.items[0].id.clone()
-    }
+async fn live(fake: &Fake) -> App {
+    let mut app = App::new();
+    app.core.resume(
+        fake.origin.parse().unwrap(),
+        Secret::from("hw_session=TESTONE".to_owned()),
+    );
+    app.until(SOON, Connection::Live).await;
+    app
 }
 
 #[tokio::test]
@@ -198,7 +122,7 @@ async fn nothing_but_a_hub_is_ever_sent_the_password() {
 #[tokio::test]
 async fn a_write_whose_answer_is_lost_is_sent_once_and_its_outcome_is_unknown() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.with(|world| world.mode = Mode::CutWrites);
     app.core.act(Write::Acknowledge(app.open_incident()));
     assert_eq!(app.outcome(SOON).await, Outcome::Unknown);
@@ -209,7 +133,7 @@ async fn a_write_whose_answer_is_lost_is_sent_once_and_its_outcome_is_unknown() 
 #[tokio::test]
 async fn a_portal_that_answers_everything_is_not_believed() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.with(|world| world.mode = Mode::Portal { status: 200 });
     app.core.act(Write::Acknowledge(app.open_incident()));
     assert_eq!(app.outcome(SOON).await, Outcome::Unknown);
@@ -222,7 +146,7 @@ async fn a_portal_that_answers_everything_is_not_believed() {
 #[tokio::test]
 async fn a_redirect_never_carries_the_cookie_to_another_host() {
     let (fake, other) = (Fake::start().await, Fake::start().await);
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.become_(Mode::Redirect(other.origin.clone()));
     app.until(SOON, Connection::Offline).await;
     assert_eq!(other.with(|world| world.connections), 0);
@@ -231,7 +155,7 @@ async fn a_redirect_never_carries_the_cookie_to_another_host() {
 #[tokio::test]
 async fn a_hub_that_starts_or_restores_is_waited_for_and_comes_back_within_five_seconds() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.become_(Mode::Starting);
     app.until(SOON, Connection::Stale).await;
     tokio::time::sleep(Duration::from_secs(8)).await;
@@ -244,7 +168,7 @@ async fn a_hub_that_starts_or_restores_is_waited_for_and_comes_back_within_five_
 #[tokio::test]
 async fn a_stream_that_was_refused_waits_as_long_as_the_hub_asks() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.become_(Mode::TooMany { seconds: 7 });
     let streams = || fake.requests("GET", "/api/v1/stream").len();
     app.until(SOON, Connection::Stale).await;
@@ -258,7 +182,7 @@ async fn a_stream_that_was_refused_waits_as_long_as_the_hub_asks() {
 #[tokio::test]
 async fn behind_a_proxy_that_holds_the_stream_back_the_app_reads_instead() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.become_(Mode::Buffering);
     app.until(SOON, Connection::Stale).await;
     fake.with(|world| world.hub.open_alert());
@@ -276,7 +200,7 @@ async fn behind_a_proxy_that_holds_the_stream_back_the_app_reads_instead() {
 #[tokio::test]
 async fn a_network_that_went_silent_is_stale_in_45_seconds_and_old_connections_are_left() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.with(|world| world.frozen_up_to = world.connections);
     let took = app.until(Duration::from_secs(47), Connection::Stale).await;
     assert!(took > Duration::from_secs(30), "{took:?}");
@@ -286,7 +210,7 @@ async fn a_network_that_went_silent_is_stale_in_45_seconds_and_old_connections_a
 #[tokio::test]
 async fn an_ended_session_is_said_once_and_the_entry_is_not_deleted() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.with(|world| world.hub.revoked = true);
     app.hear(SOON, |app, news| {
         assert!(!matches!(
@@ -306,7 +230,7 @@ async fn an_ended_session_is_said_once_and_the_entry_is_not_deleted() {
 #[tokio::test]
 async fn a_session_that_the_hub_replaces_is_kept_and_used() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     fake.with(|world| world.next_cookie = Some("hw_session=TESTTWO".into()));
     app.core.act(Write::Acknowledge(app.open_incident()));
     let session = app
@@ -327,7 +251,7 @@ async fn a_session_that_the_hub_replaces_is_kept_and_used() {
 #[tokio::test]
 async fn signing_out_ends_the_session_at_the_hub_or_says_that_it_could_not() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     app.core.sign_out();
     let (finished, done) = mpsc::channel();
     app.core.finish(move || finished.send(()).unwrap());
@@ -347,7 +271,7 @@ async fn signing_out_ends_the_session_at_the_hub_or_says_that_it_could_not() {
 
     for (mode, expected) in [(Mode::Hub, true), (Mode::CutWrites, false)] {
         let fake = Fake::start().await;
-        let mut app = App::live(&fake).await;
+        let mut app = live(&fake).await;
         fake.with(|world| world.mode = mode);
         app.core.sign_out();
         app.hear(SOON, |_, news| {
@@ -368,7 +292,7 @@ async fn signing_out_ends_the_session_at_the_hub_or_says_that_it_could_not() {
 #[tokio::test]
 async fn another_hub_takes_over_and_the_first_one_is_signed_out() {
     let (one, two) = (Fake::start().await, Fake::start().await);
-    let mut app = App::live(&one).await;
+    let mut app = live(&one).await;
     app.sign_in(&two.origin, PASSWORD);
     app.hear(SOON, |_, news| matches!(news, News::SignedIn).then_some(()))
         .await;
@@ -385,7 +309,7 @@ async fn another_hub_takes_over_and_the_first_one_is_signed_out() {
 #[tokio::test]
 async fn an_incident_notifies_at_once_and_is_withdrawn_when_it_ends() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     let incident = app.open_incident();
     fake.with(|world| {
         world.hub.alerts.get_mut(&incident).unwrap().count = 1;
@@ -408,7 +332,7 @@ async fn an_incident_notifies_at_once_and_is_withdrawn_when_it_ends() {
 #[tokio::test]
 async fn servers_that_did_not_change_are_not_sent_again() {
     let fake = Fake::start().await;
-    let mut app = App::live(&fake).await;
+    let mut app = live(&fake).await;
     app.core.retry();
     app.hear(SOON, |_, _| {
         let reads = fake.requests("GET", "/api/v1/hosts?");
@@ -493,8 +417,7 @@ fn a_secret_is_not_in_debug_text() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_crash_writes_no_core_dump() {
-    let _core = Core::start(|_| {}).unwrap();
-    thread::sleep(Duration::from_millis(10));
+    let _core = hw_core::Core::start(|_| {}).unwrap();
     let limits = std::fs::read_to_string("/proc/self/limits").unwrap();
     let core = limits
         .lines()

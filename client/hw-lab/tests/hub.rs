@@ -8,16 +8,15 @@ use std::{
     time::Duration,
 };
 
-use hw_core::Hub;
 use hw_lab::{LabHub, SERVERS, binary};
-use hw_state::Status;
+use hw_state::{HostPage, Status};
 
 async fn sample_data_is_read_from(wanted: &str) {
     let lab = LabHub::start(&binary::obtain(wanted).unwrap())
         .await
         .unwrap();
-    let hub = Hub::new(lab.url.parse().unwrap(), lab.token.clone().into()).unwrap();
-    let hosts = hub.hosts().await.unwrap().items;
+    let page = lab.admin.get("/hosts").await.unwrap();
+    let hosts = serde_json::from_value::<HostPage>(page).unwrap().items;
     let mut names: Vec<_> = hosts.iter().map(|host| host.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["backup-1", "db-1", "web-1"]);

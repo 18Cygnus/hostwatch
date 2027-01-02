@@ -381,6 +381,7 @@ fn a_click_acknowledges_or_opens_the_incident() {
         rt.state.clicked(INCIDENT.into(), action);
         assert_eq!(rt.state.incident.as_deref(), Some(INCIDENT));
         rt.state.clicked(notice::SUMMARY.into(), action);
+        rt.state.clicked(notice::SESSION.into(), action);
         assert_eq!(rt.state.incident.as_deref(), Some(INCIDENT));
     }
 }
@@ -592,8 +593,13 @@ fn an_incident_becomes_a_notice_and_many_become_one() {
     rt.state
         .hear(News::Withdraw(Subject::Incident("inc_004".into())));
     rt.state.hear(News::Withdraw(Subject::Summary));
+    rt.state.hear(News::Notify(Rung::SessionEnded));
+    rt.state.hear(News::Withdraw(Subject::SessionEnded));
+    let ended = posted.recv_timeout(wait).unwrap();
+    assert!(ended.title.contains("session ended") && !ended.can_acknowledge);
     assert_eq!(withdrawn.recv_timeout(wait).unwrap(), "inc_004");
     assert_eq!(withdrawn.recv_timeout(wait).unwrap(), "summary");
+    assert_eq!(withdrawn.recv_timeout(wait).unwrap(), "session");
 
     let mut viewer = Picture::clone(&picture);
     let data = viewer.data.as_mut().unwrap();

@@ -22,12 +22,14 @@ const ASK_AGAIN: i64 = 60_000;
 pub enum Notice {
     Incident(Arc<Incident>),
     Summary { incidents: Vec<Arc<Incident>> },
+    SessionEnded,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Subject {
     Incident(String),
     Summary,
+    SessionEnded,
 }
 
 #[derive(Default)]

@@ -24,15 +24,16 @@ pub enum Connection {
     HubTooOld,
 }
 
-impl Connection {
-    pub fn can_write(self) -> bool {
-        matches!(self, Self::Live | Self::Polling)
-    }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Fresh {
+    pub incidents: bool,
+    pub hosts: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Picture {
     pub connection: Connection,
+    pub fresh: Fresh,
     pub data: Option<Data>,
     pub view: Option<View>,
     pub sending: Arc<BTreeSet<Write>>,
@@ -42,6 +43,17 @@ pub struct Picture {
     pub fresh_at: Time,
     pub retry_at: Option<Time>,
     pub attempt: u32,
+}
+
+impl Picture {
+    pub fn can_write(&self, write: &Write) -> bool {
+        let page_is_read = || self.view.as_ref().is_none_or(|view| view.error.is_none());
+        match write {
+            Write::Acknowledge(_) | Write::Resolve(_) => self.fresh.incidents,
+            Write::Reopen(_) | Write::Step { .. } => self.fresh.incidents && page_is_read(),
+            Write::DiskAlerts { .. } => self.fresh.hosts,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -86,6 +98,12 @@ impl Data {
                     _ => old?.$field.clone(),
                 }
             };
+            ($read:expr, $kind:ident, $field:ident, or_empty) => {
+                match got.remove(&$read) {
+                    Some(Answer::$kind(new)) => kept(old.map(|old| &old.$field), new),
+                    _ => old.map(|old| old.$field.clone()).unwrap_or_default(),
+                }
+            };
         }
         let mut active =
             |status, old: Option<&Arc<Incidents>>| match got.remove(&Read::Active(status)) {
@@ -108,10 +126,6 @@ impl Data {
             }
             _ => old?.hosts.clone(),
         };
-        let checks = match got.remove(&Read::Checks { host: None }) {
-            Some(Answer::Checks(new)) => kept(old.map(|old| &old.checks), new),
-            _ => old.map(|old| old.checks.clone()).unwrap_or_default(),
-        };
         Some(Self {
             me: part!(Read::Me, Me, me),
             hub: part!(Read::Hub, Hub, hub),
@@ -121,9 +135,9 @@ impl Data {
             counts: part!(Read::Counts { group: None }, Counts, counts),
             open,
             acknowledged,
-            silences: part!(Read::Silences, Silences, silences),
-            windows: part!(Read::Windows, Windows, windows),
-            checks,
+            silences: part!(Read::Silences, Silences, silences, or_empty),
+            windows: part!(Read::Windows, Windows, windows, or_empty),
+            checks: part!(Read::Checks { host: None }, Checks, checks, or_empty),
             results: old.map(|old| old.results.clone()).unwrap_or_default(),
         })
     }

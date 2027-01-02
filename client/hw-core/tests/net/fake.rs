@@ -6,12 +6,18 @@ use std::{
 
 use serde_json::{Value, json};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::{TcpListener, TcpStream},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
+    net::TcpListener,
     time::sleep,
 };
 
+use tokio_rustls::TlsAcceptor;
+
 use crate::hub::Hub;
+
+trait Wire: AsyncRead + AsyncWrite + Unpin + Send {}
+
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Wire for T {}
 
 pub const PASSWORD: &str = "TESTTESTTEST-not-a-secret";
 
@@ -39,6 +45,7 @@ pub struct World {
     pub mode: Mode,
     pub seen: Vec<Request>,
     pub cookie: String,
+    pub password: String,
     pub next_cookie: Option<String>,
     pub connections: usize,
     pub frozen_up_to: usize,
@@ -72,13 +79,19 @@ fn problem(status: u16, code: &str) -> String {
 
 impl Fake {
     pub async fn start() -> Self {
+        Self::start_behind(None).await
+    }
+
+    pub async fn start_behind(tls: Option<TlsAcceptor>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let scheme = if tls.is_some() { "https" } else { "http" };
+        let origin = format!("{scheme}://{}", listener.local_addr().unwrap());
         let world = World {
             hub: Hub::new(),
             mode: Mode::Hub,
             seen: vec![],
             cookie: "hw_session=TESTONE".into(),
+            password: PASSWORD.into(),
             next_cookie: None,
             connections: 0,
             frozen_up_to: 0,
@@ -95,7 +108,16 @@ impl Fake {
                     world.connections += 1;
                     world.connections
                 });
-                tokio::spawn(serving.clone().serve(stream, connection));
+                let (serving, tls) = (serving.clone(), tls.clone());
+                tokio::spawn(async move {
+                    match tls {
+                        None => serving.serve(stream, connection).await,
+                        Some(tls) => {
+                            let stream = tls.accept(stream).await.ok()?;
+                            serving.serve(stream, connection).await
+                        }
+                    }
+                });
             }
         });
         fake
@@ -121,7 +143,7 @@ impl Fake {
         self.with(|world| connection <= world.frozen_up_to)
     }
 
-    async fn serve(self, stream: TcpStream, connection: usize) -> Option<()> {
+    async fn serve(self, stream: impl Wire, connection: usize) -> Option<()> {
         let mut stream = BufReader::new(stream);
         loop {
             let request = read(&mut stream).await?;
@@ -164,7 +186,7 @@ impl Fake {
 
     async fn feed(
         &self,
-        mut stream: BufReader<TcpStream>,
+        mut stream: BufReader<impl Wire>,
         request: &Request,
         connection: usize,
     ) -> Option<()> {
@@ -203,7 +225,7 @@ fn said_by_the_hub(world: &mut World, request: &Request) -> Vec<u8> {
         }
         (_, "/api/v1/auth/login") => {
             let sent: Value = serde_json::from_str(&request.body).unwrap();
-            if sent["password"] != PASSWORD {
+            if sent["password"] != world.password {
                 return answer(401, "", &problem(401, "invalid_credentials"));
             }
             let cookie = format!("Set-Cookie: {}; Path=/; HttpOnly\r\n", world.cookie);
@@ -246,7 +268,7 @@ fn said_by_the_hub(world: &mut World, request: &Request) -> Vec<u8> {
     answer(status, "", &body)
 }
 
-async fn read(stream: &mut BufReader<TcpStream>) -> Option<Request> {
+async fn read(stream: &mut BufReader<impl Wire>) -> Option<Request> {
     let mut lines = vec![];
     loop {
         let mut line = vec![];

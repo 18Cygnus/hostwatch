@@ -116,7 +116,11 @@ impl Admin {
             "timezone": "UTC",
         });
         self.post("/setup/bootstrap", owner).await?;
-        let login = json!({ "email": EMAIL, "password": PASSWORD });
+        self.sign_in(EMAIL, PASSWORD).await
+    }
+
+    pub async fn sign_in(&mut self, email: &str, password: &str) -> Result<()> {
+        let login = json!({ "email": email, "password": password });
         let (headers, session) = self.send(Method::POST, "/auth/login", login).await?;
         let cookie = headers
             .get(SET_COOKIE)

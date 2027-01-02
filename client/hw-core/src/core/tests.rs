@@ -111,3 +111,25 @@ async fn a_thousand_disconnects_leave_no_socket_and_no_thread_behind() {
     );
     assert!(engine.asked.is_empty(), "{} are kept", engine.asked.len());
 }
+
+#[tokio::test]
+async fn a_network_that_changes_or_comes_back_is_looked_at_again() {
+    let (mut engine, _) = linked().await;
+    engine.step(Event::SignedIn);
+    let mut last = engine.stream.as_ref().unwrap().id();
+    let mut is_opened_again = |engine: &Engine<_>| {
+        let id = engine.stream.as_ref().unwrap().id();
+        std::mem::replace(&mut last, id) != id
+    };
+    engine.here = || [None, None];
+    engine.tick();
+    assert!(!is_opened_again(&engine), "a network that is gone");
+    engine.here = || [Some([192, 0, 2, 7].into()), None];
+    engine.tick();
+    assert!(is_opened_again(&engine), "a network that is back");
+    engine.tick();
+    assert!(!is_opened_again(&engine), "the same network");
+    engine.here = || [Some([192, 0, 2, 8].into()), None];
+    engine.tick();
+    assert!(is_opened_again(&engine), "another network");
+}

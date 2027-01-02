@@ -13,6 +13,7 @@ fn query(text: &str) -> BTreeMap<String, String> {
     let pairs = text
         .trim_start_matches('?')
         .split('&')
+        .filter(|pair| *pair != "limit=200")
         .filter_map(|pair| pair.split_once('='));
     pairs
         .map(|(name, value)| (name.into(), value.into()))
@@ -158,13 +159,12 @@ fn incident_by_id(data: &Data, phases: &[Value], id: &str) -> Incident {
 fn check_phase(name: &str, phases: &[Value]) -> [usize; 3] {
     let phase = phases.last().unwrap();
     let rows = &phase["rows"];
-    let now: jiff::Timestamp = phase["time"].as_str().unwrap().parse().unwrap();
-    let now = now.as_millisecond();
-    let data = open_app(phases, now);
     if rows.is_null() {
         return [0; 3];
     }
-    let data = data.unwrap_or_else(|| panic!("{name}: nothing was read"));
+    let now: jiff::Timestamp = phase["time"].as_str().unwrap().parse().unwrap();
+    let now = now.as_millisecond();
+    let data = open_app(phases, now).unwrap_or_else(|| panic!("{name}: nothing was read"));
     let zone = Zone::named(&data.settings.timezone);
     let hosts: Vec<_> = data
         .hosts

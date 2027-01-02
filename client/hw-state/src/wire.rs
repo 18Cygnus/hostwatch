@@ -253,7 +253,7 @@ impl Read {
 
     pub(crate) fn list(&self, items: Vec<Value>, more: bool) -> (Answer, usize) {
         let sent = items.len();
-        let answer = match self {
+        let mut answer = match self {
             Self::Hosts => Answer::Hosts(readable(items)),
             Self::Silences => Answer::Silences(readable(items)),
             Self::Windows => Answer::Windows(readable(items)),
@@ -264,8 +264,11 @@ impl Read {
                 more,
             },
         };
-        let read = answer.rows();
-        (answer, sent - read)
+        let skipped = sent - answer.rows();
+        if let Answer::Incidents { more, .. } = &mut answer {
+            *more |= skipped > 0;
+        }
+        (answer, skipped)
     }
 
     pub fn decode(&self, body: &str) -> Option<Answer> {

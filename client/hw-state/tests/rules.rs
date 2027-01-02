@@ -349,7 +349,7 @@ fn s5_after_a_resync_the_numbers_start_again() {
     let next = json!({ "check_id": "chk_2", "last_result": hub::result(2) });
     desk.say(&format!("id: 6\nevent: check.updated\ndata: {next}\n\n"));
     let results = desk.picture().data.as_ref().unwrap().results.clone();
-    assert_eq!(results.keys().collect::<Vec<_>>(), ["chk_2"]);
+    assert_eq!(results.keys().collect::<Vec<_>>(), ["chk_1", "chk_2"]);
 }
 
 #[test]
@@ -432,7 +432,7 @@ fn an_absurd_interval_does_not_stop_the_app() {
 }
 
 #[test]
-fn r2_a_read_lands_whole_or_not_at_all() {
+fn r2_a_read_lands_when_every_part_was_answered() {
     let mut desk = Desk::live();
     desk.answers = false;
     desk.did.clear();
@@ -453,11 +453,13 @@ fn r2_a_read_lands_whole_or_not_at_all() {
         desk.picture().error.as_ref().unwrap().message,
         "The hub did not answer properly (HTTP 500)."
     );
+    let (_, body) = desk.hub.answer(&asked[0].1);
+    desk.reply(asked[0].0, 200, body);
+    assert_eq!(desk.picture().data.as_ref().unwrap().hub.warnings, ["m7"]);
     desk.answers = true;
     desk.run(4_999);
-    assert_eq!(desk.picture().data.as_ref().unwrap().hub.warnings, ["m0"]);
+    assert!(desk.picture().error.is_some());
     desk.run(1);
-    assert_eq!(desk.picture().data.as_ref().unwrap().hub.warnings, ["m7"]);
     assert_eq!(desk.picture().error, None);
 }
 
@@ -583,14 +585,24 @@ fn u1_a_refusal_is_checked_with_me_before_the_session_counts_as_ended() {
     desk.did.clear();
     desk.tell(Event::Act(Write::Resolve("inc_004".into())));
     assert!(matches!(&desk.outcomes()[..], [Outcome::Refused(why)] if why.code == "offline"));
-    desk.run(60_000);
+    desk.run(600_000);
     assert_eq!(
         (desk.reads(""), desk.opened()),
-        (vec![33_000, 63_000], vec![])
+        (vec![303_000, 603_000], vec![])
     );
-    desk.hub.revoked = false;
-    desk.show(Screen::Plain);
-    assert_eq!(desk.connection(), Connection::Live);
+    for again in [
+        Event::Show(Some(Screen::Plain)),
+        Event::Retry,
+        Event::Woke,
+        Event::SignedIn,
+    ] {
+        desk.hub.revoked = true;
+        desk.cut(Some(401), None);
+        assert_eq!(desk.connection(), Connection::SessionEnded);
+        desk.hub.revoked = false;
+        desk.tell(again);
+        assert_eq!(desk.connection(), Connection::Live);
+    }
 }
 
 #[test]
@@ -625,7 +637,8 @@ fn u2_a_hub_that_is_too_old_is_not_read_further() {
         desk.run(1_000);
         assert_eq!(desk.connection(), connection, "{version}");
         desk.hub.version = "0.1.1";
-        desk.run(30_000);
+        desk.run(300_000);
+        desk.say(":keepalive\n\n");
         assert!(
             [Connection::Live, connection].contains(&desk.connection())
                 && desk.connection() != Connection::HubTooOld
@@ -810,7 +823,7 @@ fn p5_a_page_that_cannot_be_read_keeps_what_it_had_and_asks_again() {
     desk.show(Screen::Overview);
     desk.run(299_000 - 45_000);
     let before = desk.part(Part::Sparklines);
-    desk.hub.failing = true;
+    desk.hub.failing = Some("");
     desk.show(host("hst_001", Range::Hour));
     desk.show(Screen::Overview);
     desk.run(1_000);
@@ -820,7 +833,7 @@ fn p5_a_page_that_cannot_be_read_keeps_what_it_had_and_asks_again() {
         (desk.part(Part::Sparklines), error(&desk).unwrap().status),
         (before, 500)
     );
-    desk.hub.failing = false;
+    desk.hub.failing = None;
     desk.run(5_000);
     assert_eq!((desk.reads("/sparklines").len(), error(&desk)), (1, None));
 }
@@ -980,7 +993,7 @@ fn u2_an_ended_session_on_an_old_hub_is_asked_for_once_in_a_while() {
     desk.tell(Event::SignedIn);
     desk.hub.revoked = true;
     desk.did.clear();
-    desk.run(95_000);
+    desk.run(950_000);
     assert_eq!(desk.reads("").len(), 3);
     assert_eq!(desk.connection(), Connection::SessionEnded);
 }
@@ -1313,4 +1326,346 @@ fn n7_while_only_reads_get_through_what_was_just_read_rings() {
     desk.run(6_000);
     assert_eq!(desk.connection(), Connection::Stale);
     assert_eq!(desk.notices(), ["inc_006 0"]);
+}
+
+#[test]
+fn t1_waits_are_counted_on_the_clock_that_never_goes_back() {
+    let mut desk = Desk::live();
+    desk.streams = false;
+    desk.cut(None, None);
+    desk.slept -= 4_000;
+    desk.run(999);
+    assert!(desk.opened().is_empty());
+    desk.run(1);
+    assert_eq!(desk.opened(), [2_000]);
+}
+
+#[test]
+fn r2_a_part_that_fails_keeps_what_it_had_and_stops_no_other() {
+    for part in ["/hosts", "/events", "/hub/settings", "/silences"] {
+        let mut desk = Desk::live();
+        desk.hub.failing = Some(part);
+        desk.hub.mark = 7;
+        desk.publish(|hub| {
+            hub.publish("host.created", json!({ "host_id": "x" }));
+            hub.publish("rule.state_changed", json!({}));
+            hub.publish("hub.status_changed", json!({}));
+        });
+        ring(&mut desk, "inc_004");
+        assert_eq!(desk.notices(), ["inc_004 1"], "{part}");
+        let data = desk.picture().data.clone().unwrap();
+        assert_eq!((data.hub.warnings[0].as_str(), data.hosts.len()), ("m7", 3));
+        assert!(desk.picture().error.is_some() && data.silences.len() == 1);
+    }
+    let mut desk = Desk::signed_out();
+    desk.hub.failing = Some("/silences");
+    desk.tell(Event::SignedIn);
+    assert_eq!(desk.picture().data.as_ref().unwrap().hosts.len(), 3);
+}
+
+#[test]
+fn r2_a_first_read_that_misses_a_part_is_asked_again_after_five_seconds() {
+    let mut desk = Desk::signed_out();
+    desk.hub.failing = Some("/events");
+    desk.tell(Event::SignedIn);
+    desk.run(4_999);
+    assert_eq!(
+        (desk.reads("/hosts"), &desk.picture().data),
+        (vec![0], &None)
+    );
+    desk.hub.failing = None;
+    desk.run(1);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn r3_changes_within_200_ms_are_read_together() {
+    let mut desk = Desk::live();
+    for _ in 0..4 {
+        desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
+        desk.run(60);
+    }
+    assert_eq!(desk.reads("/hub/status"), [1_200]);
+}
+
+#[test]
+fn r7b_a_deleted_server_is_gone_at_once_and_its_counts_and_events_follow() {
+    let mut desk = Desk::live();
+    desk.publish(|hub| hub.delete("hst_002"));
+    let hosts = |desk: &Desk| desk.picture().data.as_ref().unwrap().hosts.len();
+    assert_eq!((hosts(&desk), desk.reads("").len()), (2, 0));
+    desk.run(200);
+    assert_eq!(desk.picture().data.as_ref().unwrap().hub.counts.hosts, 2);
+    assert_eq!(
+        (desk.reads("/hosts").len(), desk.reads("/events").len()),
+        (0, 1)
+    );
+}
+
+#[test]
+fn r9b_an_updated_incident_reads_the_active_ones_and_nothing_else() {
+    let mut desk = Desk::live();
+    desk.publish(|hub| hub.tell_alert("inc_004", "updated"));
+    desk.run(200);
+    assert_eq!(
+        (desk.reads("/incidents").len(), desk.reads("").len()),
+        (3, 3)
+    );
+}
+
+#[test]
+fn u4_what_one_hub_answers_late_is_not_shown_for_the_next() {
+    let mut desk = Desk::live();
+    desk.answers = false;
+    desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
+    desk.run(200);
+    let late = desk.did.iter().filter_map(|(_, effect)| match effect {
+        Effect::Read { id, path } => Some((*id, desk.hub.answer(path))),
+        _ => None,
+    });
+    let late: Vec<_> = late.collect();
+    let (conn, mut next) = (desk.conn, Hub::new());
+    next.page = 200;
+    next.mark = 9;
+    next.alerts.values_mut().for_each(|alert| alert.count = 5);
+    desk.hub = next;
+    desk.answers = true;
+    desk.tell(Event::SignedOut);
+    let empty = desk.picture();
+    for (id, _) in &late {
+        assert!(desk.did.contains(&(desk.now, Effect::Cancel { id: *id })));
+    }
+    for (id, (status, body)) in late.clone() {
+        desk.reply(id, status, body);
+    }
+    assert_eq!(desk.picture(), empty);
+    desk.answers = false;
+    desk.did.clear();
+    desk.tell(Event::SignedIn);
+    let asked = desk.did.clone();
+    for (id, (status, body)) in late {
+        desk.reply(id, status, body);
+    }
+    for (_, effect) in asked {
+        if let Effect::Read { id, path } = effect {
+            let (status, body) = desk.hub.answer(&path);
+            desk.reply(id, status, body);
+        }
+    }
+    let gone = b"id: 9000\nevent: host.deleted\ndata: {\"host_id\":\"hst_001\"}\n\n";
+    desk.tell(Event::Bytes {
+        conn,
+        bytes: gone.to_vec(),
+    });
+    let data = desk.picture().data.clone().unwrap();
+    assert_eq!((data.hub.warnings[0].as_str(), data.hosts.len()), ("m9", 3));
+    assert!(desk.notices().is_empty());
+}
+
+#[test]
+fn u5_an_ended_session_is_told_once_and_taken_back_when_it_lives() {
+    let told = |desk: &Desk| {
+        let told = desk.did.iter().filter_map(|(_, effect)| match effect {
+            Effect::Notify(Notice::SessionEnded) => Some("ended"),
+            Effect::Withdraw(Subject::SessionEnded) => Some("back"),
+            _ => None,
+        });
+        told.collect::<Vec<_>>()
+    };
+    let mut desk = Desk::live();
+    desk.hub.revoked = true;
+    desk.cut(Some(401), None);
+    desk.run(1_000_000);
+    assert_eq!(told(&desk), ["ended"]);
+    desk.hub.revoked = false;
+    desk.run(300_000);
+    assert_eq!(told(&desk), ["ended", "back"]);
+    assert_eq!(desk.connection(), Connection::Live);
+    desk.hub.revoked = true;
+    desk.cut(Some(401), None);
+    desk.tell(Event::SignedOut);
+    assert_eq!(told(&desk), ["ended", "back", "ended", "back"]);
+}
+
+#[test]
+fn c1_data_without_a_greeted_stream_is_not_live() {
+    let mut desk = Desk::signed_out();
+    desk.streams = false;
+    desk.tell(Event::SignedIn);
+    desk.run(2_900);
+    assert!(desk.picture().data.is_some());
+    assert_eq!(desk.connection(), Connection::Loading);
+}
+
+#[test]
+fn c5_data_that_could_not_be_read_again_is_old_after_ten_seconds() {
+    let mut desk = Desk::live();
+    let read_at = desk.picture().fresh_at;
+    desk.hub.failing = Some("/hosts");
+    desk.publish(|hub| hub.forget());
+    desk.cut(None, None);
+    desk.run(10_999);
+    assert_eq!(desk.connection(), Connection::Live);
+    for _ in 0..10 {
+        desk.run(10_000);
+        desk.say("id: 9000\nevent: something.new\ndata: {}\n\n");
+        assert_eq!(desk.connection(), Connection::Stale);
+    }
+    assert!(desk.picture().fresh_at.0 - read_at.0 < 2_000);
+    desk.hub.failing = None;
+    desk.run(5_000);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn c5_after_a_long_absence_the_app_is_live_only_once_it_read_again() {
+    for asleep in [true, false] {
+        let mut desk = Desk::live();
+        desk.answers = false;
+        if asleep {
+            desk.sleep(3_600_000);
+        } else {
+            desk.streams = false;
+            desk.cut(None, None);
+            desk.run(50_000);
+            desk.streams = true;
+            desk.tell(Event::Retry);
+        }
+        assert_eq!(desk.connection(), Connection::Stale);
+        desk.answers = true;
+        desk.tell(Event::Retry);
+        assert_eq!(desk.connection(), Connection::Live);
+    }
+}
+
+#[test]
+fn n3_a_new_count_before_the_old_notification_is_gone_is_one_more_of_the_same() {
+    let mut desk = Desk::live();
+    ring(&mut desk, "inc_004");
+    ring(&mut desk, "inc_004");
+    desk.publish(|hub| hub.tell_alert("inc_004", "updated"));
+    desk.run(200);
+    desk.tell(Event::Retry);
+    desk.publish(|hub| assert!(hub.move_alert("inc_004", "resolved")));
+    desk.run(200);
+    assert_eq!(desk.notices(), ["inc_004 1", "inc_004 2", "-inc_004"]);
+}
+
+#[test]
+fn n5_an_incident_that_cannot_be_read_keeps_its_notification() {
+    let mut desk = Desk::live();
+    ring(&mut desk, "inc_004");
+    desk.answers = false;
+    desk.did.clear();
+    desk.publish(|hub| hub.tell_alert("inc_005", "updated"));
+    desk.run(200);
+    for (_, effect) in desk.did.clone() {
+        let Effect::Read { id, path } = effect else {
+            continue;
+        };
+        let (status, body) = desk.hub.answer(&path);
+        desk.reply(id, status, body.replace("\"id\":\"inc_004\"", "\"id\":4"));
+    }
+    let open = desk.picture().data.as_ref().unwrap().open.clone();
+    assert!(open.more && open.items.len() == 1);
+    assert!(desk.notices().is_empty());
+}
+
+#[test]
+fn c5_a_session_that_lives_again_is_live_only_once_the_app_read_again() {
+    let mut desk = Desk::live();
+    desk.hub.revoked = true;
+    desk.cut(Some(401), None);
+    desk.run(200_000);
+    desk.hub.revoked = false;
+    desk.answers = false;
+    desk.did.clear();
+    desk.tell(Event::Retry);
+    let me = desk.did.iter().find_map(|(_, effect)| match effect {
+        Effect::Read { id, path } => Some((*id, path.clone())),
+        _ => None,
+    });
+    let (id, path) = me.unwrap();
+    let (status, body) = desk.hub.answer(&path);
+    desk.reply(id, status, body);
+    assert_eq!(desk.connection(), Connection::Stale);
+    desk.answers = true;
+    desk.tell(Event::Retry);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn c5_a_read_that_hangs_makes_the_app_stale_on_time() {
+    let mut desk = Desk::live();
+    desk.answers = false;
+    desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
+    desk.run(200);
+    assert_eq!(desk.state.wake_at(), Some(11_200));
+    desk.run(9_999);
+    assert_eq!(desk.connection(), Connection::Live);
+    desk.run(1);
+    assert_eq!(desk.connection(), Connection::Stale);
+}
+
+#[test]
+fn n6_an_ended_session_counts_as_a_break() {
+    let mut desk = Desk::live();
+    desk.hub.revoked = true;
+    desk.cut(Some(401), None);
+    desk.run(200_000);
+    desk.hub.revoked = false;
+    desk.hub.alerts.values_mut().for_each(|one| one.count += 1);
+    desk.tell(Event::SignedIn);
+    assert_eq!(desk.notices(), ["summary inc_004 inc_005"]);
+}
+
+#[test]
+fn w3_a_write_needs_its_own_data_and_not_every_part_of_the_hub() {
+    let alerts = || Write::DiskAlerts {
+        host: "hst_001".into(),
+        mount: "/".into(),
+        alerts: false,
+    };
+    let acknowledge = || Write::Acknowledge("inc_004".into());
+    for (broken, may_acknowledge, may_set_alerts) in [
+        ("/silences", true, true),
+        ("/hosts", true, false),
+        ("/incidents", false, true),
+    ] {
+        let mut desk = Desk::live();
+        desk.hub.failing = Some(broken);
+        desk.tell(Event::Woke);
+        desk.run(20_000);
+        assert_eq!(desk.connection(), Connection::Stale, "{broken}");
+        for (write, allowed) in [(acknowledge(), may_acknowledge), (alerts(), may_set_alerts)] {
+            assert_eq!(desk.picture().can_write(&write), allowed, "{broken}");
+            desk.did.clear();
+            desk.tell(Event::Act(write));
+            assert_eq!(desk.writes().len(), usize::from(allowed), "{broken}");
+        }
+    }
+}
+
+#[test]
+fn w3_without_a_stream_a_write_needs_what_was_read_just_now() {
+    let mut desk = Desk::live();
+    desk.streams = false;
+    desk.cut(None, None);
+    desk.run(8_500);
+    let acknowledge = Write::Acknowledge("inc_004".into());
+    assert!(desk.picture().can_write(&acknowledge));
+    desk.hub.failing = Some("/incidents");
+    desk.run(21_000);
+    assert!(!desk.picture().can_write(&acknowledge));
+}
+
+#[test]
+fn n7_rings_while_another_part_of_the_hub_stays_broken() {
+    let mut desk = Desk::live();
+    desk.hub.failing = Some("/silences");
+    desk.tell(Event::Woke);
+    let id = open(&mut desk, "wake");
+    desk.run(62_000);
+    assert_eq!(desk.connection(), Connection::Stale);
+    assert_eq!(desk.notices(), [format!("{id} 0")]);
 }
