@@ -10,7 +10,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 - **D** An old event never replaces newer data.
 - **E** At most 20 stream connections in any minute.
 - **F** No notification without a higher `notify_count`.
-- **G** A jump of either clock never drops the token.
+- **G** A jump of either clock never ends the session.
 
 ## Time
 
@@ -19,6 +19,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 | T1 | Time comes in as two clocks. Waits are counted on the one that never goes back | New, `Date.now()` in the web | G |
 | T2 | When the two clocks disagree by more than 5 s between two steps, the computer slept or a clock was set. Every connection counts as dead: the app is Stale until the hub is heard, and everything is read again | Changed, `store.js:547` | A B G |
 | T3 | A smaller disagreement is added to the waits, so many short sleeps do not stretch the 45 s | New | B |
+| T3b | When the smaller ones add up to 5 s, the clock of the hub is read again | New | A |
 | T4 | Times on screen use the clock of the hub. The difference comes from `hub/status.now`, less half of the way there and back, and from `hello` | Changed, `store.js:237` | A |
 
 ## The stream
@@ -26,7 +27,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 | # | Rule | Web | Property |
 |---|---|---|---|
 | S1 | The stream is opened first. The full read waits for its greeting, at most 100 ms | `store.js:295-299` | A |
-| S2 | A greeting means: read everything. If a read is already running, read everything once more after it | `store.js:404-413` | A |
+| S2 | A greeting means: read everything. A read that already runs starts again, except the first one, which ends and is then done once more | Changed, `store.js:404-413` | A |
 | S3 | Events that arrive while a read runs are held, then applied in order after it | `store.js:204`, `246-248`, `414` | A D |
 | S4 | An event whose id is not higher than the last applied one is ignored | `store.js:429` | D |
 | S5 | After `resync` the numbering starts again, and the held events are dropped, since everything is read again | Changed, `store.js:405` | A |
@@ -35,7 +36,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 | S8 | A connection that gives no byte for 10 s is given up | New | A |
 | S9 | The pause before the next try is 1, 2, 4 up to 30 s, or what the hub asks for. The hub may ask for 60 s at most | Changed, `stream.js:54` | A E |
 | S10 | The count of failures starts again only after a greeted connection lived 10 s | Changed, `stream.js:84` | E |
-| S11 | `bye` opens the stream again at once. Only a `401` signs out | `store.js:400-403` | G |
+| S11 | `bye` opens the stream again at once. It does not end the session | `store.js:400-403` | G |
 | S12 | The 21st connection of a minute waits | New | E |
 | S13 | Bytes of a connection that was replaced are ignored | `stream.js:65`, `83` | D |
 | S14 | A poll that reaches the hub again opens the stream at once | `store.js:567` | A |
@@ -51,10 +52,13 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 | R5 | A list is read page by page to the end | `store.js:162-172` | A |
 | R6 | While the stream is away for 3 s or more, everything is read every 5 s | `store.js:563` | A |
 | R7 | Everything is read again after 30 minutes | `store.js:563` | A |
+| R7b | `host.deleted` removes the server and reads the state of the hub again for its counts | Changed, `store.js:438` | A |
 | R8 | A change of the internet state of the hub reads hosts and events again | `store.js:235` | A |
-| R9 | `host.updated` changes the status, the presence and the numbers of a known server in place | `store.js:439-447` | A |
+| R9 | `host.updated` changes the status, the presence and the numbers of a known server in place. When it went silent or came back, the servers are read again for the times | Changed, `store.js:439-448` | A |
+| R9b | `incident.changed` always reads the active incidents again, because a new `notify_count` comes as `updated` | Changed, `store.js:435` | A F |
 | R10 | Numbers that the hub took back are taken back here too | Changed, `store.js:446` | A |
 | R11 | `host.updated` with a sample up to 60 s older than the shown one came late and is dropped. An even older one means that the clock of that server was set back | New | D |
+| R11b | Within 5 s after a greeting, which repeats missed events, or after the servers were read, only an update with a newer sample is trusted. For any other the servers are read again | New | D |
 | R12 | An event that cannot be read makes the app read everything | New | A |
 | R13 | Silences and maintenance windows belong to the full read, and are read every 15 s while a page is shown. Checks join when a window names a group | Changed, `store.js:174-191`, `557` | A |
 | R14 | A read without an answer for 30 s failed | `client.js:54` | A |
@@ -64,8 +68,11 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 
 | # | Rule | Web | Property |
 |---|---|---|---|
-| U1 | A `401` empties the screen and keeps the token. The app asks again every 30 s, because a hub with a wrong clock refuses a good token for a while | Changed, `store.js:453-470` | A G |
-| U2 | A hub older than 0.1.1 is not shown. `dev` counts as newest | New | |
+| U1 | After a `401` the app asks `/me` before it believes that the session ended. When `/me` answers, the stream comes back with its usual pauses | `26-hub.js:97` | A G |
+| U1b | A session that ended keeps the data on screen, marked as old. Nothing can be written | Changed, `store.js:453-464` | C |
+| U1c | An ended session is asked for again every 30 s, and at once when the window opens, because a hub with a wrong clock refuses a good session for a while | Changed, `store.js:533` | A G |
+| U1d | Signing in starts from nothing, except for the counts of N1 | `store.js:513-518` | F |
+| U2 | A hub older than 0.1.1 is not read further. `dev` counts as newest | New | |
 | U3 | Another role forgets what other pages kept, and reads the page again | `store.js:231-234` | A |
 | U4 | An answer that was asked before a sign-out is ignored | `store.js:207`, `221` | D |
 
@@ -96,7 +103,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 |---|---|---|---|
 | P1 | A page reads its own data when it opens, when it is old, when an event concerns it and after a greeting | `store.js:341-377`, `424`, `562` | A |
 | P2 | Pages passed within 200 ms of each other ask only for the first and the last | `store.js:389` | |
-| P3 | Another view of the same server keeps the old data until the new data is there | `store.js:383-386` | |
+| P3 | Another view of the same server keeps the old data until the new data is there. Old data that becomes wanted again is read again | `store.js:383-386` | |
 | P4 | A page seen before shows what it had while it reads again. 20 answers are kept | `store.js:332-339` | |
 | P5 | A failed read is asked again in 5 s, and the page keeps what it had | `store.js:360-363`, `562` | A |
 | P6 | A server page reads at most every 2 s because of events | `store.js:281` | |
@@ -106,7 +113,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 
 | # | Rule | Web | Property |
 |---|---|---|---|
-| N1 | Notify when an incident is open and its `notify_count` is higher than the last one read | New | F |
+| N1 | Notify when an incident is open and its `notify_count` is higher than the last one read, open or acknowledged | New | F |
 | N2 | The first read after a sign-in only learns the counts | New | F |
 | N3 | One notification per incident. A higher count replaces it | New | F |
 | N4 | It is withdrawn once the incident is no longer open | New | F |
@@ -116,6 +123,6 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 ## Left out
 
 - A hidden tab, the shared stream, `CROWDED_MS` and the page that reloads itself after an update are about browsers.
-- Another user behind the same session (`store.js:208`) cannot happen: a token belongs to one account, and a new token starts from nothing.
+- Another user behind the same session (`store.js:208`) cannot happen: the app has one session, and a new one starts from nothing.
 - Repainting every 10 s (`store.js:570`) belongs to the window that draws the ages.
 - `ruleRow`, `channelKind`, `sendProblem` and `heartbeatProblem` of `adapters.js` come with the pages for rules and channels.
