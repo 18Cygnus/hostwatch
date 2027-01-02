@@ -5,7 +5,7 @@ import { chromium } from '../../web/tools/node_modules/@playwright/test/index.mj
 import { serve } from '../../web/tools/play/serve.mjs';
 import { STATES } from '../../web/tools/play/states.mjs';
 import { repo } from './contract.mjs';
-import { NOON, SHOWN, ZONE, matching, seeded } from './shared.mjs';
+import { NOON, ORIGIN, SHOWN, ZONE, matching, seeded } from './shared.mjs';
 
 const SIZES = [[641, 900], [1024, 768], [1440, 900]];
 const THEMES = ['dark', 'light'];
@@ -125,12 +125,13 @@ async function tabs(page) {
   return order;
 }
 
-async function shoot(browser, origin, state, entry, [width, height], theme, out) {
+async function shoot(browser, served, state, entry, [width, height], theme, out) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, timezoneId: ZONE, locale: 'en-US', reducedMotion: 'reduce' });
+  await context.route(`${ORIGIN}/**`, async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace(ORIGIN, served) }) }));
   const page = await context.newPage();
   await page.clock.setFixedTime(NOON);
   await page.addInitScript(prepare, { theme, tick: PLAYGROUND_TICK_MS, random: `() => (${seeded})()` });
-  await page.goto(`${origin}/app.html?still&state=${state}`);
+  await page.goto(`${ORIGIN}/app.html?still&state=${state}`);
   if (entry.shows) {
     await page.waitForFunction(([selectors, source, flags]) => new RegExp(source, flags).test(selectors.map((s) => document.querySelector(s)?.textContent ?? '').join(' ').replace(/\s+/g, ' ')), [SHOWN, entry.shows.source, entry.shows.flags], { timeout: 15000 });
   }

@@ -7,9 +7,8 @@ import { build, readAddress } from '../../web/tools/play/panel.mjs';
 import { STATES } from '../../web/tools/play/states.mjs';
 import { enroll, report, tick } from '../../web/tools/play/world.mjs';
 import { operationOf, operations, repo } from './contract.mjs';
-import { SHOWN, ZONE, matching, seeded } from './shared.mjs';
+import { ORIGIN, SHOWN, ZONE, matching, seeded } from './shared.mjs';
 
-const ORIGIN = 'http://play.test';
 const ALWAYS = ['getMe', 'getHubStatus', 'getHubSettings', 'listHosts', 'listEvents', 'listIncidents', 'getIncidentCounts', 'listChecks', 'listSilences', 'listMaintenanceWindows'];
 const IDLE_MS = 300;
 const list = operations();
