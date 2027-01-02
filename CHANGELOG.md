@@ -24,13 +24,13 @@
 
 ### Fixes
 
-- A change seen on one page, such as a paused check or a renamed group, is on the other pages at once.
+- Within one tab, a change seen on one screen, such as a paused check or a renamed group, is on the other screens at once.
 - A DNS loss whose start could not be saved is no longer counted as thousands of hours long.
 - Unplugging the last other disk no longer drops the keyboard focus that was on it.
 
 ### Coming from 0.1.2
 
-Update the hub; the agents can follow later, only their version number changed. Coming from 0.1.1 or older, the database does change: read the notes of [0.1.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.2) first.
+Update the hub; the agents can follow later, only their version number changed. An open tab loads the new page by itself. With more than six tabs over plain HTTP, one can stay on the old page: close it and open it again. Coming from 0.1.1 or older, the database does change: read the notes of [0.1.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.2) first.
 
 ### Known limits
 
