@@ -77,6 +77,10 @@ jobs:
   test-homes:
     needs: [changes]
     if: needs.changes.outputs.hub == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [unnamed, rest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -86,7 +90,7 @@ jobs:
         with:
           cache: test-homes
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: make test-homes
+      - run: make test-homes HOMES=${{ matrix.half }}
 
   build:
     needs: [changes]

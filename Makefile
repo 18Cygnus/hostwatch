@@ -12,6 +12,10 @@ DEV_PACKAGES := ./internal/cli ./internal/devtools ./web
 PLAY_PORT   ?= 5173
 CONTRACTS   := openapi.yaml schema-hostwatch.sql schema-metrics.sql
 TEST_SHARD  ?=
+HOMES       ?=
+HOMES_       = -run '_ARY(110|152)_'
+HOMES_unnamed = -run '_RandomHomesWithoutNames$$'
+HOMES_rest   = $(HOMES_) -skip '_RandomHomesWithoutNames$$'
 SHARD_api    = ./internal/api
 SHARD_hub    = ./internal/hub ./internal/ingest
 SHARD_store  = ./internal/store/...
@@ -61,7 +65,7 @@ test-extra: offline
 
 test-homes: offline
 	$(GO) mod download
-	$(GOTEST) -timeout 20m -count=1 -run '_ARY(110|152)_' ./internal/hub
+	$(GOTEST) -timeout 20m -count=1 $(HOMES_$(HOMES)) ./internal/hub
 
 ui-diff:
 	scripts/ui-diff
