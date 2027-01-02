@@ -131,7 +131,7 @@ const HUB_CONTROLS = {
   timezone(){
     const value = shown('timezone');
     return html`<div class="hub-row col">${hubLabelHTML('timezone')}
-      ${hwSelectHTML('hub-timezone-box', ZONES.map(z => ({value: z, label: z})), value, '', {search: 'Search timezones', attrs: html`id="hub-timezone" data-hub-f="timezone" aria-labelledby="hub-timezone-label hub-timezone-box-v" ${hubAria('timezone')}`})}${hubMsgHTML('timezone')}</div>`;
+      ${hwSelectHTML('hub-timezone-box', ZONES.map(z => ({value: z, label: z})), value, '', {search: 'Search time zones', attrs: html`id="hub-timezone" data-hub-f="timezone" aria-labelledby="hub-timezone-label hub-timezone-box-v" ${hubAria('timezone')}`})}${hubMsgHTML('timezone')}</div>`;
   },
   agent_interval_seconds(){
     const value = shown('agent_interval_seconds'), [silent, rows, outage] = paceFacts(value);

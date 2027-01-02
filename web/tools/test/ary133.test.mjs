@@ -133,7 +133,7 @@ test('FR_SETUP_03 ARY133_3 the timezone of the first admin is searched, picked b
   const search = $(app, '.msel-q');
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(search.getAttribute('role'), 'combobox');
-  assert.equal(search.getAttribute('aria-label'), 'Search timezones');
+  assert.equal(search.getAttribute('aria-label'), 'Search time zones');
   assert.equal(app.document.activeElement, search);
   assert.ok($(app, `#${search.getAttribute('aria-controls')}[role=listbox]`));
   const shown = () => $$(app, '.msel-opt:not([hidden])').map((o) => o.dataset.v);

@@ -39,7 +39,7 @@ let hostHistory = h => {
   const since = s.no_data_since ? Date.parse(s.no_data_since) : null, points = cpu.filter(fin).length;
   const mount = diskMount(h), disk = s.mount === mount ? avg('disk_used_pct') : [], first = disk.findIndex(fin);
   const stamp = i => s.range === '7d' ? `${dayOf(wall(s.buckets[i]))} ${hm(wall(s.buckets[i]))}` : hm(wall(s.buckets[i]));
-  const diskSince = !mount || !disk.length ? '' : first < 0 ? 'No history yet' : first > s.buckets.length * .02 ? `History since ${stamp(first)}` : '';
+  const diskSince = !mount || !disk.length ? '' : first < 0 ? 'No history yet' : first > s.buckets.length * .02 ? `No data before ${stamp(first)}` : '';
   const note = STORE.state.screen.error && STORE.state.connection !== 'offline' ? 'Not up to date. Trying again.' : points > 1 ? '' : !h.noData && h.createdAt > Date.parse(s.from) ? `Collecting data since ${hm(wallTime(h.createdAt, zone))}.` : points ? '' : 'No data in this range.';
   return {times: s.buckets.map(at => Date.parse(at)), range: s.range, cpu, mem, disk, diskSince, net: net.map(v => v == null ? null : v / peak * 90), ticks: timeTicks(s.range, from, to, dayOf, t => along(instant(t))), tips, note,
     lost: since != null && since < end ? {x: Math.max(0, along(since)), at: `${end - since < DAY ? '' : `${dayText(since)} `}${hm(wallTime(since, zone))}`} : null};
