@@ -72,8 +72,8 @@ function uptimeData(){
 }
 function paintUptime(s){
   if (!s.me){ HUB_CHECKS = []; HUB_UPTIME = null; DAYS.clear(); HELD.clear(); daysDue = 0; }
-  else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; HUB_CHECKS = HUB_UPTIME.list; }
-  else if (s.screen?.data && s.screen.key.startsWith('host/')) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
+  else if (s.screen?.data && s.screen.key.startsWith('uptime/')){ HUB_UPTIME = s.screen.data; if (!s.screen.last) HUB_CHECKS = HUB_UPTIME.list; }
+  else if (s.screen?.data && !s.screen.last && s.screen.key.startsWith('host/')) HUB_CHECKS = [...HUB_CHECKS.filter(c => c.host?.id !== s.screen.key.split('/')[1]), ...s.screen.data.checks];
   listRows();
   if (s.phase === 'ready') fillDays();
 }

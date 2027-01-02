@@ -117,6 +117,15 @@ test('FR_UI_09 ARY118 the focus of an unplugged disk goes to the disk the card s
   assert.deepEqual([app.document.activeElement.dataset.arg], checked(app));
 });
 
+test('FR_UI_09 ARY132 the focus of the last other disk goes to the bell of the disk card, not to the page', async (t) => {
+  const { hub, app } = await open(t, [disk('/', 48), external('WD', 40)]);
+  row(app, '/run/media/arya/WD').click();
+  row(app, '/run/media/arya/WD').focus();
+  report(hub, [disk('/', 48)]);
+  await until(() => !rows(app).length, 'the list is gone');
+  assert.equal(app.document.activeElement.dataset.act, 'diskbell');
+});
+
 test('FR_UI_09 ARY118 the keyboard stays in the list when the focused disk is unplugged', async (t) => {
   const { hub, app } = await open(t, laptop(), { others: [host('web-1')] });
   row(app, '/').focus();
@@ -422,7 +431,7 @@ test('FR_METRIC_06 ARY118 the card draws the history of the shown disk and says 
   await until(() => card(app).querySelector('[data-m="spark-Disk-/-line"]')?.getAttribute('d'), 'the line');
   assert.equal(since(), '');
   row(app, '/run/media/arya/WD').click();
-  await until(() => /^History since \d\d:\d\d$/.test(since()), 'where the history begins');
+  await until(() => /^No data before \d\d:\d\d$/.test(since()), 'where the data begins');
   row(app, '/boot/efi').click();
   await until(() => since() === 'No history yet', 'an empty history');
   assert.equal(card(app).querySelector('[data-m="spark-Disk-/boot/efi-line"]').getAttribute('d'), '');
