@@ -53,15 +53,17 @@ export function startHub(dir: string, listen: string, more: string[] = []) {
     hub.once('exit', () => resolve());
     hub.kill();
   });
-  return new Promise<{ code: string; stop: typeof stop }>((resolve, reject) => {
+  return new Promise<{ code: string; pid: number; stop: typeof stop }>((resolve, reject) => {
     let log = '';
     hub.stderr.on('data', (chunk) => {
       log += chunk;
-      if (log.includes('msg=ready')) resolve({ code: /setup_code=(\S+)/.exec(log)?.[1] ?? '', stop });
+      if (log.includes('msg=ready')) resolve({ code: /setup_code=(\S+)/.exec(log)?.[1] ?? '', pid: hub.pid!, stop });
     });
     hub.on('exit', (code) => reject(new Error(`hub exited ${code}: ${log}`)));
   });
 }
+
+export const ownStream = (target: Page | BrowserContext) => target.addInitScript(() => delete (window as any).SharedWorker);
 
 export async function guard(page: Page) {
   await page.addInitScript(() => {

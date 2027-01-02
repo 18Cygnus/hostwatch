@@ -9,7 +9,9 @@ const POLL_MS = 5000;
 const RENEW_MS = 30 * 60000;
 const REPAINT_MS = 10000;
 const GATHER_MS = 200;
-const HIDDEN_MS = 60000;
+const HIDDEN_MS = 5000;
+const HIDDEN_SHARED_MS = 60000;
+const UNANSWERED_MS = 10000;
 const SILENCE_MS = 1000;
 const HELLO_MS = 100;
 const CROWDED_MS = 500;
@@ -118,6 +120,7 @@ function createStore({client, connect, onChange, reload}) {
     if (state.phase !== 'ready') return state.phase === 'failed' && !reachable ? 'offline' : 'loading';
     const seen = connectionState({reachable, downSince, freshAt: Math.max(state.freshAt, heardAt), intervalMs: (state.settings?.agent_interval_seconds ?? 15) * 1000, now: Date.now()});
     if (seen !== 'live') return seen;
+    if (client.unansweredSince && Date.now() - client.unansweredSince >= UNANSWERED_MS) return 'stale';
     if (downSince !== null && Date.now() - downSince >= OFFLINE_AFTER_MS) return 'polling';
     return streamed ? 'live' : 'loading';
   };
@@ -517,7 +520,7 @@ function createStore({client, connect, onChange, reload}) {
     /** @param {boolean} hidden */
     visibility(hidden) {
       if (hidden) {
-        parking ??= setTimeout(park, HIDDEN_MS);
+        parking ??= setTimeout(park, stream.shared ? HIDDEN_SHARED_MS : HIDDEN_MS);
         return;
       }
       clearTimeout(parking);

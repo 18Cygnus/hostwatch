@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, counted, errors, guard, startHub, web, withinTheLimit } from './app';
+import { buildHub, counted, errors, guard, ownStream, startHub, web, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4174';
 const origin = `http://${address}`;
@@ -265,9 +265,10 @@ test('FR_HOST_06 U3_9 pause, rename and delete show in a second tab', async ({ p
   expect(seen).toEqual([]);
 });
 
-test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute give their connection back', async ({ page, context }) => {
+test('FR_UI_03 FR_HUB_07 ARY127 seven tabs over plain HTTP without a shared worker: a hidden tab gives its connection back in seconds', async ({ page, context }) => {
   await signIn(page);
   await page.close();
+  await ownStream(context);
   await context.addInitScript(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!(window as any).hwHidden }));
   const turn = (tab: Page, hidden: boolean) =>
     tab.evaluate((to) => {
@@ -277,7 +278,7 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   const live = (tab: Page) => expect(tab.locator('#sb-live')).toHaveAttribute('data-tip', 'Live');
   const connected = (tab: Page) => tab.waitForResponse((response) => response.url().endsWith('/api/v1/stream') && response.ok());
   const open = async (tab: Page) => {
-    await Promise.all([connected(tab), tab.goto('/', { timeout: 10_000 })]);
+    await Promise.all([connected(tab), tab.goto('/', { timeout: 15_000 })]);
     await live(tab);
   };
   const streams = new Set<Request>();
@@ -285,22 +286,14 @@ test('FR_UI_03 FR_HUB_07 O3 seven tabs over plain HTTP: tabs hidden for a minute
   context.on('requestfinished', (request) => streams.delete(request));
   context.on('requestfailed', (request) => streams.delete(request));
   const tabs: Page[] = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 7; i += 1) {
     const tab = await context.newPage();
     await tab.clock.install();
     await open(tab);
     await turn(tab, true);
     tabs.push(tab);
   }
-  const hung = await context.newPage();
-  await expect(hung.goto('/', { timeout: 3000 })).rejects.toThrow(/Timeout/);
-  await hung.close();
-  expect(streams.size).toBe(6);
-  await context.clock.fastForward(61_000);
-  await expect.poll(() => streams.size).toBe(0);
-  const seventh = await context.newPage();
-  await open(seventh);
-  await expect.poll(() => streams.size).toBe(1);
+  await expect.poll(() => streams.size, { timeout: 15_000 }).toBe(0);
   const read = tabs[0].waitForResponse((response) => response.url().includes('/api/v1/hosts') && [200, 304].includes(response.status()));
   const streamed = connected(tabs[0]);
   await turn(tabs[0], false);
@@ -342,6 +335,7 @@ test('FR_UI_13 U2_9 eight hours of updates for thirty hosts leave nodes, listene
   const now = new Date().toISOString();
   const hosts = Array.from({ length: 30 }, (_, i) => ({ id: `hst_${i}`, name: `node-${i}`, group: { id: 'grp_1', name: 'Fleet' }, tags: [], status: 'ok', paused: false, presence: { state: 'online', last_seen_at: now, clock_skewed: false }, latest: { sampled_at: now, cpu_pct: 10, mem_used_pct: 20, disk_used_pct: 30, load15: 0.5 }, open_incident_count: 0, created_at: now }));
   await page.route('**/api/v1/hosts?*', (route) => route.fulfill({ json: { items: hosts, next_cursor: null } }));
+  await ownStream(page);
   await page.addInitScript(() => {
     const real = window.fetch;
     window.fetch = async (input, init) => {

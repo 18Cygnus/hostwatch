@@ -85,8 +85,8 @@ export async function until(check, what = 'condition', ms = 8000) {
   }
 }
 
-export async function release(t, hub, { url = 'http://hub.test/', storage, session } = {}) {
-  const app = await boot(t, { build: 'release', url, storage, session, globals: { fetch: hub.fetch, TextDecoder, Response } });
+export async function release(t, hub, { url = 'http://hub.test/', storage, session, globals = {} } = {}) {
+  const app = await boot(t, { build: 'release', url, storage, session, globals: { fetch: hub.fetch, TextDecoder, Response, ...globals } });
   app.view = () => app.document.getElementById('view').textContent;
   t.after(() => {
     app.run('STORE.stream.stop()');

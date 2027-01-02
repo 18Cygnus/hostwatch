@@ -108,5 +108,79 @@ function createStream({fetch, onFrame, onBeat, onDown, onUnauthenticated}) {
     },
     get retryAt() { return retryAt; },
     get attempt() { return attempt; },
+    get shared() { return false; },
+  };
+}
+
+const WORKER_QUIET_MS = 20000;
+const WORKER_ANSWER_MS = 5000;
+
+/** @param {string} url @param {Parameters<typeof createStream>[0]} options @param {() => void} refused @returns {ReturnType<typeof createStream>} */
+function createSharedStream(url, options, refused) {
+  /** @type {ReturnType<typeof createStream> | undefined} */
+  let own;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let doubt;
+  let wanted = false, retryAt = 0, attempt = 0;
+  const worker = new SharedWorker(url);
+  const {port} = worker;
+  const leave = () => {
+    clearTimeout(doubt);
+    if (own) return;
+    own = createStream(options);
+    port.postMessage('stop');
+    if (!wanted) return;
+    options.onDown();
+    own.open();
+  };
+  const ask = () => {
+    clearTimeout(doubt);
+    port.postMessage('ping');
+    doubt = setTimeout(leave, WORKER_ANSWER_MS);
+  };
+  const trust = () => {
+    clearTimeout(doubt);
+    doubt = setTimeout(ask, WORKER_QUIET_MS);
+  };
+  worker.onerror = leave;
+  port.onmessage = ({data}) => {
+    if (!wanted || own) return;
+    trust();
+    ({retryAt, attempt} = data);
+    if (data.type === 'frame') options.onFrame(data.frame);
+    else if (data.type === 'beat') options.onBeat();
+    else if (data.type === 'down') options.onDown();
+    else if (data.type === 'unauthenticated') {
+      options.onDown();
+      refused();
+    }
+  };
+  addEventListener('pagehide', () => port.postMessage('stop'));
+  addEventListener('pageshow', (event) => {
+    if (!event.persisted || !wanted || own) return;
+    port.postMessage('open');
+    ask();
+  });
+  return {
+    async open() {
+      wanted = true;
+      if (own) return own.open();
+      port.postMessage('open');
+      trust();
+    },
+    stop() {
+      wanted = false;
+      clearTimeout(doubt);
+      own ? own.stop() : port.postMessage('stop');
+    },
+    wake() {
+      if (own) return own.wake();
+      if (!wanted) return;
+      port.postMessage('wake');
+      ask();
+    },
+    get retryAt() { return own ? own.retryAt : retryAt; },
+    get attempt() { return own ? own.attempt : attempt; },
+    get shared() { return !own; },
   };
 }

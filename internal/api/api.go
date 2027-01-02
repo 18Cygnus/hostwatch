@@ -48,6 +48,7 @@ var classes = map[string]struct {
 	"health":       {500 * time.Millisecond, 120},
 	"default":      {time.Second, 60},
 	"default_user": {100 * time.Millisecond, 200},
+	"read_user":    {20 * time.Millisecond, 200},
 	"auth":         {time.Second, 60},
 	"setup":        {6 * time.Second, 10},
 	"sensitive":    {6 * time.Minute, 10},
@@ -76,6 +77,9 @@ func mux(c Config, table []Route, pending []string, handlers ...map[string]http.
 			principal = httpx.ClientKey(r.Context())
 		} else if class == "default" {
 			class = "default_user"
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				class = "read_user"
+			}
 		}
 		quota := limiters[class].Take(principal)
 		quota.SetHeaders(w.Header())
