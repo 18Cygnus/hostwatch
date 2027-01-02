@@ -1,13 +1,14 @@
 use std::borrow::Cow;
 
 use hw_kit::blocks::{
-    Column, Copied, Row, Tone, banner, bone, card, copy_box, empty, list_row, meter, name_button,
-    notice, table,
+    Column, Copied, Row, Silent, Tone, banner, bone, card, copy_box, empty, list_row, meter,
+    name_button, notice, table,
 };
 use hw_kit::controls::{
     Choice, button, checkbox, chip, field, icon_button, password, pill, switch, tabs,
 };
 use hw_kit::icons::Severity;
+use hw_kit::text::{self, quiet, say};
 use hw_kit::theme::composite;
 use hw_kit::{Mode, Scheme, Theme, icons};
 use rune::rune_json::Value;
@@ -213,17 +214,16 @@ fn hosts(s: &State, cx: &mut Cx<State>) -> El {
         |_, t, at| {
             let name = format!("host-{at}");
             let word = |words: String| hw_kit::text::say(words, hw_kit::text::SMALL, t.text);
-            if at == 2 {
-                return Row::Down {
-                    first: word(name.clone()),
-                    name,
-                    words: "No heartbeat · 18 min".to_owned(),
-                    detail: String::new(),
-                };
-            }
-            Row::Cells {
+            let silent = (at == 2).then(|| Silent {
+                columns: 1..3,
+                words: "No heartbeat · 18 min".to_owned(),
+                detail: "",
+                time: String::new(),
+            });
+            Row {
                 cells: vec![word(name.clone()), word(format!("{}%", at % 90)), row()],
                 name,
+                silent,
             }
         },
         |s: &mut State, key| s.sorted = Some((key, SortDir::Descending)),
@@ -369,6 +369,37 @@ fn a_press_paints_the_colour_the_browser_paints() {
     let t = Theme::new(Scheme::Hostwatch, Mode::Dark);
     let on_tint = composite(t.press, t.accent_soft);
     assert!((on_tint.a - 0.181).abs() < 1e-3, "{on_tint:?}");
+}
+
+#[test]
+fn a_pressed_row_darkens_its_grey_text_and_leaves_its_name() {
+    fn view(s: &State, cx: &mut Cx<State>) -> El {
+        let t = &theme(s);
+        let words = row()
+            .child(say("name", text::BODY_MEDIUM, t.text))
+            .child(quiet(t, "grey", text::SMALL, t.muted));
+        let line = list_row(t, "name", words).key("row").on_press(note("row"));
+        hw_kit::page(t, cx).child(line)
+    }
+    let inks = |rt: &mut Runtime<State>| {
+        let frame = rt.frame_snapshot(FRAME).snapshot;
+        let runs = frame
+            .commands
+            .into_iter()
+            .filter_map(|command| match command {
+                PaintCommand::Text(run) => Some(run.color.hex()),
+                _ => None,
+            });
+        runs.collect::<Vec<_>>()
+    };
+    let mut rt = open(view);
+    let t = theme(&rt.state);
+    assert_eq!(inks(&mut rt), [t.text.hex(), t.muted.hex()]);
+    let (x, y) = middle(&rt, "row");
+    rt.pointer_move(x, y);
+    rt.pointer_down(x, y);
+    wait(&mut rt, 0.3);
+    assert_eq!(inks(&mut rt), [t.text.hex(), t.body.hex()]);
 }
 
 #[test]
@@ -656,7 +687,7 @@ fn copy_writes_the_whole_command() {
 fn a_skeleton_holds_still_under_reduced_motion() {
     fn view(s: &State, cx: &mut Cx<State>) -> El {
         let t = &theme(s);
-        hw_kit::page(t, cx).child(bone(t, 90.0, 24.0))
+        hw_kit::page(t, cx).child(bone(t, 0.5, 24.0))
     }
     let mut rt = open(view);
     wait(&mut rt, 0.3);

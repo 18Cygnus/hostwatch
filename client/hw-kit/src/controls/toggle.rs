@@ -2,11 +2,11 @@ use rune::{Color, El, el, icon, row};
 use rune_headless as headless;
 
 use super::DIMMED;
-use super::button::{pressable, veil};
+use super::button::pressable;
 use crate::icons;
 use crate::motion::{HOVER, KNOB, TRACK};
 use crate::text::{self, num, prose, say};
-use crate::theme::{Theme, drop_shadow};
+use crate::theme::{Scheme, Theme, drop_shadow};
 
 #[must_use]
 pub struct Switch<'a> {
@@ -45,7 +45,6 @@ impl Switch<'_> {
             .w_full()
             .h_full()
             .radius(9.0)
-            .fill(t.accent)
             .opacity(if on { 1.0 } else { 0.0 })
             .opacity_motion(TRACK);
         let knob = el()
@@ -54,20 +53,26 @@ impl Switch<'_> {
             .size(14.0, 14.0)
             .radius(7.0)
             .fill(Color::WHITE)
-            .box_shadow(drop_shadow(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.25)))
-            .frame_motion(KNOB);
-        let mut track = el().size(30.0, 18.0).radius(9.0).fill(t.line_2).child(lit);
-        track = match self.blocked {
+            .box_shadow(drop_shadow(0.0, 1.0, 2.0, 0.0, Color::BLACK.alpha(0.25)));
+        let track = el().size(30.0, 18.0).radius(9.0);
+        let mut track = match self.blocked {
             None => {
-                let press = if on { Color::BLACK.alpha(0.2) } else { t.press };
-                track.press_group().child(veil(9.0, press))
+                let lit = pressable(lit, t.accent, Color::BLACK.alpha(0.2)).group_press();
+                pressable(track, t.line_2, t.press)
+                    .press_group()
+                    .child(lit)
+                    .child(knob.frame_motion(KNOB))
             }
-            Some(_) => track.layer_opacity(DIMMED),
+            Some(_) => {
+                let fill = if on { t.accent } else { t.line_2 };
+                el().layer_opacity(DIMMED)
+                    .child(track.fill(fill).child(knob))
+            }
         };
         if let Some(key) = self.key {
             track = track.key(key);
         }
-        let control = headless::Switch::new(on, track.child(knob))
+        let control = headless::Switch::new(on, track)
             .label(self.label)
             .aria_disabled(self.blocked.is_some())
             .on_toggle_tx(move |s: &mut S, tx| {
@@ -125,7 +130,7 @@ impl Checkbox<'_> {
             pressable(frame, t.accent, Color::BLACK.alpha(0.2))
                 .child(icon(&icons::TICK, 12.0).color(t.on_accent))
         } else {
-            pressable(frame.border(1.0, t.faint), t.bg, t.press)
+            pressable(frame.border(1.0, t.faint), t.bg, t.press).press_border(t.body)
         };
         let frame = if self.disabled {
             frame.layer_opacity(0.4)
@@ -182,20 +187,24 @@ impl Chip<'_> {
 
     pub fn on_toggle<S: 'static>(self, toggle: impl Fn(&mut S) + 'static) -> El {
         let Chip { t, on, .. } = self;
-        let (fill, edge, ink, quiet) = if on {
-            (
-                t.accent_soft,
-                t.accent.alpha(0.4),
-                t.accent,
-                t.accent.alpha(0.75),
-            )
+        let count_ink = match t.scheme {
+            Scheme::Hostwatch => t.accent,
+            _ => t.accent.alpha(0.75),
+        };
+        let (fill, edge, ink, count_ink) = if on {
+            (t.accent_soft, t.accent.alpha(0.4), t.accent, count_ink)
         } else {
             (Color::TRANSPARENT, t.line_2, t.muted, t.faint)
         };
         let word = say(&*self.label, text::SMALL_MEDIUM, ink).nowrap();
-        let count = self
-            .count
-            .map(|n| say(n.to_string(), num(text::META_MEDIUM), quiet));
+        let count = self.count.map(|n| {
+            let count = say(n.to_string(), num(text::META_MEDIUM), count_ink);
+            if on {
+                count
+            } else {
+                count.group_press().press_color(t.body)
+            }
+        });
         let mut body = pressable(row(), fill, t.press)
             .items_center()
             .gap(6.0)
@@ -204,6 +213,7 @@ impl Chip<'_> {
             .radius(14.0)
             .border(1.0, edge)
             .hover_group_pointer()
+            .press_group()
             .child(if on {
                 word
             } else {

@@ -49,6 +49,8 @@ struct Look {
     inset: f32,
     gap: f32,
     radius: f32,
+    padding: f32,
+    count_gap: f32,
     grow: bool,
 }
 
@@ -69,6 +71,8 @@ pub fn pill<'a, C: Into<Choice>>(
             inset: 3.0,
             gap: 0.0,
             radius: 10.0,
+            padding: 12.0,
+            count_gap: 7.0,
             grow: false,
         },
     }
@@ -86,6 +90,8 @@ pub fn tabs<'a, C: Into<Choice>>(
             inset: 4.0,
             gap: 4.0,
             radius: 11.0,
+            padding: 12.0,
+            count_gap: 7.0,
             grow: true,
         },
         ..pill(t, act, choices, chosen)
@@ -96,6 +102,12 @@ const LABEL: TextStyle = text::CONTROL_MEDIUM;
 const COUNT: TextStyle = num(text::META_MEDIUM);
 
 impl Pill<'_> {
+    pub fn snug(mut self) -> Self {
+        self.look.padding = 2.0;
+        self.look.count_gap = 5.0;
+        self
+    }
+
     pub fn label(mut self, label: impl Into<String>) -> Self {
         self.label = Some(label.into());
         self
@@ -106,21 +118,33 @@ impl Pill<'_> {
         let options = self.choices.into_iter().enumerate().map(|(at, choice)| {
             let chosen = at == self.chosen;
             let ink = if chosen { t.text } else { t.muted };
-            let mut face = row().center().gap(7.0).h(look.height).px(12.0).child(
-                say(&*choice.label, LABEL, ink)
-                    .nowrap()
-                    .text_color_motion(PILL_INK),
-            );
+            let mut face = row()
+                .center()
+                .gap(look.count_gap)
+                .h(look.height)
+                .px(look.padding)
+                .child(
+                    say(&*choice.label, LABEL, ink)
+                        .nowrap()
+                        .text_color_motion(PILL_INK),
+                );
             if let Some(count) = choice.count {
                 face = face.child(say(count.to_string(), COUNT, t.faint));
             }
+            let wide = |words: &str, font| rune::text::measure(words, &[], font, None).0;
+            let counted = choice
+                .count
+                .map_or(0.0, |n| look.count_gap + wide(&n.to_string(), COUNT));
+            let content = wide(&choice.label, LABEL) + counted + 2.0 * look.padding;
             let name = match choice.count {
                 Some(count) => format!("{} {count}", choice.label),
                 None => choice.label,
             };
             let pick = pick.clone();
-            let face = if look.grow { face.w_full() } else { face };
-            let body = el().radius(7.0).key(format!("{act}:{}", choice.arg));
+            let body = row()
+                .justify_center()
+                .radius(7.0)
+                .key(format!("{act}:{}", choice.arg));
             let body = if chosen {
                 body.paint_order(-1)
                     .press_group()
@@ -139,7 +163,11 @@ impl Pill<'_> {
                     pick(s, at);
                 })
                 .build();
-            if look.grow { option.grow(1.0) } else { option }
+            if look.grow {
+                option.grow(1.0).flex_basis(content)
+            } else {
+                option
+            }
         });
         let mut group = row()
             .role("group")

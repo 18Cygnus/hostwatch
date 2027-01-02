@@ -7,13 +7,21 @@ use crate::text::{self, caps, prose, say};
 use crate::theme::Theme;
 
 pub fn section_head(t: &Theme, title: &str) -> El {
-    caps(title, text::CAPS, t.faint).role("heading").level(3)
+    row().pt(16.0).px(10.0).pb(6.0).child(
+        caps(title, text::CAPS, t.faint)
+            .nowrap()
+            .role("heading")
+            .level(3),
+    )
 }
 
 pub fn group_head(t: &Theme, title: &str, note: &str) -> El {
     row()
         .items_baseline()
         .gap(10.0)
+        .pt(16.0)
+        .px(28.0)
+        .pb(6.0)
         .child(
             caps(title, text::CAPS_STRONG, t.body)
                 .nowrap()
@@ -109,7 +117,9 @@ impl ListRow<'_> {
         .px(28.0)
         .gap(14.0)
         .items_center()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.line);
+        .press_group()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.line)
+        .border_layout();
         body = if self.current {
             let mark = el().absolute(0.0, 0.0).w(2.0).h_full().fill(t.accent);
             body.child(mark)

@@ -1,3 +1,4 @@
+use crate::theme::Theme;
 use rune::{Color, El, TextCase, TextStyle, TextWrap, text};
 
 pub const SANS: &str = "Geist";
@@ -106,6 +107,10 @@ pub fn prose(content: impl Into<String>, style: TextStyle, color: Color) -> El {
         .wrap_anywhere()
         .text_wrap(TextWrap::Pretty)
         .min_w(0.0)
+}
+
+pub fn quiet(t: &Theme, content: impl Into<String>, style: TextStyle, color: Color) -> El {
+    say(content, style, color).group_press().press_color(t.body)
 }
 
 pub fn caps(content: impl Into<String>, style: TextStyle, color: Color) -> El {

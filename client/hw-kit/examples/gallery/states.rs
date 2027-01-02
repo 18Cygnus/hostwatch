@@ -33,10 +33,20 @@ const CONTROLS: &[&str] = &[
     "sort:cpu",
 ];
 
-struct Picture {
+pub struct Picture {
     width: usize,
     height: usize,
     bytes: Vec<u8>,
+}
+
+impl From<RgbaFrame> for Picture {
+    fn from(frame: RgbaFrame) -> Picture {
+        Picture {
+            width: frame.width as usize,
+            height: frame.height as usize,
+            bytes: frame.bytes,
+        }
+    }
 }
 
 impl Picture {
@@ -58,7 +68,7 @@ impl Picture {
         }
     }
 
-    fn save(&self, file: &str) {
+    pub fn save(&self, file: &str) {
         let file = File::create(file).unwrap();
         let mut encoder = png::Encoder::new(file, self.width as u32, self.height as u32);
         encoder.set_color(png::ColorType::Rgba);

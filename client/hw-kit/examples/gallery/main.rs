@@ -1,6 +1,7 @@
 mod blocks;
 mod controls;
 mod foundations;
+mod parts;
 mod states;
 
 use hw_kit::blocks::Copied;
@@ -129,10 +130,38 @@ fn start() -> Gallery {
     }
 }
 
+const USAGE: &str = "gallery [--part NAME] [--scheme ID] [--light] [--rows N]
+gallery [--scheme ID] [--light] --states FILE
+gallery --parts WEB_DIR --into APP_DIR";
+
+fn understood() -> bool {
+    let mut args = rune::extra_args().iter();
+    while let Some(arg) = args.next() {
+        let whole = match arg.as_str() {
+            "--light" => true,
+            "--part" | "--scheme" | "--rows" | "--states" | "--parts" | "--into" => {
+                args.next().is_some()
+            }
+            _ => false,
+        };
+        if !whole {
+            return false;
+        }
+    }
+    value_of("--parts").is_some() == value_of("--into").is_some()
+}
+
 fn main() {
-    let app = hw_kit::app(AppSpec::new("hw-kit", (1280.0, 800.0), start, view));
+    if !understood() {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    }
+    if let (Some(web), Some(out)) = (value_of("--parts"), value_of("--into")) {
+        return parts::draw_all(web, out);
+    }
+    let app = || hw_kit::app(AppSpec::new("hw-kit", (1280.0, 800.0), start, view));
     match value_of("--states") {
-        Some(file) => states::draw(app, file),
-        None => app.run(),
+        Some(file) => states::draw(app(), file),
+        None => app().run(),
     }
 }

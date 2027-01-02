@@ -10,7 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-rune = { workspace = true, features = ["animated", "autohint", "cpu-boot", "icons", "text-edit", "text-full", "virtual-list"] }
+rune = { workspace = true, features = ["animated", "autohint", "cpu-boot", "icons", "layer-effects", "text-edit", "text-full", "virtual-list"] }
 rune-headless.workspace = true
 
 [dev-dependencies]

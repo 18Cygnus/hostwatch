@@ -88,10 +88,12 @@ pub fn reading_card(t: &Theme, reading: Reading) -> El {
         "%" => value.child(say("%", text::PERCENT, ink).ml(1.0)),
         unit => value.child(say(unit, text::BODY_MEDIUM, t.faint).nowrap().ml(6.0)),
     };
-    card(t)
+    panel(t)
+        .pt(16.0)
+        .px(16.0)
         .child(caps(reading.label, text::CAPS.lh(15.0), t.faint).nowrap())
         .child(value)
-        .child(prose(reading.hint, text::HINT, quiet))
+        .child(prose(reading.hint, text::HINT, quiet).min_h(18.0).mb(12.0))
 }
 
 pub fn meter(t: &Theme, says: &str, percent: f64, mark: Severity) -> El {

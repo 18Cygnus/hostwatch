@@ -118,7 +118,11 @@ impl Banner<'_> {
             Tone::Warn => (mix(t.warn, 0.11, t.bg), t.warn_edge, Some(Severity::Warn)),
             Tone::Crit => (mix(t.crit, 0.11, t.bg), t.crit_edge, Some(Severity::Crit)),
         };
-        let button = button(t, self.action).key(self.key).compact();
+        let button = button(t, self.action).key(self.key).compact().ink(t.body);
+        let font = match self.tone {
+            Tone::Crit => text::CONTROL_MEDIUM,
+            _ => text::CONTROL,
+        };
         let button = match self.tone {
             Tone::Crit => button.primary(),
             _ => button,
@@ -134,6 +138,7 @@ impl Banner<'_> {
             .py(8.0)
             .fill(fill)
             .border_sides([1.0, 0.0, 0.0, 0.0], edge)
+            .border_layout()
             .children(mark.map(|mark| {
                 severity(
                     t,
@@ -147,7 +152,7 @@ impl Banner<'_> {
                 )
             }))
             .child(
-                prose(words, text::CONTROL, t.body)
+                prose(words, text::flowing(font), t.body)
                     .spans(vec![span])
                     .grow(1.0)
                     .flex_basis(0.0),

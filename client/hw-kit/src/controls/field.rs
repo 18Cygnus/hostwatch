@@ -1,4 +1,4 @@
-use rune::{El, TextEdit, el};
+use rune::{CaretStyle, El, TextEdit, el};
 use rune_headless::TextField;
 
 use super::DIMMED;
@@ -76,9 +76,12 @@ impl Field<'_> {
         } else {
             text::BODY
         });
+        let mut caret = CaretStyle::default();
+        caret.width = 1.0;
         let input = rune::text_input(self.edit, font)
             .color(t.text)
             .placeholder(&*self.placeholder, t.faint)
+            .caret_style(caret)
             .w_full()
             .no_focus_ring();
         let mut input = TextField::wrap(input)

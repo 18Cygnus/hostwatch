@@ -1,13 +1,13 @@
 use std::borrow::Cow;
 
 use hw_kit::blocks::{
-    Column, Reading, Row, Stat, Tone, banner, card, copy_box, empty, group_head, list_row, meter,
-    name_button, notice, number_strip, page_head, raised, reading_card, section_head,
+    Column, Reading, Row, Silent, Stat, Tone, banner, card, copy_box, empty, group_head, list_row,
+    meter, name_button, notice, number_strip, page_head, raised, reading_card, section_head,
     skeleton_card, skeleton_strip, skeleton_table, table,
 };
 use hw_kit::controls::{button, switch};
 use hw_kit::icons::{Severity, severity};
-use hw_kit::text::{self, mono, say};
+use hw_kit::text::{self, mono, quiet, say};
 use hw_kit::{Theme, icons};
 use rune::{El, col, row};
 
@@ -24,7 +24,7 @@ pub fn cards(_: &Gallery, t: &Theme) -> El {
             hint: hint.to_owned(),
             warns,
         };
-        reading_card(t, reading).w(190.0)
+        reading_card(t, reading).w(190.0).pb(4.0)
     };
     let fleet = raised(t).w(307.0).px(16.0).py(14.0).child(
         row()
@@ -107,26 +107,26 @@ pub fn hosts(s: &Gallery, t: &Theme) -> El {
                 .gap(10.0)
                 .child(mark)
                 .child(say(&*name, text::ROW_NAME, t.text).truncate());
-            if at == 2 {
-                let words = "No heartbeat · 18 min".to_owned();
-                let detail = "last report 15:12:00".to_owned();
-                return Row::Down {
-                    name,
-                    first,
-                    words,
-                    detail,
-                };
-            }
+            let silent = (at == 2).then(|| Silent {
+                columns: 1..5,
+                words: "No heartbeat · 18 min".to_owned(),
+                detail: "last report",
+                time: "15:12:00".to_owned(),
+            });
             let number = |words: String| say(words, mono(text::SMALL), t.body);
             let cells = vec![
                 first,
                 number(format!("{}%", at * 7 % 90 + 3)),
                 number(format!("{}%", at * 11 % 80 + 12)),
                 number(format!("{} Mb/s", at * 5 % 40)),
-                say("3 s ago", text::SMALL, t.muted),
+                quiet(t, "3 s ago", text::SMALL, t.muted),
                 meter(t, "Disk", (at * 7 % 90 + 3) as f64, Severity::Ok),
             ];
-            Row::Cells { name, cells }
+            Row {
+                name,
+                cells,
+                silent,
+            }
         },
         Gallery::sort_by,
         |s: &mut Gallery, at| s.opened = Some(at),
@@ -138,7 +138,7 @@ pub fn lists(s: &Gallery, t: &Theme) -> El {
         col()
             .gap(2.0)
             .child(title)
-            .child(say(note, text::SMALL, t.muted).truncate())
+            .child(quiet(t, note, text::SMALL, t.muted).truncate())
     };
     let plain = |at: usize, name: &str, note: &str| {
         let title = say(name, text::BODY_MEDIUM, t.text).truncate();
@@ -269,7 +269,10 @@ pub fn skeletons(_: &Gallery, t: &Theme) -> El {
     col().gap(16.0).child(skeleton_strip(t, 6)).child(
         row()
             .gap(16.0)
-            .child(skeleton_table(t, 3, &[130.0, 60.0, 70.0, 50.0]).grow(1.0))
+            .child(
+                skeleton_table(t, 3, &[(1.5, 0.72), (1.0, 0.54), (1.0, 0.6), (0.8, 0.44)])
+                    .grow(1.0),
+            )
             .child(skeleton_card(t, 132.0).w(300.0)),
     )
 }

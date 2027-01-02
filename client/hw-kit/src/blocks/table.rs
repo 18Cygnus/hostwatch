@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::ops::Range;
 use std::rc::Rc;
 
 use rune::{Color, El, Shape, canvas_with, col, el, icon, row};
@@ -10,7 +11,7 @@ use rune_headless::table::{
 use crate::controls::pressable;
 use crate::icons::{self, CRIT};
 use crate::motion::{HOVER, ROW};
-use crate::text::{self, caps, say};
+use crate::text::{self, caps, mono, quiet, say};
 use crate::theme::{Theme, ring};
 
 const ROW_HEIGHT: f32 = 38.0;
@@ -76,17 +77,17 @@ impl Column {
     }
 }
 
-pub enum Row {
-    Cells {
-        name: String,
-        cells: Vec<El>,
-    },
-    Down {
-        name: String,
-        first: El,
-        words: String,
-        detail: String,
-    },
+pub struct Row {
+    pub name: String,
+    pub cells: Vec<El>,
+    pub silent: Option<Silent>,
+}
+
+pub struct Silent {
+    pub columns: Range<usize>,
+    pub words: String,
+    pub detail: &'static str,
+    pub time: String,
 }
 
 #[must_use]
@@ -198,67 +199,65 @@ impl Table<'_> {
 }
 
 fn data_row(t: &Theme, columns: &[Column], at: usize, content: Row) -> El {
-    let (name, cells) = match content {
-        Row::Cells { name, cells } => {
-            let last = cells.len().saturating_sub(1);
-            let cells = cells.into_iter().zip(columns).enumerate();
-            let cells = cells.map(|(at, (content, column))| {
-                let cell = column.cell().h_full().px(12.0).child(content);
-                let cell = if at == last {
-                    cell.child(chevron(t))
-                } else {
-                    cell
-                };
-                if at == 0 {
-                    aria_row_header(cell, "", Some(1))
-                } else {
-                    aria_cell(cell, false, Some(at + 1), None)
-                }
-            });
-            (name, cells.collect::<Vec<_>>())
-        }
-        Row::Down {
-            name,
-            first,
-            words,
-            detail,
-        } => {
-            let cell = columns[0].cell().h_full().px(12.0).child(first);
-            let (shares, points) =
-                columns[1..]
-                    .iter()
-                    .fold((0.0, 0.0), |(shares, points), c| match c.width {
-                        Width::Share(share) => (shares + share, points),
-                        Width::Fixed(width) => (shares, points + width),
-                    });
-            let span = row()
-                .grow(shares)
-                .flex_basis(points)
+    let Row {
+        name,
+        cells,
+        mut silent,
+    } = content;
+    let covered = silent
+        .as_ref()
+        .map_or(0..0, |silent| silent.columns.clone());
+    let last = columns.len() - 1;
+    let cells = cells.into_iter().zip(columns).enumerate();
+    let cells = cells.filter_map(|(at, (content, column))| {
+        if at == covered.start && !covered.is_empty() {
+            let span = span(&columns[covered.clone()])
                 .h_full()
                 .center()
                 .child(hatch(t))
-                .child(down_pill(t, words, detail));
-            (
-                name,
-                vec![
-                    aria_row_header(cell, "", Some(1)),
-                    aria_cell(span, false, Some(2), Some(columns.len() - 1)),
-                ],
-            )
+                .child(down_pill(t, silent.take()?));
+            return Some(aria_cell(span, false, Some(at + 1), Some(covered.len())));
         }
-    };
+        if covered.contains(&at) {
+            return None;
+        }
+        let cell = column.cell().h_full().px(12.0).child(content);
+        let cell = if at == last {
+            cell.child(chevron(t))
+        } else {
+            cell
+        };
+        Some(if at == 0 {
+            aria_row_header(cell, "", Some(1))
+        } else {
+            aria_cell(cell, false, Some(at + 1), None)
+        })
+    });
+    let cells: Vec<El> = cells.collect();
     let body = pressable(row(), Color::TRANSPARENT, t.press)
         .w_full()
         .h(ROW_HEIGHT)
         .hover(t.hover)
         .hover_motion(ROW, ROW)
         .hover_group_pointer()
+        .press_group()
         .focusable(true)
         .press_on_return()
         .focus_ring(2.0, -2.0, t.accent)
         .border_sides([1.0, 0.0, 0.0, 0.0], t.line)
+        .border_layout()
         .children(cells);
     aria_row(body, None, Some(at + 2), None).label(name)
+}
+
+fn span(columns: &[Column]) -> El {
+    let (shares, points) = columns
+        .iter()
+        .fold((0.0, 0.0), |(shares, points), column| match column.width {
+            Width::Share(share) => (shares + share, points),
+            Width::Fixed(width) => (shares, points + width),
+        });
+    row().grow(shares).flex_basis(points).min_w(0.0)
 }
 
 fn chevron(t: &Theme) -> El {
@@ -269,13 +268,24 @@ fn chevron(t: &Theme) -> El {
         .group_motion(HOVER, HOVER)
 }
 
-fn down_pill(t: &Theme, words: String, detail: String) -> El {
+fn down_pill(t: &Theme, silent: Silent) -> El {
+    let Silent {
+        words,
+        detail,
+        time,
+        ..
+    } = silent;
     let detail = (!detail.is_empty()).then(|| {
         row()
             .items_center()
             .gap(8.0)
             .child(el().size(1.0, 12.0).fill(t.crit_edge))
-            .child(say(detail, text::SMALL, t.crit_ink).nowrap())
+            .child(
+                row()
+                    .items_baseline()
+                    .child(quiet(t, format!("{detail} "), text::SMALL, t.muted).nowrap())
+                    .child(say(time, mono(text::META), t.body).nowrap()),
+            )
     });
     row()
         .items_center()
@@ -287,8 +297,8 @@ fn down_pill(t: &Theme, words: String, detail: String) -> El {
         .fill(t.pill_bg)
         .border(1.0, t.crit_edge)
         .box_shadow(ring(4.0, t.bg))
-        .child(icon(&CRIT, 14.0).color(t.crit))
-        .child(say(words, text::SMALL_MEDIUM, t.crit_ink).nowrap())
+        .child(icon(&CRIT, 13.0).color(t.crit))
+        .child(say(words, text::flowing(text::SMALL_MEDIUM), t.crit_ink).nowrap())
         .children(detail)
 }
 

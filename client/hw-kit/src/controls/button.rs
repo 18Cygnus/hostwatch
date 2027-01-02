@@ -31,6 +31,8 @@ pub struct Button<'a> {
     height: f32,
     padding: f32,
     font: TextStyle,
+    room: f32,
+    ink: Color,
 }
 
 pub fn button(t: &Theme, label: impl Into<String>) -> Button<'_> {
@@ -44,6 +46,8 @@ pub fn button(t: &Theme, label: impl Into<String>) -> Button<'_> {
         height: 34.0,
         padding: 14.0,
         font: text::BODY_MEDIUM,
+        room: 0.0,
+        ink: t.text,
     }
 }
 
@@ -75,6 +79,16 @@ impl Button<'_> {
         self
     }
 
+    pub(crate) fn ink(mut self, ink: Color) -> Self {
+        self.ink = ink;
+        self
+    }
+
+    pub fn room_for(mut self, other_label: &str) -> Self {
+        self.room = rune::text::measure(other_label, &[], self.font, None).0;
+        self
+    }
+
     pub fn busy(mut self, busy: bool) -> Self {
         if busy {
             self.can = Can::Wait;
@@ -99,15 +113,20 @@ impl Button<'_> {
     pub fn on_press<M>(self, handler: impl IntoPressHandler<M>) -> El {
         let t = self.t;
         let (fill, ink, edge, press) = match self.kind {
-            Kind::Plain => (t.panel, t.text, Some(t.line_2), t.press),
+            Kind::Plain => (t.panel, self.ink, Some(t.line_2), t.press),
             Kind::Primary => (t.text, t.bg, None, t.bg.alpha(0.22)),
             Kind::Danger => (t.crit_soft, t.crit_ink, Some(t.crit_edge), t.press),
+        };
+        let (ink, busy) = match (self.can, self.kind) {
+            (Can::Wait, Kind::Plain) => (t.muted, 1.0),
+            _ => (ink, BUSY),
         };
         let mut body = row()
             .center()
             .gap(7.0)
             .h(self.height)
             .px(self.padding)
+            .min_w(self.room + 2.0 * self.padding)
             .radius(10.0)
             .children(
                 self.icon
@@ -119,7 +138,7 @@ impl Button<'_> {
         }
         let body = match self.can {
             Can::Press => pressable(body, fill, press),
-            Can::Wait => body.fill(fill).layer_opacity(BUSY).busy(true),
+            Can::Wait => body.fill(fill).layer_opacity(busy).busy(true),
             Can::Not(_) => body.fill(fill).layer_opacity(DIMMED),
         };
         finish(body, self.key, self.label, self.can, handler)
@@ -141,6 +160,7 @@ pub struct IconButton<'a> {
     key: Option<String>,
     frame: Frame,
     can: Can,
+    tip: Option<String>,
 }
 
 pub fn icon_button<'a>(
@@ -155,12 +175,18 @@ pub fn icon_button<'a>(
         key: None,
         frame: Frame::Framed,
         can: Can::Press,
+        tip: None,
     }
 }
 
 impl IconButton<'_> {
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    pub fn tip(mut self, tip: impl Into<String>) -> Self {
+        self.tip = Some(tip.into());
         self
     }
 
@@ -205,8 +231,11 @@ impl IconButton<'_> {
             }
             _ => body.layer_opacity(DIMMED),
         };
-        let tip = self.label.clone();
-        finish(body.child(drawing), self.key, self.label, self.can, handler).help(tip)
+        let button = finish(body.child(drawing), self.key, self.label, self.can, handler);
+        match self.tip {
+            Some(tip) => button.help(tip),
+            None => button,
+        }
     }
 }
 
