@@ -29,6 +29,8 @@ The first is explained under [When the hub loses its internet](docs/deploy/hub.m
 
 Releases are signed from 0.1.1 on, and you can [check who built one](docs/deploy/agent.md#check-who-built-a-release); 0.1.0 and older are not. A later version may need a fresh install; [CHANGELOG.md](CHANGELOG.md) says so when it does.
 
+A desktop app is being built in [client/](client); it cannot be used yet.
+
 The code and these pages are written by AI agents under the owner's review, see [How this is built](#how-this-is-built).
 
 ## Where it has been tried

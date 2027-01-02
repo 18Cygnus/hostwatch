@@ -1,0 +1,30 @@
+# 0013 The desktop client: Rust and Rune in client/
+
+Status: accepted.
+
+## Context
+
+The owner wants a desktop app with a tray icon and notifications, for Linux first. It lives in this repository, outside the tree of the Go module.
+
+## Decision
+
+`client/` is a Cargo workspace of four crates. The direct dependencies:
+
+| Package | Version | License | Used for |
+|---|---|---|---|
+| `rune` | git, commit `4f880ae1` | MIT, its bundled Inter font OFL-1.1 | the window, in `desktop` only |
+| `reqwest` with `rustls` | 0.13 | MIT or Apache-2.0 | HTTPS to the hub, with the certificates of the system |
+| `tokio` | 1 | MIT | the runtime under `reqwest` |
+| `serde` | 1 | MIT or Apache-2.0 | reading answers |
+| `anyhow`, `serde_json`, `tempfile`, `png` | | MIT or Apache-2.0 | the lab and the tests, never released |
+
+Rune has no releases to depend on, so it is pinned to a commit, the one the trials of 2 January 2027 ran on.
+
+`cargo deny` refuses a license that is not on the permissive list in `client/deny.toml`, a known vulnerability, and a source other than crates.io and the Rune repository.
+
+Binary size: 0 bytes for the hub and the agent. Nothing under `client/` enters their build, their archives or their images.
+
+## Consequences
+
+- A pull request that touches only `client/` does not run the tests of the hub, and one that does not touch it does not build Rust.
+- Before the first release of the app, its package must carry the texts of these licenses, as `scripts/release-notices` does for the hub.

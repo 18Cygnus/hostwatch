@@ -1,0 +1,17 @@
+[package]
+name = "hw-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hw-state.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

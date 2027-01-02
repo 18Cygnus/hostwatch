@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+changed=true
+if git fetch -q --depth=1 origin "$1" && files=$(git diff --name-only --no-renames "$1" HEAD); then
+	echo "$files" | grep -qv '^client/' || echo "$files" | grep -q '\.go$' || changed=false
+fi
+echo "hub=$changed"
