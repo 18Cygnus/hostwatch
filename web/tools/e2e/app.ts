@@ -63,6 +63,8 @@ export function startHub(dir: string, listen: string, more: string[] = []) {
   });
 }
 
+export const ownStream = (target: Page | BrowserContext) => target.addInitScript(() => delete (window as any).SharedWorker);
+
 export async function guard(page: Page) {
   await page.addInitScript(() => {
     Object.assign(window, { hwViolations: [] as string[] });

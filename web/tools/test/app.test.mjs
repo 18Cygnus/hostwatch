@@ -487,7 +487,7 @@ test('FR_UI_03 O3 FR_HUB_07 O6 a hidden tab lets its stream go and reads everyth
     app.document.dispatchEvent(new app.window.Event('visibilitychange'));
   };
   const timeout = app.window.setTimeout.bind(app.window);
-  app.window.setTimeout = (run, ms) => timeout(run, ms === 60_000 ? 100 : ms);
+  app.window.setTimeout = (run, ms) => timeout(run, ms === 5_000 ? 100 : ms);
   turn(true);
   t.mock.timers.setTime(Date.now() + 61_000);
   await until(() => hub.streams.every((s) => !s.open), 'every stream to close', 3000);

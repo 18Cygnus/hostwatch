@@ -9,6 +9,7 @@ const real = window.fetch.bind(window);
 window.fetch = (url, init) => (String(url).startsWith('/api/') ? network.fetch(url, init) : real(url, init));
 
 history.replaceState(null, '', world.path + search + world.hash);
+window.SharedWorker = undefined;
 const script = document.createElement('script');
 script.src = '/js/app.js';
 script.onload = () => {

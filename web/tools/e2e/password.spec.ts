@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildHub, errors, startHub } from './app';
+import { buildHub, errors, ownStream, startHub } from './app';
 
 const hubPort = 4186, frontPort = 4187;
 const origin = `http://127.0.0.1:${frontPort}`;
@@ -66,6 +66,7 @@ test('FR_AUTH_03_3 S4 P2-1 the tab that changes its password stays signed in whe
     data: { setup_code: hub!.code, recovery_key_saved: true, email: 'admin@example.com', display_name: 'Ada Lovelace', password, public_url: origin, timezone: 'Asia/Jakarta' },
   });
   expect(setup.status()).toBeLessThan(300);
+  await ownStream(page);
   const seen = errors(page);
   const streams: number[] = [];
   page.on('response', (response) => response.url().endsWith('/api/v1/stream') && streams.push(response.status()));

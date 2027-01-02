@@ -50,7 +50,7 @@ async function signIn(context: BrowserContext, who = ada) {
 const rename = async (context: BrowserContext, name: string) =>
   expect((await context.request.patch('/api/v1/me', { headers: { Origin: origin, 'X-CSRF-Token': csrf }, data: { display_name: name } })).status()).toBe(200);
 
-const says = (page: Page) => page.evaluate('[STORE.state.connection, STORE.state.me?.user.display_name ?? STORE.state.phase].join(" ")');
+const says = (page: Page) => page.evaluate('typeof STORE === "undefined" ? "reloading" : [STORE.state.connection, STORE.state.me?.user.display_name ?? STORE.state.phase].join(" ")').catch(() => 'reloading');
 
 const all = async (pages: Page[], what: string, timeout = 15_000) => {
   for (const page of pages) await expect.poll(() => says(page), { timeout }).toBe(what);

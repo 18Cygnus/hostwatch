@@ -11,9 +11,9 @@ const live = (app) => app.run('STORE.state.connection') === 'live';
 const streams = (hub) => hub.streams.filter((one) => one.open).length;
 const asked = (hub) => hub.calls.filter((call) => call.key === 'GET /api/v1/stream').length;
 
-function worker(t, hub) {
+function worker(t, hub, clock = { ahead: 0 }) {
   const listeners = [];
-  const context = vm.createContext({ fetch: (...ask) => hub.fetch(...ask), TextDecoder, AbortController, setTimeout, clearTimeout, Date: { now: () => Date.now() }, addEventListener: (_, listen) => listeners.push(listen) });
+  const context = vm.createContext({ fetch: (...ask) => hub.fetch(...ask), TextDecoder, AbortController, setTimeout, clearTimeout, Date: { now: () => Date.now() + clock.ahead }, addEventListener: (_, listen) => listeners.push(listen) });
   context.importScripts = (url) => vm.runInContext(read(`static${url}`), context);
   vm.runInContext(read('static/js/stream-worker.js'), context);
   const ports = [];
@@ -125,6 +125,115 @@ test('ARY126 when the hub goes away every page hears it, and one stream comes ba
   await until(() => asked(hub) === 2 && streams(hub) === 1, 'the stream again');
 });
 
+test('ARY126 a page that joins is greeted only by a stream that is open and heard, and wakes a quiet one', async (t) => {
+  const hub = fakeHub(), clock = { ahead: 0 };
+  const connect = worker(t, hub, clock);
+  const heard = [];
+  const first = tab(connect, 'a', heard);
+  first.say('open');
+  await until(() => of(heard, 'a').includes('hello'), 'the greeting');
+  const late = tab(connect, 'b', heard);
+  late.say('open');
+  await until(() => of(heard, 'b').includes('hello'), 'the late greeting');
+  assert.ok(heard.some(([name, what]) => name === 'b' && what === 'beat'), 'a joining page hears that the stream is alive');
+  hub.cut();
+  await until(() => of(heard, 'a').includes('down'), 'the cut');
+  tab(connect, 'c', heard).say('open');
+  await until(() => streams(hub) === 1, 'a joining page does not wait for the retry', 500);
+  hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
+  hub.cut();
+  await until(() => of(heard, 'a').filter((what) => what === 'down').length === 2, 'the second cut');
+  first.say('open');
+  await until(() => asked(hub) === 3, 'a stream being opened');
+  tab(connect, 'd', heard).say('open');
+  await wait(30);
+  assert.deepEqual([of(heard, 'd'), asked(hub)], [[], 3]);
+  clock.ahead = 21000;
+  tab(connect, 'e', heard).say('open');
+  await until(() => asked(hub) === 4, 'a stream quiet for 20 s is opened again for a new page');
+  clock.ahead += 46000;
+  first.say('wake');
+  await until(() => asked(hub) === 5, 'a woken page opens a stream quiet for 45 s');
+});
+
+test('ARY126 a page that left hears nothing, leaves when hidden for good and comes back from the back button', async (t) => {
+  const said = [], listeners = {}, heard = [];
+  let shared;
+  const context = vm.createContext({
+    addEventListener: (type, listen) => { listeners[type] = listen; },
+    SharedWorker: class { constructor() { shared = this; this.port = { postMessage: (data) => said.push(data) }; } },
+  });
+  vm.runInContext(read('static/js/api/stream.js'), context);
+  const handlers = { onFrame: () => heard.push('frame'), onBeat: () => heard.push('beat'), onDown: () => heard.push('down') };
+  const stream = context.createSharedStream(handlers, () => heard.push('refused'));
+  const tell = (type) => shared.port.onmessage({ data: { type, retryAt: 7, attempt: 2, frame: {} } });
+  stream.wake();
+  listeners.pageshow({ persisted: true });
+  assert.deepEqual(said, []);
+  await stream.open();
+  for (const type of ['frame', 'beat', 'down', 'unauthenticated']) tell(type);
+  assert.deepEqual(heard, ['frame', 'beat', 'down', 'refused']);
+  assert.deepEqual([stream.retryAt, stream.attempt], [7, 2]);
+  stream.wake();
+  listeners.pagehide();
+  listeners.pageshow({ persisted: false });
+  listeners.pageshow({ persisted: true });
+  stream.stop();
+  stream.wake();
+  assert.deepEqual(said, ['open', 'wake', 'stop', 'open', 'stop']);
+  tell('down');
+  assert.equal(heard.length, 4);
+});
+
+test('ARY126 a page whose shared worker does not load keeps a stream of its own', async (t) => {
+  const hub = fakeHub();
+  let shared;
+  const app = await release(t, hub, { globals: { SharedWorker: class { constructor() { shared = this; this.port = { postMessage: () => {} }; } } } });
+  await until(() => signedIn(app), 'signed in');
+  assert.equal(asked(hub), 0);
+  shared.onerror();
+  await until(() => streams(hub) === 1 && live(app), 'its own stream');
+});
+
+test('ARY127 reads refused or given up are told apart from reads answered', async (t) => {
+  let now = 1000, answer;
+  const context = vm.createContext({ AbortController, setTimeout, clearTimeout, Date: { now: () => now } });
+  vm.runInContext(read('static/js/api/client.js'), context);
+  const client = vm.runInContext('createClient', context)({ fetch: (url, init) => answer(init), onUnauthenticated: () => {} });
+  const status = (code) => async () => new Response('{}', { status: code });
+  const silent = (init) => new Promise((_, fail) => init.signal.addEventListener('abort', () => fail(new Error('aborted'))));
+  for (const code of [429, 502, 503]) {
+    answer = status(code);
+    await client.get('/hosts').catch(() => {});
+    now += 1000;
+    assert.equal(client.unansweredSince, 1000, `${code} is no answer`);
+  }
+  answer = status(404);
+  await client.get('/hosts').catch(() => {});
+  assert.equal(client.unansweredSince, 0);
+  answer = async () => { throw new Error('no network'); };
+  await client.get('/hosts').catch(() => {});
+  assert.equal(client.unansweredSince, now);
+  answer = status(200);
+  await client.get('/hosts');
+  answer = silent;
+  const left = new AbortController();
+  const given = client.get('/series', left.signal).catch(() => {});
+  left.abort();
+  await given;
+  assert.equal(client.unansweredSince, 0, 'a read the page gave up on says nothing about the hub');
+});
+
+test('ARY126 FR_UI_03 every page says so when the shared stream is lost', async (t) => {
+  const hub = fakeHub();
+  const { open } = browser(t, hub);
+  const app = await open();
+  await until(() => signedIn(app) && live(app), 'live');
+  hub.routes['GET /api/v1/stream'] = () => problem(429, 'rate_limited');
+  hub.cut();
+  await until(() => !live(app), 'not live', 6000);
+});
+
 test('ARY126 FR_UI_03 two pages share a stream, both stay live, and signing out of one signs out both', async (t) => {
   const hub = fakeHub();
   const { open, urls } = browser(t, hub);
@@ -155,6 +264,14 @@ test('ARY126 a 401 on the shared stream signs nobody out while the session still
   hub.push('bye', {});
   await until(() => refused === 1 && streams(hub) === 1, 'the stream again');
   assert.equal(app.run('STORE.state.phase'), 'ready');
+});
+
+test('ARY126 FR_UI_03 a shared stream that is held is not shown as live', async (t) => {
+  const hub = fakeHub();
+  const { open } = browser(t, hub);
+  hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
+  const app = await open();
+  await until(() => signedIn(app) && app.run('STORE.state.connection') === 'stale', 'stale');
 });
 
 test('ARY127 FR_UI_03 a page whose reads are not answered stops saying live, and says it again once they are', async (t) => {

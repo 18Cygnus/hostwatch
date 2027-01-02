@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { buildHub, counted, errors, guard, startHub, withinTheLimit } from './app';
+import { buildHub, counted, errors, guard, ownStream, startHub, withinTheLimit } from './app';
 
 const address = '127.0.0.1:4191';
 const origin = `http://${address}`;
@@ -364,6 +364,7 @@ test('FR_UI_02 U4_8 a viewer reads everything and can change nothing', async ({ 
 test('FR_UI_03 a hub whose stream is held says how often it updates, on a phone too', async ({ page }) => {
   test.setTimeout(120_000);
   await signIn(page);
+  await ownStream(page);
   await page.clock.install();
   await page.route('**/api/v1/stream', () => {});
   await page.setViewportSize({ width: 390, height: 844 });
