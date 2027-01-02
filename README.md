@@ -4,7 +4,7 @@ hostwatch is self-hosted monitoring for individuals and homelabs, from a few hos
 
 ## What it does
 
-The current version is `0.1.1`. hostwatch is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
+The current version is `0.1.2`. hostwatch is young, so expect to find faults. This page follows the main branch, so it can name screens that the download does not have yet: [CHANGELOG.md](CHANGELOG.md) lists them under **Unreleased**.
 
 - CPU, memory, disk, network and load of your servers, with history.
 - Uptime checks of websites (with certificate expiry), TCP ports and pings.
@@ -33,7 +33,7 @@ The code and these pages are written by AI agents under the owner's review, see 
 
 ## Where it has been tried
 
-- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome; the screens were also run in the Firefox and WebKit builds of the test tool. One hub has run behind Tailscale for some days, with alerts reaching a phone through ntfy. The screens of 0.1.0 were used on one iPhone; the phone changes of 0.1.1 come from that and were tested in Chromium and WebKit with touch. Updating from 0.1.0 and going back to it were tried with systemd and with Docker Compose.
+- **Tried:** the hub and the agent with systemd on Ubuntu 24.04 and Debian 12, and with Docker Compose on Ubuntu 24.04, on amd64 and arm64. Every ARM test ran in a virtual machine or a container. The agent also ran on Debian 13 and Rocky Linux 8 and 9, before the first release. The browser was Chrome; the screens were also run in the Firefox and WebKit builds of the test tool. One hub has run behind Tailscale for some days, with alerts reaching a phone through ntfy. The screens of 0.1.0 were used on one iPhone; the phone changes of 0.1.1 come from that and were tested in Chromium and WebKit with touch. Updating from 0.1.0 and from 0.1.1, and going back with the backup made before the update, were tried with systemd and with Docker Compose on amd64 and arm64.
 - **Not tried yet:** a server on a public address with a certificate from Let's Encrypt (the tests made their own certificate), a Raspberry Pi or other real ARM board, an Android phone, Safari and Firefox on a computer, more than a test message through the real Telegram, the real Discord and Slack services, Cloudflare Tunnel in front of the hub, a real cut of the hub's internet line, and a hub that runs for weeks.
 
 32-bit systems are not supported.
@@ -56,7 +56,7 @@ Choose one of the two ways.
 On Debian 12, Ubuntu 24.04 or newer. On an older version, install Caddy from [its own packages](https://caddyserver.com/docs/install). Download the release, check it and unpack it. The `ARCH` line picks `amd64` or `arm64` by itself.
 
 ```sh
-VERSION=0.1.1
+VERSION=0.1.2
 ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/hostwatch_${VERSION}_linux_$ARCH.tar.gz
 curl -fsSLO https://github.com/18Cygnus/hostwatch/releases/download/v$VERSION/checksums.txt
@@ -111,7 +111,7 @@ You need Docker with the Compose plugin. If your user may not run `docker`, put 
 
 ```sh
 mkdir hostwatch && cd hostwatch
-BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.1/deploy/docker
+BASE=https://raw.githubusercontent.com/18Cygnus/hostwatch/v0.1.2/deploy/docker
 curl -fsSL -o compose.yaml $BASE/compose.hub.yaml
 curl -fsSL -o Caddyfile $BASE/Caddyfile
 ```
