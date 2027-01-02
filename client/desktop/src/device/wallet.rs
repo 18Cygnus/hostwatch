@@ -1,13 +1,12 @@
 use std::{sync::mpsc, thread};
 
+use hw_core::Secret;
 use rune::{
     AppHandle, QuitCleanup,
     credentials::{CredentialError, Credentials},
 };
 
 use super::{Device, ID};
-
-const ACCOUNT: &str = "sign-in";
 
 #[derive(Debug)]
 pub enum SignIn {
@@ -27,13 +26,20 @@ impl SignIn {
             SignIn::Asking { locked: true } => {
                 "The wallet is locked. Answer its password window.".into()
             }
-            SignIn::Absent => "This device holds no sign-in.".into(),
-            SignIn::Kept => "The sign-in is kept in the wallet.".into(),
+            SignIn::Absent => "You are not signed in.".into(),
+            SignIn::Kept => "The wallet keeps your sign-in.".into(),
             SignIn::Missing => "No wallet answers. Turn on KWallet or GNOME Keyring.".into(),
             SignIn::Locked => "The wallet stayed locked, so the sign-in is out of reach.".into(),
             SignIn::Refused => "The wallet refused. Allow hostwatch when it asks.".into(),
             SignIn::Failed(why) => format!("The wallet failed: {why}"),
         }
+    }
+
+    pub fn is_trouble(&self) -> bool {
+        matches!(
+            self,
+            SignIn::Missing | SignIn::Locked | SignIn::Refused | SignIn::Failed(_)
+        )
     }
 
     pub fn trouble(error: CredentialError, locked: bool) -> Self {
@@ -47,10 +53,14 @@ impl SignIn {
 }
 
 pub enum Job {
-    Read,
-    Write(Vec<u8>),
-    Delete,
+    Read(String),
+    Write(String, Secret),
+    Delete(String),
     Finish(QuitCleanup),
+}
+
+pub fn account(hub: &str) -> String {
+    format!("session at {hub}")
 }
 
 pub struct Wallet {
@@ -74,17 +84,16 @@ impl Wallet {
                             device.wallet.sign_in = SignIn::Asking { locked };
                         });
                     }
-                    let sign_in = done(&store, job).unwrap_or_else(|e| SignIn::trouble(e, locked));
-                    handle.update(move |device, _| device.wallet.answered(sign_in));
+                    let (sign_in, found) = done(&store, job)
+                        .unwrap_or_else(|error| (SignIn::trouble(error, locked), None));
+                    handle.update(move |device, _| device.wallet_answered(sign_in, found));
                 }
             })
             .expect("a thread for the wallet");
-        let mut wallet = Self {
+        Self {
             jobs,
             sign_in: SignIn::Absent,
-        };
-        wallet.ask(Job::Read);
-        wallet
+        }
     }
 
     pub fn ask(&mut self, job: Job) {
@@ -92,29 +101,30 @@ impl Wallet {
         self.jobs.send(job).ok();
     }
 
-    pub fn finish(&self, cleanup: QuitCleanup) {
-        self.jobs.send(Job::Finish(cleanup)).ok();
-    }
-
-    fn answered(&mut self, sign_in: SignIn) {
-        if cfg!(debug_assertions) {
-            eprintln!("wallet: {}", sign_in.says());
-        }
-        self.sign_in = sign_in;
+    pub fn finisher(&self, cleanup: QuitCleanup) -> impl FnOnce() + Send + 'static {
+        let jobs = self.jobs.clone();
+        move || drop(jobs.send(Job::Finish(cleanup)))
     }
 }
 
-fn done(store: &Credentials, job: Job) -> Result<SignIn, CredentialError> {
+fn done(store: &Credentials, job: Job) -> Result<(SignIn, Option<Secret>), CredentialError> {
     match job {
-        Job::Read | Job::Finish(_) => {}
-        Job::Write(secret) => store.write_account(ID, ACCOUNT, &secret)?,
-        Job::Delete => {
-            store.delete_account(ID, ACCOUNT)?;
+        Job::Read(hub) => {
+            let found = store.read_account(ID, &account(&hub))?;
+            let text = found.and_then(|found| String::from_utf8(found.secret().into()).ok());
+            return Ok(match text {
+                Some(text) => (SignIn::Kept, Some(text.into())),
+                None => (SignIn::Absent, None),
+            });
         }
+        Job::Write(hub, session) => {
+            store.write_account(ID, &account(&hub), session.reveal().as_bytes())?;
+            return Ok((SignIn::Kept, None));
+        }
+        Job::Delete(hub) => store.delete_account(ID, &account(&hub)).map(drop)?,
+        Job::Finish(_) => {}
     }
-    Ok(store
-        .read_account(ID, ACCOUNT)?
-        .map_or(SignIn::Absent, |_| SignIn::Kept))
+    Ok((SignIn::Absent, None))
 }
 
 #[cfg(target_os = "linux")]

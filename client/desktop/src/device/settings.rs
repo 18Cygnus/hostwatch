@@ -1,3 +1,4 @@
+use hw_core::Address;
 use rune::{WindowPlacement, prefs::Prefs};
 
 const VERSION: u32 = 1;
@@ -51,6 +52,17 @@ impl Settings {
 
     pub fn set_start_at_login(&mut self, on: bool) {
         self.0.set("start_at_login", &on).ok();
+    }
+
+    pub fn hub(&self) -> Option<Address> {
+        self.0.get::<String>("hub")?.parse().ok()
+    }
+
+    pub fn set_hub(&mut self, hub: Option<&Address>) {
+        match hub {
+            Some(hub) => self.0.set("hub", &hub.to_string()).ok(),
+            None => self.0.remove("hub").ok(),
+        };
     }
 
     pub fn window(&self) -> Option<WindowPlacement> {

@@ -40,6 +40,8 @@ const LATE: i64 = 60_000;
 const SETTLING: u64 = 5_000;
 const CLOCK_JUMP: i64 = 5_000;
 const LONG_BREAK: u64 = 120_000;
+const LONG_SLEEP: i64 = 3_600_000;
+const BUSY: u64 = 1_000;
 const SEEN: usize = 20;
 const OLDEST_HUB: [u32; 3] = [0, 1, 1];
 
@@ -159,6 +161,7 @@ enum Timer {
     Silent,
     Look,
     Mutes,
+    Bell,
     Pull,
     Old,
 }
@@ -307,6 +310,11 @@ impl State {
             return;
         }
         self.bell.long_break |= apart >= LONG_BREAK as i64;
+        if apart >= LONG_SLEEP {
+            self.bell.woke = Some(self.now as i64);
+        } else if let Some(woke) = &mut self.bell.woke {
+            *woke -= apart.max(0);
+        }
         self.jumped();
     }
 
@@ -643,9 +651,11 @@ impl State {
             return self.restart_round();
         };
         if read_incidents {
+            let hub_now = self.hub_now();
             self.out
-                .extend(self.bell.hear(&data.open, &data.acknowledged));
+                .extend(self.bell.hear(&data, hub_now, self.now as i64));
         }
+        self.after(Timer::Bell, 0);
         let grouped = data
             .windows
             .iter()
@@ -667,12 +677,13 @@ impl State {
             _ => None,
         };
         let moved = old.as_ref().is_some_and(|old| status(old) != status(&data));
+        let had_failed = self.picture.error.is_some();
         let picture = self.edit();
         picture.data = Some(data);
         picture.error = None;
         self.freshen();
         let was_gone = !mem::replace(&mut self.reachable, true);
-        if was_gone && self.timers.contains_key(&Timer::Reconnect) {
+        if (was_gone || had_failed) && self.timers.contains_key(&Timer::Reconnect) {
             self.open_stream();
         }
         self.release();
@@ -1233,8 +1244,26 @@ impl State {
             Timer::Silent => self.reconnect_later(None),
             Timer::Look => {}
             Timer::Mutes => self.want_soon([Read::Silences, Read::Windows]),
+            Timer::Bell => self.ring_uncounted(),
             Timer::Pull => self.pull(),
             Timer::Old => self.view_is_old(),
+        }
+    }
+
+    fn ring_uncounted(&mut self) {
+        if !self.connection().can_write() && self.fresh != self.now {
+            return self.after(Timer::Bell, POLL);
+        }
+        if self.round.is_some() || !self.wanted.is_empty() {
+            return self.after(Timer::Bell, BUSY);
+        }
+        let (Some(data), hub_now) = (&self.picture.data, self.hub_now()) else {
+            return;
+        };
+        let (rang, next) = self.bell.ring_uncounted(data, hub_now);
+        self.out.extend(rang);
+        if let Some(at) = next {
+            self.after(Timer::Bell, (at - hub_now) as u64);
         }
     }
 

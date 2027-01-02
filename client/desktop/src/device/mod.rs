@@ -1,7 +1,6 @@
-#![cfg_attr(not(debug_assertions), allow(dead_code))]
-
 #[cfg(debug_assertions)]
 mod feed;
+mod hub;
 mod link;
 mod notice;
 mod page;
@@ -12,8 +11,10 @@ mod wallet;
 #[cfg(test)]
 mod tests;
 
-use std::{cell::Cell, collections::BTreeSet, env, thread, time::Duration};
+use std::{cell::Cell, env, sync::Arc, thread, time::Duration};
 
+use hw_core::{Core, Secret};
+use hw_state::{Picture, Write};
 pub use page::view;
 use rune::{
     App, AppHandle, AppSpec, ColorScheme, QuitReason, QuitResponse, Tx,
@@ -29,6 +30,7 @@ use signal_hook::{
 };
 
 use self::{
+    notice::Notices,
     settings::{Settings, Theme},
     tray::Health,
     wallet::Wallet,
@@ -46,7 +48,11 @@ pub struct Device {
     health: Health,
     open: u32,
     incident: Option<String>,
-    to_acknowledge: BTreeSet<String>,
+    core: Core,
+    picture: Arc<Picture>,
+    notices: Notices,
+    session: Option<Secret>,
+    sign_in_trouble: Option<String>,
     window: Cell<Option<((f32, f32), bool)>>,
     login_trouble: Option<String>,
     hold: Option<String>,
@@ -60,7 +66,9 @@ impl Device {
         settings: Settings,
         store: Credentials,
         tray: Option<Tray>,
+        notices: Notices,
     ) -> Self {
+        let core = hub::start(handle.clone()).expect("a thread for the hub");
         let mut device = Self {
             wallet: Wallet::new(store, handle.clone()),
             handle,
@@ -69,7 +77,11 @@ impl Device {
             health: Health::Offline,
             open: 0,
             incident: None,
-            to_acknowledge: BTreeSet::new(),
+            core,
+            picture: Arc::default(),
+            notices,
+            session: None,
+            sign_in_trouble: None,
             window: Cell::new(None),
             login_trouble: None,
             hold: None,
@@ -77,10 +89,14 @@ impl Device {
             agreed: false,
         };
         device.set_theme(device.settings.theme());
+        device.find_session();
         device
     }
 
-    fn show(&mut self, health: Health, open: u32) {
+    fn show(&mut self, (health, open): (Health, u32)) {
+        if (self.health, self.open) == (health, open) {
+            return;
+        }
         (self.health, self.open) = (health, open);
         if let Some(tray) = &self.tray {
             tray::show(tray, health, open);
@@ -92,8 +108,8 @@ impl Device {
             eprintln!("clicked {action:?} {incident}");
         }
         if action == Some(notice::ACKNOWLEDGE) {
-            self.to_acknowledge.insert(incident);
-        } else {
+            self.core.act(Write::Acknowledge(incident));
+        } else if incident != notice::SUMMARY {
             self.incident = Some(incident);
         }
     }
@@ -186,7 +202,7 @@ fn app(spec: AppSpec<Device>) -> App<Device> {
         .on_close(Device::closed)
         .on_quit(|device, _| device.save_window())
         .on_quit_cleanup(Duration::from_secs(5), |device, cleanup, _| {
-            device.wallet.finish(cleanup)
+            device.core.finish(device.wallet.finisher(cleanup))
         })
         .on_quit_request_with_reason(|device, reason, _| device.leave(reason))
         .on_open_url(|device, url, _| device.open_link(url))
@@ -241,7 +257,13 @@ pub fn run(spec: AppSpec<Device>) {
         drop(handle.register_url_scheme(SCHEME));
     }
     app.init(move || {
-        let device = Device::new(handle, settings, Credentials::system(), tray);
+        let device = Device::new(
+            handle,
+            settings,
+            Credentials::system(),
+            tray,
+            Notices::system(),
+        );
         device.login(None);
         #[cfg(debug_assertions)]
         feed::start(device.handle.clone());

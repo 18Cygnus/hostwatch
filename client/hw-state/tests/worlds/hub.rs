@@ -22,6 +22,8 @@ pub struct Server {
 pub struct Alert {
     pub status: &'static str,
     pub count: i64,
+    pub since: i64,
+    pub urgency: &'static str,
 }
 
 pub struct Hub {
@@ -39,6 +41,9 @@ pub struct Hub {
     pub mark: u64,
     pub muted: u64,
     pub grouped: bool,
+    pub silent_until: i64,
+    pub window_until: Option<i64>,
+    pub quiet: Option<[&'static str; 2]>,
     pub role: &'static str,
     pub offline: bool,
     pub page: usize,
@@ -70,6 +75,9 @@ impl Hub {
             mark: 0,
             muted: 0,
             grouped: false,
+            silent_until: START,
+            window_until: None,
+            quiet: None,
             role: "admin",
             offline: false,
             page: 2,
@@ -206,6 +214,8 @@ impl Hub {
             Alert {
                 status: "open",
                 count: 0,
+                since: self.now + self.clock_off,
+                urgency: "wake",
             },
         );
         self.tell_alert(&id, "opened");
@@ -218,9 +228,13 @@ impl Hub {
     }
 
     pub fn move_alert(&mut self, id: &str, status: &'static str) -> bool {
+        let now = self.now + self.clock_off;
         let Some(alert) = self.alerts.get_mut(id) else {
             return false;
         };
+        if alert.status == "resolved" {
+            alert.since = now;
+        }
         alert.status = status;
         let change = match status {
             "ack" => "acknowledged",
@@ -234,9 +248,9 @@ impl Hub {
     fn alert(&self, id: &str) -> Value {
         let alert = &self.alerts[id];
         json!({
-            "id": id, "rule": { "id": "rul_1", "name": "Disk", "kind": "host_rebooted" }, "urgency": "wake", "severity": "crit",
+            "id": id, "rule": { "id": "rul_1", "name": "Disk", "kind": "host_rebooted" }, "urgency": alert.urgency, "severity": "crit",
             "status": alert.status, "subject_type": "hub", "title": id, "lede": "l", "in_maintenance": false,
-            "opened_at": stamp(START), "suppressed_count": 0, "notify_count": alert.count,
+            "opened_at": stamp(START), "reopened_at": stamp(alert.since), "suppressed_count": 0, "notify_count": alert.count,
         })
     }
 
@@ -279,7 +293,7 @@ impl Hub {
                 "onboarding": { "host_added": true, "channel_tested": true, "heartbeat_configured": true, "s3_configured": true, "backup_succeeded": true },
                 "warnings": [format!("m{}", self.mark)],
             }),
-            "/hub/settings" => json!({ "timezone": "Asia/Jakarta", "quiet_enabled": false, "quiet_start": "23:00", "quiet_end": "07:00", "digest_time": "08:00", "on_call_label": format!("m{}", self.mark) }),
+            "/hub/settings" => json!({ "timezone": "Asia/Jakarta", "quiet_enabled": self.quiet.is_some(), "quiet_start": self.quiet.map_or("23:00", |[start, _]| start), "quiet_end": self.quiet.map_or("07:00", |[_, end]| end), "digest_time": "08:00", "on_call_label": format!("m{}", self.mark) }),
             "/hosts" => page(self.servers.iter().map(|(id, one)| (id.clone(), server(id, one))).collect()),
             "/events" if query.contains_key("host_id") => json!({ "items": [], "next_cursor": null }),
             "/events" => json!({ "items": [{ "id": self.ever.len(), "ts": stamp(START), "kind": "k", "level": "info", "text": format!("{} {}", self.ever.len(), self.alerts.len()) }], "next_cursor": null }),
@@ -292,10 +306,11 @@ impl Hub {
                 let ids = self.alerts.iter().filter(|(_, alert)| of(alert)).map(|(id, _)| id);
                 json!({ "items": ids.map(|id| self.alert(id)).collect::<Vec<_>>(), "next_cursor": null })
             }
-            "/silences" => page(vec![("sil_1".into(), json!({ "id": "sil_1", "starts_at": stamp(START), "ends_at": stamp(START), "created_at": stamp(START), "active": true, "reason": format!("m{}", self.muted) }))]),
+            "/silences" => page(vec![("sil_1".into(), json!({ "id": "sil_1", "starts_at": stamp(START), "ends_at": stamp(self.silent_until), "created_at": stamp(START), "active": true, "reason": format!("m{}", self.muted) }))]),
             "/maintenance-windows" => page(vec![("mnt_1".into(), json!({
-                "id": "mnt_1", "name": format!("m{}", self.muted), "kind": "once", "enabled": true, "active_now": false, "next_runs": [],
-                "affects": { "rules": "*", "hosts": [], "groups": if self.grouped { vec!["grp_1"] } else { vec![] } },
+                "id": "mnt_1", "name": format!("m{}", self.muted), "kind": "once", "enabled": true, "active_now": false,
+                "next_runs": self.window_until.iter().map(|end| json!({ "starts_at": stamp(START), "ends_at": stamp(*end) })).collect::<Vec<_>>(),
+                "affects": { "rules": "*", "hosts": if self.window_until.is_some() { json!("*") } else { json!([]) }, "groups": if self.grouped { vec!["grp_1"] } else { vec![] } },
             }))]),
             "/checks" => page(self.results.iter().map(|(id, n)| (id.clone(), json!({
                 "id": id, "name": id, "type": "tcp", "target": "x", "group": { "id": "grp_1", "name": "g" }, "interval_seconds": 60, "timeout_seconds": 5, "retries": 1,

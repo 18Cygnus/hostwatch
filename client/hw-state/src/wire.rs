@@ -102,6 +102,7 @@ pub struct Reply {
 pub enum Lost {
     Timeout,
     Network,
+    Certificate,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,7 +349,7 @@ impl Failure {
         Self::new(0, "offline", "Needs a connection. Reconnect first.")
     }
 
-    pub(crate) fn of(reply: &Reply, writing: bool) -> Self {
+    pub fn of(reply: &Reply, writing: bool) -> Self {
         let status = reply.status;
         let problem: Problem = serde_json::from_str(&reply.body).unwrap_or_default();
         let wait = reply.retry_after_seconds.or(problem.retry_after_seconds);
@@ -396,6 +397,11 @@ impl From<Lost> for Failure {
                 0,
                 "network",
                 "Could not reach the hub. Check the connection and try again.",
+            ),
+            Lost::Certificate => Self::new(
+                0,
+                "certificate",
+                "The certificate of the hub cannot be trusted, so nothing is sent to it.",
             ),
         }
     }

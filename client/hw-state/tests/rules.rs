@@ -175,7 +175,10 @@ impl Desk {
             Effect::Notify(Notice::Incident(one)) => {
                 Some(format!("{} {}", one.id, one.notify_count))
             }
-            Effect::Notify(Notice::Summary { incidents }) => Some(format!("summary {incidents}")),
+            Effect::Notify(Notice::Summary { incidents }) => {
+                let ids: Vec<_> = incidents.iter().map(|one| one.id.as_str()).collect();
+                Some(format!("summary {}", ids.join(" ")))
+            }
             Effect::Withdraw(Subject::Incident(id)) => Some(format!("-{id}")),
             Effect::Withdraw(Subject::Summary) => Some("-summary".into()),
             _ => None,
@@ -923,7 +926,7 @@ fn n6_after_a_long_break_there_is_one_summary() {
     both(&mut desk.hub);
     desk.sleep(120_000);
     desk.run(1_000);
-    assert_eq!(desk.notices(), ["summary 2"]);
+    assert_eq!(desk.notices(), ["summary inc_004 inc_005"]);
     desk.did.clear();
     for id in ["inc_004", "inc_005"] {
         desk.publish(|hub| assert!(hub.move_alert(id, "resolved")));
@@ -1137,4 +1140,177 @@ fn w5_a_write_forgets_what_other_pages_kept() {
     desk.answers = false;
     desk.show(Screen::Overview);
     assert_eq!(desk.part(Part::Sparklines), None);
+}
+
+fn open(desk: &mut Desk, urgency: &'static str) -> String {
+    desk.publish(|hub| {
+        hub.open_alert();
+        hub.alerts.last_entry().unwrap().get_mut().urgency = urgency;
+    });
+    desk.run(300);
+    desk.hub.alerts.last_key_value().unwrap().0.clone()
+}
+
+#[test]
+fn n7_an_incident_that_no_channel_told_rings_after_a_minute_and_once() {
+    let mut desk = Desk::live();
+    let id = open(&mut desk, "wake");
+    desk.run(58_000);
+    assert!(desk.notices().is_empty());
+    desk.run(3_000);
+    assert_eq!(desk.notices(), [format!("{id} 0")]);
+    desk.run(600_000);
+    ring(&mut desk, &id);
+    assert_eq!(desk.notices(), [format!("{id} 0")]);
+    ring(&mut desk, &id);
+    assert_eq!(desk.notices(), [format!("{id} 0"), format!("{id} 2")]);
+}
+
+#[test]
+fn n7_one_that_the_hub_counted_or_closed_in_time_does_not_ring_again() {
+    let mut desk = Desk::live();
+    let id = open(&mut desk, "wake");
+    ring(&mut desk, &id);
+    desk.run(120_000);
+    assert_eq!(desk.notices(), [format!("{id} 1")]);
+    desk.did.clear();
+    for status in ["resolved", "ack"] {
+        let id = open(&mut desk, "wake");
+        desk.run(50_000);
+        desk.publish(|hub| assert!(hub.move_alert(&id, status)));
+        desk.run(120_000);
+        assert!(desk.notices().is_empty(), "{status}: {:?}", desk.notices());
+    }
+}
+
+#[test]
+fn n7_what_was_acknowledged_and_opened_again_does_not_ring_twice() {
+    let mut desk = Desk::live();
+    let id = open(&mut desk, "wake");
+    desk.run(61_000);
+    for status in ["ack", "open"] {
+        desk.publish(|hub| assert!(hub.move_alert(&id, status)));
+        desk.run(70_000);
+    }
+    assert_eq!(desk.notices(), [format!("{id} 0"), format!("-{id}")]);
+    for status in ["resolved", "open"] {
+        desk.publish(|hub| assert!(hub.move_alert(&id, status)));
+        desk.run(59_000);
+    }
+    assert_eq!(desk.notices().len(), 2);
+    desk.run(2_000);
+    assert_eq!(desk.notices()[2], format!("{id} 0"));
+}
+
+#[test]
+fn n7_a_mute_and_a_maintenance_window_hold_it_back_until_they_end() {
+    for window in [false, true] {
+        let mut desk = Desk::live();
+        let end = desk.hub.now + 300_000;
+        if window {
+            desk.hub.window_until = Some(end);
+        } else {
+            desk.hub.silent_until = end;
+        }
+        desk.tell(Event::Retry);
+        let id = open(&mut desk, "wake");
+        desk.run(290_000);
+        assert!(desk.notices().is_empty(), "{window}: {:?}", desk.notices());
+        desk.run(75_000);
+        assert_eq!(desk.notices(), [format!("{id} 0")], "{window}");
+    }
+}
+
+#[test]
+fn n7_urgency_today_respects_quiet_hours_wake_does_not_and_log_never_rings() {
+    for (quiet, rings_today) in [
+        (None, true),
+        (Some(["15:00", "16:20"]), true),
+        (Some(["15:00", "17:00"]), false),
+        (Some(["16:40", "15:00"]), true),
+        (Some(["16:20", "15:00"]), false),
+        (Some(["18:00", "17:00"]), false),
+    ] {
+        let mut desk = Desk::signed_out();
+        desk.hub.quiet = quiet;
+        desk.tell(Event::SignedIn);
+        desk.run(1_000);
+        let zone = hw_state::text::Zone::named("Asia/Jakarta");
+        desk.sleep(30 * 60_000);
+        desk.run(1_000);
+        let clock = zone.clock(desk.hub.now);
+        assert!(clock.starts_with("16:3"), "{clock}");
+        let today = open(&mut desk, "today");
+        open(&mut desk, "log");
+        desk.run(61_000);
+        let expected: Vec<String> = rings_today
+            .then(|| format!("{today} 0"))
+            .into_iter()
+            .collect();
+        assert_eq!(desk.notices(), expected, "{quiet:?}");
+        desk.did.clear();
+        let wake = open(&mut desk, "wake");
+        desk.run(61_000);
+        assert_eq!(desk.notices(), [format!("{wake} 0")], "{quiet:?}");
+    }
+}
+
+#[test]
+fn n7_what_becomes_due_together_is_one_notice_with_all_of_them() {
+    let mut desk = Desk::live();
+    desk.publish(|hub| (0..3).for_each(|_| hub.open_alert()));
+    desk.run(61_000);
+    assert_eq!(desk.notices(), ["summary inc_006 inc_007 inc_008"]);
+    desk.did.clear();
+    desk.publish(|hub| assert!(hub.move_alert("inc_007", "resolved")));
+    desk.publish(|hub| (0..2).for_each(|_| hub.open_alert()));
+    desk.run(61_000);
+    assert_eq!(desk.notices(), ["summary inc_006 inc_008 inc_009 inc_010"]);
+}
+
+#[test]
+fn n7_nothing_rings_for_what_was_open_at_the_start_or_after_hours_of_sleep() {
+    let mut desk = Desk::signed_out();
+    desk.tell(Event::SignedIn);
+    desk.run(200_000);
+    assert!(desk.notices().is_empty(), "{:?}", desk.notices());
+    desk.hub.now += 1_800_000;
+    desk.hub.open_alert();
+    desk.sleep(7_200_000);
+    desk.run(200_000);
+    assert!(desk.notices().is_empty(), "{:?}", desk.notices());
+    let id = open(&mut desk, "wake");
+    desk.run(61_000);
+    assert_eq!(desk.notices(), [format!("{id} 0")]);
+}
+
+#[test]
+fn n7_what_opened_while_the_app_was_cut_off_rings_when_it_is_back() {
+    let mut desk = Desk::live();
+    let gone = open(&mut desk, "wake");
+    desk.streams = false;
+    desk.answers = false;
+    desk.cut(None, None);
+    desk.run(10_000);
+    desk.hub.open_alert();
+    assert!(desk.hub.move_alert(&gone, "resolved"));
+    desk.run(3_000_000);
+    assert!(desk.notices().is_empty(), "{:?}", desk.notices());
+    desk.streams = true;
+    desk.answers = true;
+    desk.run(40_000);
+    assert_eq!(desk.notices(), ["inc_007 0"]);
+}
+
+#[test]
+fn n7_while_only_reads_get_through_what_was_just_read_rings() {
+    let mut desk = Desk::live();
+    desk.streams = false;
+    desk.cut(None, None);
+    desk.hub.open_alert();
+    desk.run(10_000);
+    desk.hub.alerts.get_mut("inc_006").unwrap().since = START - 60_000;
+    desk.run(6_000);
+    assert_eq!(desk.connection(), Connection::Stale);
+    assert_eq!(desk.notices(), ["inc_006 0"]);
 }

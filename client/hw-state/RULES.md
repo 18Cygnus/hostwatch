@@ -19,12 +19,12 @@ Each rule names the web line it was ported from. The lines are those of `web/sta
 
 The letter names the property in `tests/worlds` that random worlds keep:
 
-- **A** 60 seconds after the network is healthy, the app equals the hub.
+- **A** 60 seconds after the network is healthy, the app equals the hub. After 20 connections within a minute it is 65, because of S12.
 - **B** Never Live after 45 seconds without data.
 - **C** No write is sent twice.
 - **D** An old event never replaces newer data.
 - **E** At most 20 stream connections in any minute.
-- **F** No notification without a higher `notify_count`.
+- **F** No notification without a higher `notify_count`, or an incident that the hub told nobody for a minute. Each of these rings.
 - **G** A jump of either clock never ends the session.
 
 ## Time
@@ -54,7 +54,7 @@ The letter names the property in `tests/worlds` that random worlds keep:
 | S11 | `bye` opens the stream again at once. It does not end the session | `store.js:400-403` | G |
 | S12 | The 21st connection of a minute waits | New | E |
 | S13 | Bytes of a connection that was replaced are ignored | `stream.js:65`, `83` | D |
-| S14 | A poll that reaches the hub again opens the stream at once | `store.js:567` | A |
+| S14 | A read that succeeds after one that failed opens the stream at once. A hub that starts answers `503` and asks for 5 s, and is live again with the first read | Changed, `store.js:567` | A |
 
 ## Reading
 
@@ -134,7 +134,13 @@ The letter names the property in `tests/worlds` that random worlds keep:
 | N3 | One notification per incident. A higher count replaces it | New | F |
 | N4 | It is withdrawn once the incident is no longer open | New | F |
 | N5 | An incident missing from a list that was cut off at 200 may still be open, so nothing is withdrawn | New | |
-| N6 | After 2 minutes without the hub, two or more become one summary | New | F |
+| N6 | After 2 minutes without the hub, two or more become one summary. A summary names every open incident that one of them named | New | F |
+| N7 | The app is a channel of its own. It also rings for an incident that is open for 60 s by the clock of the hub while its `notify_count` is 0, because a broken or missing channel never raises the count | New | F |
+| N7b | That needs urgency `wake` or `today`, no acknowledgement, no mute and no maintenance window now. `today` waits for the end of the quiet hours | New | |
+| N7c | It rings once for this reason. A count that then goes from 0 to 1 stays silent, and 2 rings as in N1. An incident that closed and opened again starts anew | New | F |
+| N7d | Incidents that become due together are one summary | New | F |
+| N7e | What was open at the first read, or opened while the computer slept for an hour or more, does not ring: the tray shows it. What opened while only the connection was away rings when the app is back | New | F |
+| N7f | It only rings on data that was just read or that a live connection keeps, so an incident that closed meanwhile does not ring | New | F |
 
 ## Left out
 

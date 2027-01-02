@@ -1,6 +1,6 @@
 use rune::{Color, Cx, El, TextStyle, Tx, col, el, row, text};
 
-use super::{Device, settings::Theme, wallet::Job, wallet::SignIn};
+use super::{Device, settings::Theme};
 
 struct Look {
     bg: Color,
@@ -139,17 +139,15 @@ impl Look {
             .child(el().w(16.0).h(16.0).radius(8.0).fill(Color::srgb(0xffffff)))
     }
 
-    fn sign_in(&self, sign_in: &SignIn) -> El {
-        let line = self.line("Sign-in", sign_in.says());
-        match sign_in {
-            SignIn::Asking { .. } | SignIn::Absent => line,
-            SignIn::Kept => line.child(self.button("forget", "Forget sign-in", false, |d, _| {
-                d.wallet.ask(Job::Delete)
-            })),
-            SignIn::Missing | SignIn::Locked | SignIn::Refused | SignIn::Failed(_) => {
-                line.child(self.button("retry", "Try again", false, |d, _| d.wallet.ask(Job::Read)))
-            }
+    fn sign_in(&self, device: &Device) -> El {
+        let mut line = self.line("Sign-in", device.sign_in_says());
+        if device.wallet.sign_in.is_trouble() {
+            line = line.child(self.button("retry", "Try again", false, |d, _| d.find_session()));
         }
+        if device.session.is_some() {
+            line = line.child(self.button("sign-out", "Sign out", false, |d, _| d.sign_out()));
+        }
+        line
     }
 
     fn question(&self, held: &str) -> El {
@@ -215,7 +213,7 @@ pub fn view(device: &Device, cx: &mut Cx<Device>) -> El {
                 .child(look.switch(device.settings.start_at_login())),
         )
         .child(look.rule())
-        .child(look.sign_in(&device.wallet.sign_in))
+        .child(look.sign_in(device))
         .child(look.rule())
         .child(
             look.line(

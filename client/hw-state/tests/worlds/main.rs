@@ -8,8 +8,8 @@ use std::{
 
 use hub::{Hub, START, result};
 use hw_state::{
-    Clock, Connection, Effect, Event, Filter, IncidentStatus, Lost, Notice, Picture, Range, Reply,
-    Screen, State, Subject, Write, step,
+    Clock, Connection, Effect, Event, Filter, Incident, IncidentStatus, Lost, Notice, Picture,
+    Range, Reply, Screen, State, Subject, Write, step,
 };
 use serde_json::json;
 
@@ -52,6 +52,10 @@ enum Due {
     Beat,
 }
 
+fn time_of(incident: &Incident) -> (String, i64) {
+    (incident.id.clone(), incident.reopened_at.unwrap().0)
+}
+
 struct Listener {
     conn: u32,
     cursor: u64,
@@ -78,10 +82,13 @@ struct World {
     revisions: BTreeMap<String, u64>,
     counts: Option<BTreeMap<String, i64>>,
     rang: BTreeSet<String>,
+    uncounted: BTreeSet<(String, i64)>,
+    passed_over: BTreeSet<(String, i64)>,
+    woke: i64,
     long_break: bool,
     cancelled: BTreeSet<u32>,
     shown: BTreeSet<String>,
-    summed: usize,
+    summed: BTreeSet<String>,
     refused: bool,
     kept: Vec<(Arc<Picture>, String)>,
     seed: u64,
@@ -111,10 +118,13 @@ impl World {
             revisions: BTreeMap::new(),
             counts: None,
             rang: BTreeSet::new(),
+            uncounted: BTreeSet::new(),
+            passed_over: BTreeSet::new(),
+            woke: 0,
             long_break: false,
             cancelled: BTreeSet::new(),
             shown: BTreeSet::new(),
-            summed: 0,
+            summed: BTreeSet::new(),
             refused: false,
             kept: vec![],
             seed,
@@ -195,7 +205,7 @@ impl World {
             "{}",
             self.told("a change was not told")
         );
-        (self.rang, self.summed) = Default::default();
+        self.rang.clear();
         for effect in effects {
             self.effect(effect);
         }
@@ -228,38 +238,16 @@ impl World {
             Effect::Read { id, path } => self.send(id, path, false),
             Effect::Write { id, path, .. } => self.send(id, path, true),
             Effect::Notify(Notice::Incident(incident)) => {
-                let (id, count) = (incident.id.clone(), incident.notify_count);
-                let known = self
-                    .counts
-                    .as_ref()
-                    .and_then(|counts| counts.get(&id))
-                    .copied();
-                assert!(
-                    self.counts.is_some(),
-                    "{}",
-                    self.told("F: rang for what was there at the start")
-                );
-                assert!(
-                    count > known.unwrap_or(0),
-                    "{}",
-                    self.told("F: rang without a higher count")
-                );
-                assert!(
-                    count <= self.hub.alerts[&id].count,
-                    "{}",
-                    self.told("F: rang for nothing")
-                );
-                self.rang.insert(id.clone());
-                self.shown.insert(id);
+                self.ring(&incident, false);
+                self.shown.insert(incident.id.clone());
             }
             Effect::Notify(Notice::Summary { incidents }) => {
-                assert!(incidents > 1, "{}", self.told("F: a summary of one"));
-                assert!(
-                    self.long_break,
-                    "{}",
-                    self.told("F: a summary without a break")
-                );
-                self.summed = incidents;
+                assert!(incidents.len() > 1, "{}", self.told("F: a summary of one"));
+                for incident in &incidents {
+                    self.ring(incident, true);
+                }
+                self.summed
+                    .extend(incidents.iter().map(|one| one.id.clone()));
             }
             Effect::Withdraw(Subject::Incident(id)) => {
                 assert!(
@@ -268,12 +256,47 @@ impl World {
                     self.told("F: withdrew what was not shown")
                 );
             }
-            Effect::Withdraw(Subject::Summary) => {}
+            Effect::Withdraw(Subject::Summary) => self.summed.clear(),
             Effect::Cancel { id } => {
                 self.cancelled.insert(id);
             }
             Effect::DropConnections | Effect::Acted { .. } | Effect::Changed => {}
         }
+    }
+
+    fn ring(&mut self, incident: &Incident, summed: bool) {
+        let (id, count) = (&incident.id, incident.notify_count);
+        let Some(counts) = &self.counts else {
+            panic!("{}", self.told("F: rang for what was there at the start"))
+        };
+        let known = counts.get(id).copied().unwrap_or(0);
+        let open_for = self.shown_now() - incident.reopened_at.unwrap().0;
+        let time = time_of(incident);
+        let higher = count > known.max(self.uncounted.contains(&time).into());
+        let uncounted = count == 0 && open_for >= 60_000 && !self.uncounted.contains(&time);
+        assert!(
+            higher || uncounted || summed && self.summed.contains(id),
+            "{}",
+            self.told(&format!("F: {id} rang for nothing"))
+        );
+        assert!(
+            count <= self.hub.alerts[id].count,
+            "{}",
+            self.told("F: a count the hub never had")
+        );
+        assert!(
+            !summed || !higher || self.long_break,
+            "{}",
+            self.told("F: a summary without a break")
+        );
+        if uncounted {
+            self.uncounted.insert(time);
+        }
+        self.rang.insert(id.clone());
+    }
+
+    fn shown_now(&self) -> i64 {
+        START + self.now as i64 + self.wall + self.state.picture().hub_ahead_ms
     }
 
     fn send(&mut self, id: u32, path: String, writes: bool) {
@@ -326,14 +349,24 @@ impl World {
         if let Some(known) = &self.counts {
             let before = |id: &String| known.get(id).copied().unwrap_or(0);
             let open = data.open.items.iter();
-            let higher = open.filter(|one| one.notify_count > before(&one.id));
-            let higher: BTreeSet<String> = higher.map(|one| one.id.clone()).collect();
+            let told =
+                |one: &Incident| before(&one.id).max(self.uncounted.contains(&time_of(one)).into());
+            let mut higher = open.filter(|one| one.notify_count > told(one));
             assert!(
-                self.rang == higher || self.summed == higher.len(),
+                higher.all(|one| self.rang.contains(&one.id)),
                 "{}",
                 self.told("F: a higher count did not ring")
             );
+        } else {
+            let open = data.open.items.iter();
+            self.passed_over = open.map(|one| time_of(one)).collect();
         }
+        let goes_on = |time: &(String, i64)| {
+            let mut all = data.open.items.iter().chain(&data.acknowledged.items);
+            all.any(|one| time_of(one) == *time)
+        };
+        self.uncounted.retain(goes_on);
+        self.passed_over.retain(goes_on);
         let mut counts = BTreeMap::new();
         for one in data.open.items.iter().chain(&data.acknowledged.items) {
             let count = counts.entry(one.id.clone()).or_insert(one.notify_count);
@@ -612,18 +645,27 @@ impl World {
             15 => self.hub.failing = !self.hub.failing,
             16 => {
                 self.hub.refuses = !self.hub.refuses;
-                self.hub.clock_off = self.dice.pick(&[0, 90_000_000]);
+                let off = self.dice.pick(&[0, 90_000_000]);
+                self.woke += (off - self.hub.clock_off).max(0);
+                self.hub.clock_off = off;
                 self.end_streams();
             }
             17 => {
                 let ms = self.dice.pick(&[800, 4_000, 20_000, 200_000, 9_000_000]);
                 self.note(format!("sleep {ms}"));
                 self.sleep(ms);
+                if ms > 3_600_000 {
+                    self.woke = START + self.now as i64 + self.hub.clock_off;
+                }
                 let woken = self.dice.chance(30);
                 self.app(if woken { Event::Woke } else { Event::Tick });
             }
             18 => {
-                self.wall += self.dice.pick(&[-7_200_000, -3_000, 3_000, 7_200_000]);
+                let set = self.dice.pick(&[-7_200_000, -3_000, 3_000, 7_200_000]);
+                self.wall += set;
+                if set > 3_600_000 {
+                    self.woke = START + self.now as i64 + self.hub.clock_off;
+                }
                 self.long_break = true;
                 self.app(Event::Tick);
             }
@@ -723,6 +765,18 @@ impl World {
             "{}",
             self.told("A: the counts")
         );
+        for (id, one) in &self.hub.alerts {
+            let time = (id.clone(), one.since);
+            let old = self.passed_over.contains(&time)
+                || one.since <= self.woke + 2 * self.slowest as i64 + 3_000;
+            let open_for = START + self.now as i64 + self.hub.clock_off - one.since;
+            let quiet = one.status == "open" && one.count == 0 && !old && open_for > 70_000;
+            assert!(
+                !quiet || self.uncounted.contains(&time),
+                "{}",
+                self.told(&format!("F: {id} never rang"))
+            );
+        }
         let muted = format!("m{}", self.hub.muted);
         assert_eq!(
             data.silences[0].reason.as_ref(),
@@ -780,7 +834,8 @@ impl World {
         for _ in 0..self.dice.below(3) {
             self.change();
         }
-        self.run(60_000);
+        let waits_for_its_turn = self.openings.len() >= 20;
+        self.run(if waits_for_its_turn { 65_000 } else { 60_000 });
         self.compare();
         for id in &self.shown {
             assert_eq!(

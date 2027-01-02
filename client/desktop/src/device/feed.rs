@@ -5,13 +5,13 @@ use std::{
     thread,
 };
 
+use hw_core::Secret;
 use rune::AppHandle;
 
 use super::{
     Device,
-    notice::{self, Notice},
+    notice::{Notice, Say},
     tray::Health,
-    wallet::Job,
 };
 
 pub fn start(handle: AppHandle<Device>) {
@@ -39,21 +39,28 @@ pub fn apply(device: &mut Device, line: &str) {
                 "crit" => Health::Crit,
                 _ => Health::Offline,
             };
-            device.show(health, tail.parse().unwrap_or(0));
+            device.show((health, tail.parse().unwrap_or(0)));
         }
         "notice" | "urgent" => {
             let (title, body) = tail.split_once('|').unwrap_or((tail, ""));
-            notice::post(&Notice {
-                incident: word.into(),
+            device.notices.say(Say::Post(Notice {
+                id: word.into(),
                 title: title.trim().into(),
                 body: body.trim().into(),
                 urgent: verb == "urgent",
-            });
+                can_acknowledge: true,
+            }));
         }
-        "withdraw" => notice::withdraw(word),
+        "withdraw" => device.notices.say(Say::Withdraw(word.into())),
         "hold" => device.hold = (!rest.is_empty()).then(|| rest.into()),
-        "keep" => device.wallet.ask(Job::Write(rest.into())),
-        "forget" => device.wallet.ask(Job::Delete),
+        "sign-in" => match (word.parse(), tail.split_once(' ')) {
+            (Ok(address), Some((email, password))) => {
+                let password = Secret::from(password.to_owned());
+                device.core.sign_in(address, email.into(), password);
+            }
+            _ => eprintln!("feed: sign-in ADDRESS EMAIL PASSWORD"),
+        },
+        "sign-out" => device.sign_out(),
         _ => eprintln!("feed: unknown line"),
     }
 }

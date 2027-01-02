@@ -295,7 +295,7 @@ fn spans(window: &Window, zone: &Zone) -> Vec<(i64, i64)> {
 }
 
 impl Held {
-    fn of(incident: &Incident, data: &Data, now: i64) -> Option<Self> {
+    pub(crate) fn of(incident: &Incident, data: &Data, now: i64) -> Option<Self> {
         let host = incident.host.as_ref().map(|host| host.id.as_str());
         let rule = incident.rule.id.as_deref();
         let group = match &incident.check {

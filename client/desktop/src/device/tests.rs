@@ -2,6 +2,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::{
+        Arc,
         atomic::{AtomicU32, Ordering},
         mpsc,
     },
@@ -16,27 +17,55 @@ use rune::{
     tray::{TrayEvent, TrayItem},
 };
 
+use hw_core::{Distrust, Fault, News, Secret};
+use hw_state::{
+    Clock, Effect, Event, Failure, Notice as Rung, Outcome, Picture, Reply, State, Subject, Write,
+    step,
+};
+
+#[path = "../../../hw-state/tests/worlds/hub.rs"]
+#[allow(dead_code)]
+mod fake;
+
 use super::{
-    Device, app, feed, link,
-    notice::{self, Notice},
+    Device, app, feed, hub, link,
+    notice::{self, Notice, Notices, Say},
     on_signal,
     settings::{Settings, Theme},
     tray::{self, Health, Wish},
     view,
-    wallet::{Job, SignIn},
+    wallet::{Job, SignIn, account},
 };
 
 const INCIDENT: &str = "inc_01JFD3X8Q4M2K9Z7V5T1R6N0BC";
+const HUB: &str = "https://hub.example.net";
+const SESSION: &str = "hw_session=TESTTESTTEST";
 
 fn running(store: Credentials) -> Runtime<Device> {
+    running_with(store, Prefs::memory(), Notices::start(|_| true, |_| {}))
+}
+
+fn running_with(store: Credentials, prefs: Prefs, notices: Notices) -> Runtime<Device> {
     let spec = AppSpec::new("hostwatch", (900.0, 700.0), || unreachable!(), view);
     let app = app(spec);
     let handle = app.handle();
     let mut rt = app
-        .init(move || Device::new(handle, Settings::new(Prefs::memory()), store, None))
+        .init(move || Device::new(handle, Settings::new(prefs), store, None, notices))
         .headless_runtime((900.0, 700.0), Env::default());
     rt.frame(0.0);
     rt
+}
+
+fn keep(rt: &mut Runtime<Device>, session: &str) {
+    rt.state.hear(News::Keep {
+        address: HUB.parse().unwrap(),
+        session: session.to_owned().into(),
+    });
+}
+
+fn stored(store: &Credentials, hub: &str) -> Option<String> {
+    let found = store.read_account(super::ID, &account(hub)).unwrap()?;
+    Some(String::from_utf8(found.secret().into()).unwrap())
 }
 
 fn until(rt: &mut Runtime<Device>, done: impl Fn(&Device) -> bool) {
@@ -304,10 +333,11 @@ fn a_notification_has_both_buttons_and_the_incident_as_its_id() {
     use rune_notify::{Notification, Urgency};
 
     let mut notice = Notice {
-        incident: INCIDENT.into(),
+        id: INCIDENT.into(),
         title: "web-1".into(),
         body: "CPU at 97%".into(),
         urgent: false,
+        can_acknowledge: true,
     };
     let expected = |urgency| {
         Notification::new(INCIDENT, "web-1")
@@ -319,21 +349,40 @@ fn a_notification_has_both_buttons_and_the_incident_as_its_id() {
     assert_eq!(notice::notification(&notice), expected(Urgency::Normal));
     notice.urgent = true;
     assert_eq!(notice::notification(&notice), expected(Urgency::Critical));
+    notice.can_acknowledge = false;
+    let text = format!("{:?}", notice::notification(&notice));
+    assert!(
+        text.contains("Open") && !text.contains("Acknowledge"),
+        "{text}"
+    );
 }
 
 #[test]
 fn a_click_acknowledges_or_opens_the_incident() {
-    let mut rt = running(Credentials::memory());
+    let (post, posted) = mpsc::channel();
+    let notices = Notices::start(move |one| post.send(one.clone()).is_ok(), |_| {});
+    let mut rt = running_with(Credentials::memory(), Prefs::memory(), notices);
     rt.state.clicked(INCIDENT.into(), Some("acknowledge"));
-    rt.state.clicked(INCIDENT.into(), Some("acknowledge"));
-    assert!(rt.state.to_acknowledge.iter().eq([INCIDENT]));
     assert_eq!(rt.state.incident, None);
+    let start = Instant::now();
+    let refusal = loop {
+        rt.frame(start.elapsed().as_secs_f64());
+        if let Ok(notice) = posted.try_recv() {
+            break notice;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5), "nothing was said");
+        thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!((refusal.id.as_str(), refusal.urgent), (INCIDENT, true));
+    assert_eq!(refusal.title, "Not acknowledged");
+    assert!(refusal.body.contains("connection"), "{}", refusal.body);
     for action in [Some("open"), None] {
         rt.state.incident = None;
         rt.state.clicked(INCIDENT.into(), action);
         assert_eq!(rt.state.incident.as_deref(), Some(INCIDENT));
+        rt.state.clicked(notice::SUMMARY.into(), action);
+        assert_eq!(rt.state.incident.as_deref(), Some(INCIDENT));
     }
-    assert!(rt.state.to_acknowledge.iter().eq([INCIDENT]));
 }
 
 #[test]
@@ -347,20 +396,68 @@ fn only_a_good_link_changes_what_is_shown() {
 }
 
 #[test]
-fn a_kept_sign_in_is_found_again_and_can_be_forgotten() {
+fn a_session_is_kept_under_the_name_of_its_hub_and_used_at_the_next_start() {
+    let (store, path) = (Credentials::memory(), scratch());
+    let quiet = || Notices::start(|_| true, |_| {});
+    let mut rt = running_with(store.clone(), Prefs::at(&path), quiet());
+    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
+    keep(&mut rt, SESSION);
+    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
+    assert_eq!(stored(&store, HUB).as_deref(), Some(SESSION));
+    assert_eq!(stored(&store, "https://other.example.net"), None);
+    assert!(!fs::read_to_string(&path).unwrap().contains("TESTTEST"));
+
+    let mut rt = running_with(store.clone(), Prefs::at(&path), quiet());
+    until(&mut rt, |d| d.session.is_some());
+    until(&mut rt, |d| {
+        d.picture.connection != hw_state::Connection::SignedOut
+    });
+    assert!(
+        rt.state.sign_in_says().contains(HUB),
+        "{}",
+        rt.state.sign_in_says()
+    );
+    rt.frame(9.0);
+    rt.click("sign-out");
+    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
+    assert_eq!(stored(&store, HUB), None);
+    assert!(rt.state.session.is_none() && rt.state.settings.hub().is_none());
+}
+
+#[test]
+fn a_new_hub_takes_the_place_of_the_old_one_in_the_wallet() {
     let store = Credentials::memory();
     let mut rt = running(store.clone());
-    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
-    rt.state
-        .wallet
-        .ask(Job::Write(b"hws_TESTTESTTEST".to_vec()));
+    keep(&mut rt, SESSION);
+    rt.state.hear(News::Forget {
+        address: HUB.parse().unwrap(),
+    });
+    rt.state.hear(News::Keep {
+        address: "https://other.example.net".parse().unwrap(),
+        session: SESSION.to_owned().into(),
+    });
+    rt.state.hear(News::Forget {
+        address: HUB.parse().unwrap(),
+    });
     until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
+    assert_eq!(stored(&store, HUB), None);
+    assert!(stored(&store, "https://other.example.net").is_some());
+}
 
-    let mut rt = running(store);
+#[test]
+fn without_a_wallet_the_app_says_how_long_you_stay_signed_in() {
+    let mut rt = running(Credentials::memory());
+    keep(&mut rt, SESSION);
     until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
+    for trouble in [SignIn::Missing, SignIn::Locked, SignIn::Refused] {
+        rt.state.wallet.sign_in = trouble;
+        let says = rt.state.sign_in_says();
+        assert!(says.contains("until hostwatch quits"), "{says}");
+    }
     rt.frame(9.0);
-    rt.click("forget");
-    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
+    rt.click("retry");
+    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
+    assert!(!rt.state.sign_in_says().contains("quits"));
 }
 
 #[test]
@@ -368,17 +465,15 @@ fn a_write_and_a_delete_happen_in_the_order_they_were_asked() {
     let store = Credentials::memory();
     let mut rt = running(store.clone());
     for _ in 0..50 {
-        rt.state
-            .wallet
-            .ask(Job::Write(b"hws_TESTTESTTEST".to_vec()));
-        rt.state.wallet.ask(Job::Delete);
+        let session = Secret::from(SESSION.to_owned());
+        rt.state.wallet.ask(Job::Write(HUB.into(), session));
+        rt.state.wallet.ask(Job::Delete(HUB.into()));
     }
-    rt.state
-        .wallet
-        .ask(Job::Write(b"hws_LASTLASTLAST".to_vec()));
-    until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
-    let kept = store.read_account(super::ID, "sign-in").unwrap().unwrap();
-    assert_eq!(kept.secret(), b"hws_LASTLASTLAST");
+    let last = Secret::from("hw_session=LAST".to_owned());
+    rt.state.wallet.ask(Job::Write(HUB.into(), last));
+    until(&mut rt, |_| {
+        stored(&store, HUB).as_deref() == Some("hw_session=LAST")
+    });
 }
 
 #[test]
@@ -386,11 +481,9 @@ fn a_quit_waits_for_what_the_wallet_was_asked() {
     let store = Credentials::memory();
     let mut rt = running(store.clone());
     for _ in 0..500 {
-        rt.state
-            .wallet
-            .ask(Job::Write(b"hws_TESTTESTTEST".to_vec()));
+        keep(&mut rt, SESSION);
     }
-    rt.state.wallet.ask(Job::Delete);
+    rt.state.sign_out();
     assert_eq!(rt.request_quit(QuitReason::User), QuitResponse::Quit);
     let start = Instant::now();
     while rt.quit_cleanup_status() != QuitCleanupStatus::Completed {
@@ -398,7 +491,190 @@ fn a_quit_waits_for_what_the_wallet_was_asked() {
         thread::sleep(Duration::from_millis(2));
         rt.frame(start.elapsed().as_secs_f64());
     }
-    assert!(store.read_account(super::ID, "sign-in").unwrap().is_none());
+    assert_eq!(stored(&store, HUB), None);
+}
+
+fn shown(change: impl FnOnce(&mut fake::Hub)) -> Arc<Picture> {
+    let (mut state, mut hub) = (State::default(), fake::Hub::new());
+    hub.page = 200;
+    hub.now += 1_000;
+    change(&mut hub);
+    let clock = Clock {
+        mono_ms: 1,
+        wall_ms: hub.now,
+    };
+    let mut todo = step(&mut state, Event::SignedIn, clock);
+    while let Some(effect) = todo.pop() {
+        let event = match effect {
+            Effect::OpenStream { conn, .. } => Event::Bytes {
+                conn,
+                bytes: hub.greet(None).0.into(),
+            },
+            Effect::Read { id, path } => {
+                let (status, body) = hub.answer(&path);
+                let retry_after_seconds = None;
+                let reply = Reply {
+                    status,
+                    retry_after_seconds,
+                    body,
+                };
+                Event::Answered {
+                    id,
+                    reply: Ok(reply),
+                }
+            }
+            _ => continue,
+        };
+        todo.extend(step(&mut state, event, clock));
+    }
+    state.picture()
+}
+
+#[test]
+fn the_tray_shows_the_worst_of_what_is_known_and_never_a_false_calm() {
+    use hw_state::Connection::*;
+
+    let calm = |hub: &mut fake::Hub| hub.alerts.clear();
+    assert_eq!(hub::health(&shown(calm)), (Health::Ok, 0));
+    assert_eq!(hub::health(&shown(|_| {})), (Health::Crit, 2));
+    for (status, expected) in [
+        ("warn", Health::Warn),
+        ("crit", Health::Crit),
+        ("new", Health::Warn),
+    ] {
+        let sick = shown(|hub| {
+            calm(hub);
+            hub.servers.first_entry().unwrap().get_mut().status = status;
+        });
+        assert_eq!(hub::health(&sick), (expected, 0), "{status}");
+    }
+    let cut_off = shown(|hub| {
+        calm(hub);
+        hub.offline = true;
+    });
+    assert_eq!(hub::health(&cut_off), (Health::Warn, 0));
+    for connection in [SignedOut, Loading, Stale, Offline, SessionEnded, HubTooOld] {
+        let mut picture = Picture::clone(&shown(calm));
+        picture.connection = connection;
+        assert_eq!(
+            hub::health(&picture),
+            (Health::Offline, 0),
+            "{connection:?}"
+        );
+    }
+    let mut rt = running(Credentials::memory());
+    rt.state.hear(News::Picture(shown(|_| {})));
+    assert_eq!((rt.state.health, rt.state.open), (Health::Crit, 2));
+}
+
+#[test]
+fn an_incident_becomes_a_notice_and_many_become_one() {
+    let (post, posted) = mpsc::channel();
+    let (gone, withdrawn) = mpsc::channel();
+    let notices = Notices::start(
+        move |one| post.send(one.clone()).is_ok(),
+        move |id| gone.send(id.to_owned()).unwrap(),
+    );
+    let mut rt = running_with(Credentials::memory(), Prefs::memory(), notices);
+    let wait = Duration::from_secs(5);
+    let picture = shown(|hub| (0..3).for_each(|_| hub.open_alert()));
+    let open = picture.data.as_ref().unwrap().open.items.clone();
+    rt.state.hear(News::Notify(Rung::Incident(open[0].clone())));
+    let one = posted.recv_timeout(wait).unwrap();
+    assert_eq!((one.id.as_str(), one.body.as_str()), ("inc_004", "l"));
+    assert!(one.urgent && one.can_acknowledge);
+    rt.state
+        .hear(News::Notify(Rung::Summary { incidents: open }));
+    let many = posted.recv_timeout(wait).unwrap();
+    assert_eq!(many.title, "5 incidents are open");
+    assert_eq!(many.body, "inc_004\ninc_005\ninc_006\nand 2 more");
+    assert!(!many.can_acknowledge);
+    rt.state
+        .hear(News::Withdraw(Subject::Incident("inc_004".into())));
+    rt.state.hear(News::Withdraw(Subject::Summary));
+    assert_eq!(withdrawn.recv_timeout(wait).unwrap(), "inc_004");
+    assert_eq!(withdrawn.recv_timeout(wait).unwrap(), "summary");
+
+    let mut viewer = Picture::clone(&picture);
+    let data = viewer.data.as_mut().unwrap();
+    Arc::make_mut(&mut data.me).permissions.can_write = false;
+    let incident = data.open.items[0].clone();
+    rt.state.hear(News::Picture(viewer.into()));
+    rt.state.hear(News::Notify(Rung::Incident(incident)));
+    assert!(!posted.recv_timeout(wait).unwrap().can_acknowledge);
+
+    for (outcome, says) in [
+        (Outcome::Done(None), None),
+        (Outcome::Unknown, Some("did not answer")),
+        (
+            Outcome::Refused(Failure {
+                status: 403,
+                code: "forbidden".into(),
+                message: "No.".into(),
+                retry_after_seconds: None,
+            }),
+            Some("No."),
+        ),
+    ] {
+        let write = Write::Acknowledge("inc_005".into());
+        rt.state.hear(News::Acted { write, outcome });
+        let said = posted.recv_timeout(Duration::from_millis(300)).ok();
+        assert_eq!(said.is_some(), says.is_some());
+        if let (Some(said), Some(says)) = (said, says) {
+            assert_eq!(said.title, "Not acknowledged: inc_005");
+            assert!(said.body.contains(says), "{}", said.body);
+        }
+    }
+}
+
+#[test]
+fn a_notice_that_nobody_took_is_sent_again_unless_it_is_over() {
+    let (post, tried) = mpsc::channel();
+    let taken = Arc::new(AtomicU32::new(0));
+    let takes = taken.clone();
+    let notices = Notices::start(
+        move |one| {
+            post.send(one.id.clone()).unwrap();
+            takes.load(Ordering::Relaxed) == 1
+        },
+        |_| {},
+    );
+    let notice = |id: &str| {
+        Say::Post(Notice {
+            id: id.into(),
+            title: "t".into(),
+            body: "b".into(),
+            urgent: false,
+            can_acknowledge: true,
+        })
+    };
+    let wait = Duration::from_secs(5);
+    notices.say(notice("one"));
+    assert_eq!(tried.recv_timeout(wait).unwrap(), "one");
+    notices.say(notice("two"));
+    notices.say(Say::Withdraw("one".into()));
+    while tried.recv_timeout(wait).unwrap() == "one" {}
+    assert_eq!(tried.recv_timeout(wait).unwrap(), "two");
+    taken.store(1, Ordering::Relaxed);
+    assert_eq!(tried.recv_timeout(wait).unwrap(), "two");
+    assert!(tried.recv_timeout(Duration::from_secs(3)).is_err());
+}
+
+#[test]
+fn what_went_wrong_with_signing_in_or_out_is_said_on_the_page() {
+    let mut rt = running(Credentials::memory());
+    rt.state.hear(News::SignInFailed {
+        address: HUB.parse().unwrap(),
+        fault: Fault::Certificate(Distrust::Expired),
+    });
+    assert!(rt.state.sign_in_says().contains("expired"));
+    keep(&mut rt, SESSION);
+    rt.state.hear(News::SignedIn);
+    assert!(rt.state.sign_in_says().starts_with("Signed in to"));
+    rt.state.hear(News::SignedOut { hub_knows: false });
+    assert!(rt.state.sign_in_says().contains("did not hear"));
+    rt.state.hear(News::SignedOut { hub_knows: true });
+    assert!(rt.state.sign_in_says().starts_with("Signed in to"));
 }
 
 #[test]
@@ -429,7 +705,7 @@ fn each_wallet_trouble_has_its_own_words_and_a_way_to_try_again() {
         until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
         rt.state.wallet.sign_in = sign_in;
         rt.frame(9.0);
-        assert!(rt.find("forget").is_none());
+        assert!(rt.find("sign-out").is_none());
         rt.click("retry");
         until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Absent));
     }

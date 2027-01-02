@@ -15,9 +15,11 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-hw-core.workspace = true
 hw-state.workspace = true
 reqwest.workspace = true
 serde_json = "1"
 tempfile = "3"
-tokio = { workspace = true, features = ["signal", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "signal", "time"] }
+
+[dev-dependencies]
+hw-core.workspace = true
