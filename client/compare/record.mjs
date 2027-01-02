@@ -80,9 +80,10 @@ async function record(state, entry) {
     const phase = phases.at(-1);
     if (hub.signedIn && !hub.down && !hub.needsSetup) {
       for (const id of ALWAYS) {
-        if (!phase.answers.some((a) => a.operation === id)) await hub.fetch(`/api/v1${list.find((o) => o.id === id).path}`);
+        if (!phase.answers.some((a) => a.operation === id)) await hub.fetch(list.find((o) => o.id === id).path);
       }
     }
+    for (const { operation, method, path: asked } of phase.answers) assert.ok(operation, `${state}: the contract does not have ${method} ${asked}`);
     phase.answers.sort((a, b) => `${a.path}${a.query} ${a.method}`.localeCompare(`${b.path}${b.query} ${b.method}`, 'en'));
     phase.time = new Date().toISOString();
     phase.down = hub.down;

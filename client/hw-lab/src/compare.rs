@@ -19,10 +19,15 @@ pub const RULES: [&str; 5] = ["pixels", "text", "boxes", "tree", "tabs"];
 struct Limits {
     channel_levels: u8,
     differing_percent: f64,
+    shape_percent: u16,
+    flat_levels: u8,
+    wrong_pixels: usize,
+    icon_percent: f64,
     text_margin_px: f64,
     line_start_px: f64,
     line_width_percent: f64,
     line_width_floor_px: f64,
+    text_colour_levels: u8,
     same_line_px: f64,
     join_gap_px: f64,
     space_px: f64,
@@ -48,11 +53,36 @@ impl Rect {
     }
 }
 
+#[derive(Deserialize, Clone, PartialEq)]
+struct Look {
+    color: String,
+    weight: f64,
+    size: f64,
+}
+
+impl Look {
+    fn near(&self, other: &Look, levels: u8) -> bool {
+        let channels =
+            |look: &Look| u32::from_str_radix(&look.color[1..], 16).map(u32::to_be_bytes);
+        let (Ok(a), Ok(b)) = (channels(self), channels(other)) else {
+            return false;
+        };
+        a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= levels)
+            && (self.weight, self.size) == (other.weight, other.size)
+    }
+
+    fn said(looks: &[Look]) -> String {
+        let one = |look: &Look| format!("{} {} {} px", look.color, look.weight, look.size);
+        looks.iter().map(one).collect::<Vec<_>>().join(", ")
+    }
+}
+
 #[derive(Deserialize, Clone)]
 struct Words {
     text: String,
     #[serde(flatten)]
     at: Rect,
+    looks: Vec<Look>,
 }
 
 #[derive(Deserialize, Clone)]
@@ -70,12 +100,34 @@ struct Node {
 }
 
 #[derive(Deserialize)]
+struct TextStyle {
+    size: f64,
+    weight: f64,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Element {
     rect: [f64; 4],
+    layer_opacity: Option<f64>,
     key: Option<String>,
     text: Option<String>,
-    text_size: Option<[f64; 2]>,
+    color: Option<String>,
+    text_style: Option<TextStyle>,
+    ink_bounds: Option<[f64; 4]>,
+}
+
+impl Element {
+    fn look(&self) -> Option<Look> {
+        let (color, style) = (self.color.as_ref()?, self.text_style.as_ref()?);
+        let alpha = f64::from(u8::from_str_radix(color.get(7..)?, 16).ok()?);
+        let alpha = (alpha * self.layer_opacity.unwrap_or(1.0)).round();
+        Some(Look {
+            color: format!("{}{:02x}", &color[..7], alpha as u8),
+            weight: style.weight,
+            size: style.size,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -86,6 +138,8 @@ struct Page {
     tree: Option<Vec<Node>>,
     tabs: Option<Vec<String>>,
     elements: Option<Vec<Element>>,
+    #[serde(default)]
+    icons: Vec<Rect>,
 }
 
 impl Page {
@@ -96,14 +150,20 @@ impl Page {
         if let Some(elements) = page.elements.take() {
             let rect = |[x, y, w, h]: [f64; 4]| Rect { x, y, w, h };
             let lines = elements.iter().filter_map(|e| {
-                let mut at = rect(e.rect);
-                at.w = e.text_size.map_or(at.w, |size| size[0]);
-                e.text.clone().map(|text| Words { text, at })
+                let at = rect(e.ink_bounds.unwrap_or(e.rect));
+                let looks = e.look().into_iter().collect();
+                e.text.clone().map(|text| Words { text, at, looks })
             });
             page.lines = Some(lines.collect());
+            let mut seen = BTreeMap::new();
             let boxes = elements.iter().filter_map(|e| {
-                let at = rect(e.rect);
-                e.key.clone().map(|key| Named { key, at })
+                let (key, at) = (e.key.as_ref()?, rect(e.rect));
+                let count = seen.entry(key).and_modify(|n| *n += 1).or_insert(1);
+                let key = match count {
+                    1 => key.clone(),
+                    n => format!("{key} {n}"),
+                };
+                Some(Named { key, at })
             });
             page.boxes = Some(boxes.collect());
         }
@@ -138,6 +198,35 @@ impl Picture {
         })
     }
 
+    fn at(&self, x: usize, y: usize) -> [u8; 3] {
+        let at = (y.min(self.height - 1) * self.width + x.min(self.width - 1)) * 3;
+        [self.rgb[at], self.rgb[at + 1], self.rgb[at + 2]]
+    }
+
+    fn around(&self, x: usize, y: usize, reach: usize) -> impl Iterator<Item = [u8; 3]> {
+        let rows = y.saturating_sub(reach)..=y + reach;
+        rows.flat_map(move |y| (x.saturating_sub(reach)..=x + reach).map(move |x| self.at(x, y)))
+    }
+
+    fn flat(&self, x: usize, y: usize) -> bool {
+        self.around(x, y, 1).all(|near| near == self.at(x, y))
+    }
+
+    fn lacks(&self, pixel: [u8; 3], x: usize, y: usize, levels: u8) -> bool {
+        self.around(x, y, 1)
+            .all(|near| levels_apart(near, pixel) > levels)
+    }
+
+    fn soft(&self, x: usize, y: usize) -> [f64; 3] {
+        let mut sum = [0.0; 3];
+        for near in self.around(x, y, 1) {
+            for (sum, level) in sum.iter_mut().zip(near) {
+                *sum += f64::from(level) / 9.0;
+            }
+        }
+        sum
+    }
+
     fn write(&self, path: &Path) -> Result<()> {
         let file = BufWriter::new(File::create(path)?);
         let mut encoder = png::Encoder::new(file, self.width as u32, self.height as u32);
@@ -147,13 +236,64 @@ impl Picture {
     }
 }
 
+fn levels_apart(a: [u8; 3], b: [u8; 3]) -> u8 {
+    let apart = a.iter().zip(b).map(|(a, b)| a.abs_diff(b));
+    apart.max().unwrap_or(0)
+}
+
+fn contrast(pixels: impl Iterator<Item = [u8; 3]>) -> u8 {
+    let (low, high) = pixels.fold(([255; 3], [0; 3]), |(low, high), pixel| {
+        let each = |i: usize| (pixel[i].min(low[i]), pixel[i].max(high[i]));
+        let [a, b, c] = [0, 1, 2].map(each);
+        ([a.0, b.0, c.0], [a.1, b.1, c.1])
+    });
+    levels_apart(low, high)
+}
+
+fn wrong_pixel(limits: &Limits, web: &Picture, app: &Picture, x: usize, y: usize) -> bool {
+    let (a, b) = (web.at(x, y), app.at(x, y));
+    if levels_apart(a, b) <= limits.flat_levels {
+        return false;
+    }
+    let contrast = contrast(web.around(x, y, 2).chain(app.around(x, y, 2)));
+    let shape = (u16::from(contrast) * limits.shape_percent / 100) as u8;
+    let levels = shape.max(limits.channel_levels);
+    web.flat(x, y) && app.flat(x, y) || app.lacks(a, x, y, levels) || web.lacks(b, x, y, levels)
+}
+
+fn icons(limits: &Limits, web: &Picture, app: &Picture, icons: &[Rect], scale: f64) -> Vec<String> {
+    let mut faults = Vec::new();
+    for icon in icons {
+        let [left, top, width, height] =
+            [icon.x, icon.y, icon.w, icon.h].map(|v| (v * scale) as usize);
+        let inside = || (0..height).flat_map(|y| (0..width).map(move |x| (left + x, top + y)));
+        let both = inside().flat_map(|(x, y)| [web.at(x, y), app.at(x, y)]);
+        let most = f64::from(contrast(both).max(1)) * (width * height).max(1) as f64;
+        let moved = (0..9).map(|step| {
+            let apart = inside().map(|(x, y)| {
+                let a = web.soft(x + 1, y + 1);
+                let b = app.soft(x + step % 3, y + step / 3);
+                (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f64::max)
+            });
+            apart.sum::<f64>() * 100.0 / most
+        });
+        let percent = moved.fold(100.0, f64::min);
+        if percent > limits.icon_percent {
+            faults.push(format!(
+                "icon at {left}, {top} is another one or drawn otherwise ({percent:.0}%)"
+            ));
+        }
+    }
+    faults
+}
+
 fn pixels(
     limits: &Limits,
     web: &Picture,
     app: &Picture,
     text: &[Rect],
     scale: f64,
-) -> (f64, Picture) {
+) -> (f64, Vec<(usize, usize)>, Picture) {
     let (width, height) = (web.width, web.height);
     let mut masked = vec![false; width * height];
     for rect in text {
@@ -169,35 +309,39 @@ fn pixels(
         height,
         rgb: Vec::with_capacity(web.rgb.len() * 3),
     };
-    let (mut counted, mut differing) = (0u32, 0u32);
+    let (mut counted, mut differing, mut wrong) = (0u32, 0u32, Vec::new());
     for y in 0..height {
         let row = y * width * 3..(y + 1) * width * 3;
         side.rgb.extend_from_slice(&web.rgb[row.clone()]);
         side.rgb.extend_from_slice(&app.rgb[row.clone()]);
         for x in 0..width {
             let at = row.start + x * 3;
-            let (a, b) = (&web.rgb[at..at + 3], &app.rgb[at..at + 3]);
-            let off = a
-                .iter()
-                .zip(b)
-                .any(|(a, b)| a.abs_diff(*b) > limits.channel_levels);
+            let a = &web.rgb[at..at + 3];
+            let off = levels_apart(web.at(x, y), app.at(x, y)) > limits.channel_levels;
             let outside = !masked[y * width + x];
+            let lost = outside && wrong_pixel(limits, web, app, x, y);
             counted += u32::from(outside);
             differing += u32::from(outside && off);
-            side.rgb.extend(match (outside && off, outside) {
-                (true, _) => [255, 0, 0],
-                (false, true) => [a[0] / 2, a[1] / 2, a[2] / 2],
-                (false, false) => [0, 0, 128],
+            if lost {
+                wrong.push((x, y));
+            }
+            side.rgb.extend(match (lost, outside && off, outside) {
+                (true, ..) => [255, 0, 0],
+                (_, true, _) => [255, 160, 0],
+                (.., true) => [a[0] / 2, a[1] / 2, a[2] / 2],
+                _ => [0, 0, 128],
             });
         }
     }
     (
         f64::from(differing) * 100.0 / f64::from(counted.max(1)),
+        wrong,
         side,
     )
 }
 
 fn joined(limits: &Limits, mut parts: Vec<Words>) -> Vec<Words> {
+    parts.retain(|part| part.text.trim() != "·");
     parts.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
     let mut lines: Vec<Words> = Vec::new();
     for part in parts {
@@ -212,12 +356,14 @@ fn joined(limits: &Limits, mut parts: Vec<Words>) -> Vec<Words> {
                 }
                 line.text.push_str(&part.text);
                 line.at.w = line.at.w.max(part.at.x + part.at.w - line.at.x);
+                line.looks.extend(part.looks);
             }
             None => lines.push(part),
         }
     }
     for line in &mut lines {
         line.text = line.text.split_whitespace().collect::<Vec<_>>().join(" ");
+        line.looks.dedup();
     }
     lines.sort_by(|a, b| a.at.y.total_cmp(&b.at.y).then(a.at.x.total_cmp(&b.at.x)));
     lines
@@ -242,6 +388,16 @@ fn text(limits: &Limits, web: Vec<Words>, app: Vec<Words>) -> Vec<String> {
             faults.push(format!(
                 "text “{}” starts {dx:+.1}, {dy:+.1} px away",
                 line.text
+            ));
+        }
+        let levels = limits.text_colour_levels;
+        let alike = |a: &[Look], b: &[Look]| a.iter().zip(b).all(|(a, b)| a.near(b, levels));
+        if line.looks.len() != found.looks.len() || !alike(&line.looks, &found.looks) {
+            faults.push(format!(
+                "text “{}” is {}, the web {}",
+                line.text,
+                Look::said(&found.looks),
+                Look::said(&line.looks)
             ));
         }
         let most = (line.at.w * limits.line_width_percent / 100.0).max(limits.line_width_floor_px);
@@ -269,8 +425,12 @@ fn text(limits: &Limits, web: Vec<Words>, app: Vec<Words>) -> Vec<String> {
 }
 
 fn boxes(limits: &Limits, web: &[Named], app: &[Named]) -> Vec<String> {
-    let mut left: BTreeMap<&str, Rect> = app.iter().map(|b| (b.key.as_str(), b.at)).collect();
-    let mut faults = Vec::new();
+    let (mut left, mut faults) = (BTreeMap::new(), Vec::new());
+    for control in app {
+        if left.insert(control.key.as_str(), control.at).is_some() {
+            faults.push(format!("two controls are `{}`", control.key));
+        }
+    }
     for wanted in web {
         let Some(found) = left.remove(wanted.key.as_str()) else {
             faults.push(format!("missing control `{}`", wanted.key));
@@ -362,16 +522,29 @@ fn one(
                 } else {
                     let lines = wanted.lines.iter().chain(&found.lines).flatten();
                     let text: Vec<Rect> = lines.map(|line| line.at).collect();
-                    let (differing, side) = pixels(limits, &a, &b, &text, wanted.scale);
+                    let (differing, wrong, side) = pixels(limits, &a, &b, &text, wanted.scale);
                     percent = Some(differing);
+                    let mut said = icons(limits, &a, &b, &wanted.icons, wanted.scale);
                     if differing > limits.differing_percent {
+                        said.push(format!("{differing:.2}% of the pixels outside text differ"));
+                    }
+                    let spot = wrong.iter().find(|(x, y)| {
+                        let near =
+                            |(a, b): &&(usize, usize)| a.abs_diff(*x).max(b.abs_diff(*y)) <= 8;
+                        wrong.iter().filter(near).count() > limits.wrong_pixels
+                    });
+                    if let Some((x, y)) = spot {
+                        said.push(format!(
+                            "{} pixels have a wrong colour or shape, for example near {x}, {y}",
+                            wrong.len()
+                        ));
+                    }
+                    if !said.is_empty() {
                         let folder = app.join("failed");
                         fs::create_dir_all(&folder)?;
                         side.write(&folder.join(&png))?;
-                        vec![format!("{differing:.2}% of the pixels outside text differ")]
-                    } else {
-                        Vec::new()
                     }
+                    said
                 }
             }
             "text" => match (&wanted.lines, &found.lines) {
@@ -459,14 +632,15 @@ mod tests {
     const WIDTH: usize = 200;
     const HEIGHT: usize = 100;
 
+    fn line(text: &str, x: u8, y: u8, w: u8) -> Value {
+        let looks = json!([{ "color": "#9ba1a6ff", "weight": 500, "size": 13 }]);
+        json!({ "text": text, "x": x, "y": y, "w": w, "h": 14, "looks": looks })
+    }
+
     fn page() -> Value {
         json!({
             "scale": 1,
-            "lines": [
-                { "text": "Open", "x": 10, "y": 10, "w": 30, "h": 14 },
-                { "text": "incident", "x": 44, "y": 10, "w": 50, "h": 14 },
-                { "text": "web-1", "x": 150, "y": 10, "w": 40, "h": 14 },
-            ],
+            "lines": [line("Open", 10, 10, 30), line("incident", 44, 10, 50), line("web-1", 150, 10, 40)],
             "boxes": [
                 { "key": "move:ack", "x": 10, "y": 40, "w": 80, "h": 30 },
                 { "key": "move:resolve", "x": 100, "y": 40, "w": 80, "h": 30 },
@@ -525,7 +699,11 @@ mod tests {
     #[test]
     fn the_same_pages_do_not_differ() {
         assert_eq!(faults(|_| {}, 60), Vec::<String>::new());
-        assert_eq!(faults(|_| {}, 68), Vec::<String>::new());
+        assert_eq!(faults(|_| {}, 63), Vec::<String>::new());
+        assert_eq!(
+            faults(|_| {}, 64),
+            ["1881 pixels have a wrong colour or shape, for example near 0, 81"]
+        );
     }
 
     #[test]
@@ -568,8 +746,10 @@ mod tests {
 
     #[test]
     fn words_in_two_parts_are_one_line() {
-        let one = json!([{ "text": "Open incident", "x": 10, "y": 10, "w": 84, "h": 14 },
-            { "text": "web-1", "x": 150, "y": 10, "w": 40, "h": 14 }]);
+        let one = json!([
+            line("Open incident", 10, 10, 84),
+            line("web-1", 150, 10, 40)
+        ]);
         assert_eq!(faults(set("/lines", one), 60), Vec::<String>::new());
         assert_eq!(
             faults(set("/lines/1/x", json!(40)), 60),
@@ -604,7 +784,7 @@ mod tests {
             out.contains("a: 11.12% of the pixels outside text differ"),
             "{out}"
         );
-        assert_eq!(out.matches("a: ").count(), 1, "{out}");
+        assert_eq!(out.matches("a: ").count(), 2, "{out}");
         let side = Picture::read(&folder.path().join("app/failed/a.png")).unwrap();
         assert_eq!((side.width, side.height), (WIDTH * 3, HEIGHT));
         assert_eq!(
@@ -619,8 +799,10 @@ mod tests {
 
     #[test]
     fn what_the_web_does_not_have_is_named() {
-        let line = json!({ "text": "Soon", "x": 10, "y": 60, "w": 30, "h": 14 });
-        assert_eq!(faults(push("lines", line), 60), ["extra text “Soon”"]);
+        assert_eq!(
+            faults(push("lines", line("Soon", 10, 60, 30)), 60),
+            ["extra text “Soon”"]
+        );
         let control = json!({ "key": "ssh", "x": 10, "y": 60, "w": 30, "h": 14 });
         assert_eq!(faults(push("boxes", control), 60), ["extra control `ssh`"]);
         let node = json!({ "role": "link", "name": "Docs", "state": "" });
@@ -648,10 +830,7 @@ mod tests {
     fn lines_under_each_other_stay_apart() {
         let under = |y: u8| {
             move |page: &mut Value| {
-                page["lines"] = json!([
-                    { "text": "web-1", "x": 10, "y": 10, "w": 40, "h": 14 },
-                    { "text": "database", "x": 10, "y": y, "w": 50, "h": 14 },
-                ]);
+                page["lines"] = json!([line("web-1", 10, 10, 40), line("database", 10, y, 50)]);
             }
         };
         let folder = tempfile::tempdir().unwrap();
@@ -747,7 +926,8 @@ mod tests {
             let lines = [("Open incident", 10, 84), ("web-1", 150, 40)];
             let mut elements: Vec<Value> = lines
                 .map(|(text, x, w)| {
-                    json!({ "rect": [x, 10, 100, 14], "text": text, "textSize": [w, 14] })
+                    json!({ "rect": [0, 0, 200, 34], "inkBounds": [x, 10, w, 14], "text": text, "layerOpacity": 0.5,
+                        "color": "#9ba1a6ff", "textStyle": { "size": 13, "weight": 500 } })
                 })
                 .to_vec();
             elements.push(json!({ "key": "move:ack", "rect": [10, 40, 80, 30] }));
@@ -756,6 +936,154 @@ mod tests {
             page.as_object_mut().unwrap().remove("lines");
             page.as_object_mut().unwrap().remove("boxes");
         };
-        assert_eq!(faults(dump, 60), Vec::<String>::new());
+        let half = |page: &mut Value| {
+            dump(page);
+            page["elements"][0]["color"] = json!("#9ba1a6fe");
+        };
+        let (out, _, _folder) = run(half, 60, &["text", "boxes"]);
+        assert!(
+            out.contains("a: text “web-1” is #9ba1a680 500 13 px, the web #9ba1a6ff 500 13 px"),
+            "{out}"
+        );
+        assert!(
+            out.contains("a: text “Open incident” is #9ba1a67f"),
+            "{out}"
+        );
+        let full = |page: &mut Value| {
+            dump(page);
+            for element in page["elements"].as_array_mut().unwrap() {
+                element.as_object_mut().unwrap().remove("layerOpacity");
+            }
+        };
+        assert_eq!(faults(full, 60), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_wrong_text_style_is_named() {
+        for (at, value, said) in [
+            (
+                "/lines/2/looks/0/color",
+                json!("#97a1a6ff"),
+                "#97a1a6ff 500 13 px",
+            ),
+            ("/lines/2/looks/0/weight", json!(400), "#9ba1a6ff 400 13 px"),
+            (
+                "/lines/2/looks/0/size",
+                json!(12.5),
+                "#9ba1a6ff 500 12.5 px",
+            ),
+            ("/lines/2/looks", json!([]), ""),
+        ] {
+            let wanted = format!("text “web-1” is {said}, the web #9ba1a6ff 500 13 px");
+            assert_eq!(faults(set(at, value), 60), [wanted]);
+        }
+        let near = set("/lines/2/looks/0/color", json!("#98a1a6ff"));
+        assert_eq!(faults(near, 60), Vec::<String>::new());
+        let second = set("/lines/1/looks/0/weight", json!(400));
+        assert_eq!(faults(second, 60).len(), 1);
+    }
+
+    #[test]
+    fn a_second_control_with_the_same_key_is_named() {
+        let second = json!({ "key": "move:ack", "x": 10, "y": 40, "w": 80, "h": 30 });
+        assert_eq!(
+            faults(push("boxes", second), 60),
+            ["two controls are `move:ack`"]
+        );
+        let folder = tempfile::tempdir().unwrap();
+        let close = json!({ "key": "close", "rect": [0, 0, 9, 9] });
+        let path = folder.path().join("a.json");
+        fs::write(
+            &path,
+            json!({ "scale": 1, "elements": [close, close] }).to_string(),
+        )
+        .unwrap();
+        let boxes = Page::read(&path).unwrap().boxes.unwrap();
+        assert_eq!([&boxes[0].key, &boxes[1].key], ["close", "close 2"]);
+    }
+
+    #[test]
+    fn a_dot_between_words_may_be_text_or_drawn() {
+        assert_eq!(
+            faults(push("lines", line("·", 135, 10, 4)), 60),
+            Vec::<String>::new()
+        );
+    }
+
+    fn drawn(paint: impl Fn(usize, usize) -> u8) -> Picture {
+        let rgb = (0..WIDTH * HEIGHT).flat_map(|i| [paint(i % WIDTH, i / WIDTH); 3]);
+        Picture {
+            width: WIDTH,
+            height: HEIGHT,
+            rgb: rgb.collect(),
+        }
+    }
+
+    fn said(web: &Picture, app: &Picture) -> String {
+        let folder = tempfile::tempdir().unwrap();
+        let [to_web, to_app] = ["web", "app"].map(|name| folder.path().join(name));
+        for (to, picture) in [(&to_web, web), (&to_app, app)] {
+            fs::create_dir(to).unwrap();
+            let page = json!({ "scale": 1, "icons": [{ "x": 20, "y": 60, "w": 16, "h": 16 }] });
+            fs::write(to.join("a.json"), page.to_string()).unwrap();
+            picture.write(&to.join("a.png")).unwrap();
+        }
+        compare(&to_web, &to_app, &["pixels"]).unwrap().0
+    }
+
+    #[test]
+    fn a_small_wrong_thing_is_named() {
+        let blank = drawn(|_, _| 20);
+        let dot = |level: u8| {
+            drawn(move |x, y| {
+                if (100..106).contains(&x) && (40..46).contains(&y) {
+                    level
+                } else {
+                    20
+                }
+            })
+        };
+        assert!(said(&dot(200), &dot(200)).contains("0 of 1 differ"));
+        assert!(said(&dot(200), &blank).contains("a: 36 pixels have a wrong colour or shape"));
+        let dust = drawn(|x, y| if x % 20 == 0 && y % 20 == 0 { 200 } else { 20 });
+        assert!(said(&dust, &blank).contains("0 of 1 differ"));
+        let line = |top: u8, next: u8| {
+            drawn(move |x, y| match y {
+                40 if x < 50 => top,
+                41 if x < 50 => next,
+                _ => 20,
+            })
+        };
+        assert!(said(&line(38, 20), &blank).contains("a: 50 pixels"));
+        assert!(said(&blank, &line(38, 20)).contains("a: 50 pixels"));
+        assert!(said(&line(27, 20), &blank).contains("0 of 1 differ"));
+        assert!(said(&line(38, 20), &line(29, 29)).contains("0 of 1 differ"));
+        assert!(said(&line(38, 20), &line(20, 38)).contains("0 of 1 differ"));
+    }
+
+    #[test]
+    fn another_icon_is_named() {
+        let inside = |x: usize, y: usize| (22..33).contains(&x) && (62..73).contains(&y);
+        let window = |by: usize| {
+            drawn(move |x, y| {
+                let (x, y) = (x - by.min(x), y - by.min(y));
+                let bar = [22, 27, 32].contains(&x) || [62, 67, 72].contains(&y);
+                if bar && inside(x, y) { 200 } else { 20 }
+            })
+        };
+        let cross = drawn(|x, y| {
+            if (x == 27 || y == 67) && inside(x, y) {
+                200
+            } else {
+                20
+            }
+        });
+        let wrong = said(&window(0), &cross);
+        assert!(
+            wrong.contains("a: icon at 20, 60 is another one"),
+            "{wrong}"
+        );
+        let moved = said(&window(0), &window(1));
+        assert!(!moved.contains("icon"), "{moved}");
     }
 }

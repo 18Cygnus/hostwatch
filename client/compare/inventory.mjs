@@ -39,6 +39,8 @@ section('page without an account', Object.keys(facts.gates), (r) => map.GATES[r]
 section('act', runtimeActs, (a) => map.ACTS[a], Object.keys(map.ACTS));
 const states = Object.entries(STATES).flatMap(([screen, entries]) => Object.keys(entries).map((id) => `${screen}.${id}`));
 section('state', states, (s) => map.STATE[s] ?? map.STATES[s.split('.')[0]], Object.keys(map.STATE));
+const typed = [...all.matchAll(/\.key(?:\.toLowerCase\(\))? === '([^' ])'|\[([^\]]+)\]\.includes\(e\.key\)/g)].flatMap((m) => m[1] ?? [...m[2].matchAll(/'([^' ])'/g)].map((k) => k[1]));
+section('shortcut', [...new Set(typed.map((key) => key.toLowerCase()))], (key) => map.SHORTCUTS[key], Object.keys(map.SHORTCUTS));
 section('banner', Object.keys(BANNERS), () => map.BANNERS);
 section('first-run step', FLOW.map((f) => f.id), (f) => map.FLOW[f] ?? map.FLOW.default);
 section('connection', Object.keys(collected.conn), () => map.CONNECTIONS);

@@ -36,9 +36,8 @@ async function one(search, hash, shows) {
   out.more = {};
   if (search === '?state=overview.mixed') {
     out.more.acts = app.run('Object.keys(ACT)');
-    out.more.palette = app.run('buildCmdkCatalog().map(x => [x.id, x.group, x.title, x.need ?? ""])');
-    out.more.settings = app.run('SETTINGS'); out.more.sections = app.run('SECTIONS_ = Object.values(SECTIONS).flat().map(([k]) => k)');
-    out.more.gates = app.run('GATE_TITLES'); out.more.fields = app.run('Object.keys(HUB_FIELDS)'); out.more.pending = app.run('[...PENDING]');
+    out.more.settings = app.run('SETTINGS');
+    out.more.gates = app.run('GATE_TITLES'); out.more.fields = app.run('Object.keys(HUB_FIELDS)');
   }
   control.stop();
   try { app.run('STORE.stream.stop()'); } catch {}

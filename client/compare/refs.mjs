@@ -7,7 +7,7 @@ import { STATES } from '../../web/tools/play/states.mjs';
 import { repo } from './contract.mjs';
 import { NOON, ORIGIN, SHOWN, ZONE, matching, seeded } from './shared.mjs';
 
-const SIZES = [[641, 900], [1024, 768], [1440, 900]];
+const SIZES = [[641, 2400], [1024, 2400], [1440, 900]];
 const THEMES = ['dark', 'light'];
 const PLAYGROUND_TICK_MS = 5000;
 
@@ -35,13 +35,23 @@ function read() {
   const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const inside = (rect, clip) => {
     const { x, y, right, bottom } = cut(clip, rect);
-    return right - x >= 1 && bottom - y >= 1 ? { x, y, w: right - x, h: bottom - y } : null;
+    return right - x > 1 && bottom - y > 1 ? { x, y, w: right - x, h: bottom - y } : null;
   };
 
+  const byte = (level) => Math.round(level).toString(16).padStart(2, '0');
+  const heaviest = (family) => Math.max(...[...document.fonts].filter((f) => f.family.replaceAll('"', '') === family).map((f) => +f.weight.split(' ').at(-1)));
+  const look = (element, style) => {
+    const color = element instanceof SVGElement ? style.fill : style.color;
+    const [red, green, blue, alpha = 1] = color.match(/-?[\d.]+(e-?\d+)?/g).map(Number), unit = color.startsWith('color(') ? 255 : 1;
+    let opacity = alpha;
+    for (let e = element; e; e = e.parentElement) opacity *= +getComputedStyle(e).opacity;
+    const weight = Math.min(+style.fontWeight, heaviest(style.fontFamily.split(',')[0].replaceAll('"', '')));
+    return { color: `#${[red * unit, green * unit, blue * unit, opacity * 255].map(byte).join('')}`, weight, size: parseFloat(style.fontSize) };
+  };
   const lines = [];
-  const say = (text, rect, element) => {
+  const say = (text, rect, element, style = getComputedStyle(element)) => {
     const box = text.trim() && inside(rect, window_(element));
-    if (box) lines.push({ text: getComputedStyle(element).textTransform === 'uppercase' ? text.trim().toUpperCase() : text.trim(), ...box });
+    if (box) lines.push({ text: style.textTransform === 'uppercase' ? text.trim().toUpperCase() : text.trim(), ...box, looks: [look(element, style)] });
   };
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -72,7 +82,7 @@ function read() {
     const context = document.createElement('canvas').getContext('2d');
     context.font = style.font;
     const value = text || input.placeholder || '';
-    say(value, { x, y: r.top + (r.height - h) / 2, right: Math.min(x + context.measureText(value).width, r.right), bottom: r.top + (r.height + h) / 2 }, input);
+    say(value, { x, y: r.top + (r.height - h) / 2, right: Math.min(x + context.measureText(value).width, r.right), bottom: r.top + (r.height + h) / 2 }, input, text ? style : getComputedStyle(input, '::placeholder'));
   }
 
   const seen = new Map();
@@ -88,7 +98,12 @@ function read() {
     seen.set(key, n);
     boxes.push({ key: n > 1 ? `${key} ${n}` : key, ...box });
   }
-  return { boxes, lines };
+  const icons = [];
+  for (const e of document.querySelectorAll('svg')) {
+    const r = e.getBoundingClientRect(), box = shown(e) && inside(r, window_(e));
+    if (box && Math.min(r.width, r.height) >= 8 && Math.max(r.width, r.height) <= 32 && box.w === r.width && box.h === r.height) icons.push(box);
+  }
+  return { boxes, lines, icons };
 }
 
 async function tree(page) {

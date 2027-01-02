@@ -47,6 +47,7 @@ export const STATE = {
   ...many({ S8: 'alerts.badchannel alerts.topic alerts.reentry alerts.nochannel alerts.quiet alerts.quiethours alerts.heartbeat alerts.beatfail alerts.beatheld alerts.noheartbeat',
     S9: 'alerts.maintenance alerts.mwcalendar alerts.mwtimes alerts.mwweekly alerts.mwrunning alerts.muted' }),
 };
+export const SHORTCUTS = many({ S1: '[ o j', S15: 'k ,', demo: '/' });
 export const BANNERS = 'S1', FLOW = { default: 'S11', host: 'S10', channel: 'S8', alert: 'S4', ack: 'S4', recover: 'S4', backup: 'S14', login: 'S1', done: 'S2' };
 export const CONNECTIONS = 'S1';
 export const PALETTE = 'S15';

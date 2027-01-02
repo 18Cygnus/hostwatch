@@ -17,5 +17,6 @@ try 'a new dialog' $J/37-people.js "s/sheet('Invite someone'/sheet('Invite a tea
 try 'a new popover' $J/41-disk-alerts.js 's/^function openDiskPop()/function openOther(){}\nfunction openDiskPop()/'
 try 'a new toast' $J/38-s3.js "0,/toast(/s//toast('x'); toast(/"
 try 'a new operation' spec/openapi.yaml '0,/      operationId: getHealth/s//      operationId: getHealthier/'
+try 'a new shortcut' $J/17-events.js "s/e.key === '\['/e.key === ']' || e.key === '['/"
 try 'a removed act' $J/38-s3.js 's/^  s3test: testS3,//'
 exit $missed

@@ -46,7 +46,7 @@ A phase is what the hub says between two changes. Phase 0 is the hub when the ap
 
 - `time` is the clock of both the hub and the app. It does not move inside a phase.
 - `down` is true when the hub cannot be reached. `cut` is true when the open stream ended at the start of the phase.
-- `answers` are sorted by path and query. Answers to the same request keep the order they were asked in, and a repeat with the same answer is written once. `operation` is the `operationId` in `spec/openapi.yaml`, or `null` for a path the contract does not have. `body` is JSON, a string for other content, or `null`. `type` is the `Content-Type`.
+- `answers` are sorted by path and query. Answers to the same request keep the order they were asked in, and a repeat with the same answer is written once. `operation` is the `operationId` in `spec/openapi.yaml`; a path the contract does not have stops the recording. `body` is JSON, a string for other content, or `null`. `type` is the `Content-Type`.
 - A signed-in, reachable hub also always has `getMe`, `getHubStatus`, `getHubSettings`, `listHosts`, `listEvents`, `listIncidents`, `getIncidentCounts`, `listChecks`, `listSilences` and `listMaintenanceWindows` in every phase, whether the web asked or not.
 - `events` are the frames of `getStream` in this phase, `hello` included. `getStream` has no entry in `answers`.
 
@@ -60,24 +60,35 @@ Take the answers of the current phase with the same `method`, `path` and `query`
 
 # Pictures and the comparison
 
-`make -C client refs STATES='host.*'` writes `client/target/refs/<state>@<width>-<theme>.png` and `.json`, at widths 641, 1024 and 1440, dark and light, scale 1. `STATES` takes names and `*`, separated by spaces or commas. Without it, every state.
+`make -C client refs STATES='host.*'` writes `client/target/refs/<state>@<width>-<theme>.png` and `.json`, dark and light, scale 1. Windows are 641 × 2400, 1024 × 2400 and 1440 × 900: the tall ones show what is under the fold, so the app draws the same size. `STATES` takes names and `*`, separated by spaces or commas. Without it, every state.
 
-`hwc compare WEB_DIR APP_DIR` compares each `.json` in `WEB_DIR` with the file of the same name in `APP_DIR`, and the `.png` beside it. It prints a table, writes `APP_DIR/failed/<name>.png` (web, app, difference) for each picture that fails the pixel rule, and exits with 1 when anything differs. `--only pixels,text` checks only those rules. The limits are in `limits.toml`.
+`hwc compare WEB_DIR APP_DIR` compares each `.json` in `WEB_DIR` with the file of the same name in `APP_DIR`, and the `.png` beside it. It prints a table, writes `APP_DIR/failed/<name>.png` (web, app, difference: red counts as wrong, orange is smoothing) for each picture that fails the pixel rule, and exits with 1 when anything differs. `--only pixels,text` checks only those rules. The limits are in `limits.toml`.
 
 ```json
 {
   "width": 1024,
   "height": 768,
   "scale": 1,
-  "lines": [{ "text": "Overview", "x": 300.0, "y": 20.0, "w": 58.0, "h": 17.0 }],
+  "lines": [{ "text": "Overview", "x": 300.0, "y": 20.0, "w": 58.0, "h": 17.0, "looks": [{ "color": "#111113ff", "weight": 600, "size": 13 }] }],
+  "icons": [{ "x": 24.0, "y": 147.0, "w": 16.0, "h": 16.0 }],
   "boxes": [{ "key": "range:24h", "x": 590.0, "y": 181.0, "w": 47.0, "h": 28.0 }],
   "tree": [{ "role": "button", "name": "Pause", "state": "" }],
   "tabs": ["nav:overview", "nav:incidents"]
 }
 ```
 
-- Sizes are in CSS pixels. `lines` may be in parts; the comparison joins parts that stand side by side.
+- Sizes are in CSS pixels. `lines` may be in parts; the comparison joins parts that stand side by side, and leaves out a part that is only `·`, which the web draws with CSS. Text that only a screen reader gets is not a line.
+- `looks` is the style of the text. `color` holds the opacity in its last byte. `weight` is the weight that is drawn: Geist ends at 600 in the web, so a heading without its own weight is 600 there, not 700.
+- `icons` are the places of icons up to 32 px. Only the web file needs them.
 - `key` is `data-act`, then `:` and `data-arg` when there is one. A control without `data-act` is `#id`, or its tag and name. A second control with the same key gets ` 2`.
 - `tree` is in reading order. `role` is the ARIA role, `state` is `checked`, `disabled`, `expanded`, `pressed` and `selected` as `name=value`, sorted, separated by spaces. The roles in `ignored_roles` are skipped.
 - `tabs` is the keys in Tab order from the top of the page.
-- An app file may instead hold Rune's tree dump as `elements`. `lines` then come from `text` and `boxes` from `key`. `tree` and `tabs` are still needed for those two rules.
+- An app file may instead hold Rune's tree dump as `elements`. `lines` then come from `text`, `inkBounds`, `color`, `layerOpacity` and `textStyle`, and `boxes` from `key`. `tree` and `tabs` are still needed for those two rules.
+
+# What the pixel rule counts
+
+Text is covered first. Then a picture fails in three ways:
+
+- More than `differing_percent` of the pixels differ by more than `channel_levels`.
+- More than `wrong_pixels` are wrong within 8 px of one of them. A pixel is wrong when both versions are flat there and differ by more than `flat_levels`, or when no pixel next to it in the other picture comes near it. Near is `shape_percent` of the contrast around it, so a line that falls between two pixels passes and a line that is gone does not.
+- An icon differs by more than `icon_percent` of its contrast at the best of nine positions, one pixel apart. Icons that are drawn correctly in Rune reach 11.4%. About 7% of wrong icons look so much alike that they stay under 12%, so look at icons too.
