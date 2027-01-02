@@ -450,6 +450,9 @@ impl State {
     }
 
     fn want_soon(&mut self, parts: impl IntoIterator<Item = Read>) {
+        if self.phase != Phase::In {
+            return;
+        }
         self.wanted.extend(parts);
         if !self.wanted.is_empty() {
             self.timers
@@ -643,6 +646,11 @@ impl State {
         let changed_internet = old
             .as_ref()
             .is_some_and(|old| internet(old) != internet(&data));
+        let status = |data: &Data| match self.view().map(|view| &view.screen) {
+            Some(Screen::Host { id, .. }) => data.host(id).map(|host| host.status.clone()),
+            _ => None,
+        };
+        let moved = old.as_ref().is_some_and(|old| status(old) != status(&data));
         let picture = self.edit();
         picture.data = Some(data);
         picture.error = None;
@@ -659,6 +667,9 @@ impl State {
             self.read_view_again();
         } else {
             self.fill_view();
+        }
+        if moved {
+            self.due_soon(self.view_reads().into_iter());
         }
         if changed_internet {
             self.want_soon([Read::Events, Read::Hosts]);

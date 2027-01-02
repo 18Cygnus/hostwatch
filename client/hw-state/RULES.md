@@ -102,6 +102,7 @@ The letter names the property in `tests/worlds.rs` that random worlds keep:
 | # | Rule | Web | Property |
 |---|---|---|---|
 | P1 | A page reads its own data when it opens, when it is old, when an event concerns it and after a greeting | `store.js:341-377`, `424`, `562` | A |
+| P1b | A server page is read again when its server got another status, also when a read found that before the event did | Changed, `26-hub.js:26` | A |
 | P2 | Pages passed within 200 ms of each other ask only for the first and the last | `store.js:389` | |
 | P3 | Another view of the same server keeps the old data until the new data is there. Old data that becomes wanted again is read again | `store.js:383-386` | |
 | P4 | A page seen before shows what it had while it reads again. 20 answers are kept | `store.js:332-339` | |
