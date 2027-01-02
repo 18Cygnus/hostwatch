@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub, so an 11th page is no longer refused, and six tabs opened within a minute no longer stop updating. A browser without shared workers keeps a connection per tab and lets it go 5 seconds after the tab is hidden.
+- **Ten visible pages of one account are no longer told "Too many requests".** A signed-in account may now read 50 times a second instead of 10. Changes stay at 10 a second.
+- **A page that gets no answer from the hub no longer says "Live".** After 10 seconds without one it says that the data is stale.
 - **A calendar for a one-off maintenance window.** **Starts and ends** is one button with both days in words, such as "Wed 30 Dec". It opens two months side by side, one on a touch screen, with weeks that start on Monday: press the start day, then the end day, type the times, and **Done**. Moving the start keeps the length until you press an end day, which then stays, and an end time earlier than the start falls on the next day. Days that have passed are by the clock and time zone of the hub, a press outside keeps what you picked, and Esc closes the calendar without changing anything. It replaces the date fields of the browser.
 - **The red "Wake alerts cannot be delivered" banner goes away** when the message that failed is no longer wanted: you pressed **Acknowledge**, switched off the alerts of the disk, or switched off the rule. It stays while another message waits or was lost, and after a failed **Send test**. The **Channels** tab still shows the failed attempt.
 - **An incident says when its message waits for the DNS**, once for each channel: "Alert to phone waits for the DNS of ntfy.sh". The usual "Alert sent to phone" follows when it goes out.
