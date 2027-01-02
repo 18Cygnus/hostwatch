@@ -204,7 +204,6 @@ fn joined(limits: &Limits, mut parts: Vec<Words>) -> Vec<Words> {
         let next_to = lines.iter_mut().find(|line| {
             (line.at.middle() - part.at.middle()).abs() <= limits.same_line_px
                 && part.at.x - (line.at.x + line.at.w) <= limits.join_gap_px
-                && part.at.x >= line.at.x
         });
         match next_to {
             Some(line) => {
@@ -601,7 +600,10 @@ mod tests {
     fn a_wrong_colour_is_named_and_drawn() {
         let (out, same, folder) = run(|_| {}, 69, &RULES);
         assert!(!same);
-        assert!(out.contains("% of the pixels outside text differ"), "{out}");
+        assert!(
+            out.contains("a: 11.12% of the pixels outside text differ"),
+            "{out}"
+        );
         assert_eq!(out.matches("a: ").count(), 1, "{out}");
         let side = Picture::read(&folder.path().join("app/failed/a.png")).unwrap();
         assert_eq!((side.width, side.height), (WIDTH * 3, HEIGHT));
@@ -609,6 +611,112 @@ mod tests {
             side.rgb[(90 * side.width + 2 * WIDTH) * 3..][..3],
             [255, 0, 0]
         );
+    }
+
+    fn push(list: &'static str, value: Value) -> impl FnOnce(&mut Value) {
+        move |page| page[list].as_array_mut().unwrap().push(value)
+    }
+
+    #[test]
+    fn what_the_web_does_not_have_is_named() {
+        let line = json!({ "text": "Soon", "x": 10, "y": 60, "w": 30, "h": 14 });
+        assert_eq!(faults(push("lines", line), 60), ["extra text “Soon”"]);
+        let control = json!({ "key": "ssh", "x": 10, "y": 60, "w": 30, "h": 14 });
+        assert_eq!(faults(push("boxes", control), 60), ["extra control `ssh`"]);
+        let node = json!({ "role": "link", "name": "Docs", "state": "" });
+        assert_eq!(
+            faults(push("tree", node), 60),
+            ["screen reader also gets link “Docs” "]
+        );
+        let layout = json!({ "role": "generic", "name": "", "state": "" });
+        assert_eq!(faults(push("tree", layout), 60), Vec::<String>::new());
+        assert_eq!(
+            faults(push("tabs", json!("ssh")), 60),
+            ["tab order differs at stop 3: web `nothing`, app `ssh`"]
+        );
+    }
+
+    #[test]
+    fn a_narrower_line_is_named() {
+        assert_eq!(
+            faults(set("/lines/2/w", json!(38.5)), 60),
+            ["text “web-1” is 38.5 px wide, the web 40.0"]
+        );
+    }
+
+    #[test]
+    fn lines_under_each_other_stay_apart() {
+        let under = |y: u8| {
+            move |page: &mut Value| {
+                page["lines"] = json!([
+                    { "text": "web-1", "x": 10, "y": 10, "w": 40, "h": 14 },
+                    { "text": "database", "x": 10, "y": y, "w": 50, "h": 14 },
+                ]);
+            }
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let mut pages = [page(), page()];
+        under(28)(&mut pages[0]);
+        under(31)(&mut pages[1]);
+        for (name, page) in ["web", "app"].into_iter().zip(pages) {
+            fs::create_dir(folder.path().join(name)).unwrap();
+            fs::write(folder.path().join(name).join("a.json"), page.to_string()).unwrap();
+        }
+        let [web, app] = ["web", "app"].map(|name| folder.path().join(name));
+        let (out, _) = compare(&web, &app, &["text"]).unwrap();
+        assert!(
+            out.contains("a: text “database” starts +0.0, +3.0 px away\n1 of 1"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn colour_under_text_does_not_count_and_one_channel_does() {
+        let folder = tempfile::tempdir().unwrap();
+        let [web, app] = ["web", "app"].map(|name| folder.path().join(name));
+        let paint = |to: &Path, area: Option<(usize, usize, usize, usize)>| {
+            let mut made = picture(20);
+            if let Some((left, top, width, height)) = area {
+                for y in top..top + height {
+                    for x in left..left + width {
+                        made.rgb[(y * WIDTH + x) * 3 + 2] = 90;
+                    }
+                }
+            }
+            fs::create_dir_all(to).unwrap();
+            fs::write(to.join("a.json"), page().to_string()).unwrap();
+            made.write(&to.join("a.png")).unwrap();
+        };
+        paint(&web, None);
+        paint(&app, Some((44, 10, 50, 14)));
+        assert!(compare(&web, &app, &["pixels"]).unwrap().1);
+        paint(&app, Some((0, 50, 100, 20)));
+        assert!(!compare(&web, &app, &["pixels"]).unwrap().1);
+    }
+
+    #[test]
+    fn what_cannot_be_compared_fails() {
+        let (_, _, folder) = run(|_| {}, 60, &RULES);
+        let [web, app] = ["web", "app"].map(|name| folder.path().join(name));
+        for only in [&["colour"][..], &[]] {
+            assert!(compare(&web, &app, only).is_err());
+        }
+        let small = Picture {
+            width: 100,
+            height: 100,
+            rgb: vec![20; 30_000],
+        };
+        small.write(&app.join("a.png")).unwrap();
+        let (out, same) = compare(&web, &app, &["pixels"]).unwrap();
+        assert!(
+            !same && out.contains("a: picture is 100×100, the web 200×100"),
+            "{out}"
+        );
+        fs::remove_file(app.join("a.json")).unwrap();
+        let (out, same) = compare(&web, &app, &["text"]).unwrap();
+        assert!(!same && out.contains("FAIL"), "{out}");
+        fs::remove_file(web.join("a.json")).unwrap();
+        assert!(compare(&web, &app, &["text"]).is_err());
     }
 
     #[test]
