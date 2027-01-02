@@ -212,7 +212,7 @@ docker compose up -d
 
 A newer version may change the database so that the older one refuses to start. To go back, install the older version the way you [update](../../README.md#update), with the older version number, and then restore the backup made before the update, see [The same machine](restore.md#the-same-machine). Coming from 0.1.0-alpha.2 or older, restore the copy you made by hand.
 
-The version after 0.1.1 changes `hostwatch.db`. 0.1.1 and older say `database was written by a newer hostwatch` and do not start, and they cannot restore a backup made after the update. Going back needs a backup from before the update, and what you changed since then is lost.
+0.1.2 changes `hostwatch.db`. 0.1.1 and older say `database was written by a newer hostwatch` and do not start, and they cannot restore a backup made after the update. Going back needs a backup from before the update, and what you changed since then is lost.
 
 ## What removing leaves behind
 
@@ -236,18 +236,15 @@ From 0.1.0-alpha.3 on.
 
 A hub that is down, or cut off from the internet, cannot tell you so. Someone outside has to notice. Give the hub the address of a heartbeat service and it calls that address every 60 seconds. When the calls stop, the service tells you. Pick one that runs outside your hub's provider and home, and reaches your phone without the hub.
 
-The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again. Two more kinds of trouble keep it quiet for a while:
+The hub calls only while it can still do its job: in the last 2 minutes the alert engine, the check scheduler, the alert dispatcher and the notification sender did their work, and right now both databases and the data folder can be written. Otherwise it stays quiet, even when the page and `/healthz` still answer, logs `heartbeat not sent, the hub is not healthy` with the reason, and shows admins a banner that says why. One notification channel that fails does not stop the calls. They stop when every channel that is turned on needs its settings entered again.
 
-- The hub starts for the third time within 15 minutes, as one that keeps crashing does.
-- Its machine stalls for more than 30 seconds again and again, or its clock keeps jumping, so waiting alerts keep starting over. The hub shows a banner about this, also without a heartbeat address.
+One more kind of trouble keeps it quiet for a while. Each time the hub starts, its machine stalls for more than 30 seconds or its clock jumps, waiting alerts have to wait from the start again. After the third time in a row, in any mix, the hub stops calling until it has run without another one for as long as its slowest alert needs, from 5 up to 7 minutes. Alerts of `log` urgency do not count. Such a run also ends the row, so an update, or a single stall, holds nothing back. The hub shows a banner about this, also without a heartbeat address.
 
-It calls again once it has run without another start or stall for as long as its slowest alert needs, from 5 up to 7 minutes. Alerts of `log` urgency do not count.
-
-The 7 minutes do not cover every alert. A hub that stalls every 7 to 10 minutes or so can keep calling the service and still miss an alert that needs longer: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
+The 7 minutes do not cover every alert. A hub that stalls or restarts every 7 to 10 minutes or so can keep calling the service and still miss an alert that needs longer: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
 
 With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 to 7 minutes a hub waits after repeated starts or stalls), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
-With that grace time, heavy trouble on the machine of the hub can still leave a gap of up to about 11 minutes between two calls, for example a stall of more than two minutes a few minutes after an earlier one. The service then reports a hub that is still running.
+With that grace time, heavy trouble on the machine of the hub can still leave a gap of up to about 11 minutes between two calls, for example a stall of more than two minutes a few minutes after two earlier ones. The service then reports a hub that is still running.
 
 The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. To save it, open **Alert rules**, then **Channels**, press **Add URL** under Heartbeat and paste it. **Send test** calls it once and shows the outcome. **Change URL** replaces or removes it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
@@ -260,7 +257,7 @@ What you see on the service:
 | The hub or its machine is off | Down after the grace time | Nothing |
 | The internet of the hub is cut, for example a home router that is up while the line is down | Down after the grace time, and up again when the line returns | A banner says the hub has no internet, see [When the hub loses its internet](#when-the-hub-loses-its-internet). Messages about alerts raised meanwhile wait and go out when it is back |
 | The hub cannot look up names: its DNS fails while the line is there | Down after the grace time | A banner says so, see [When the hub cannot look up names](#when-the-hub-cannot-look-up-names) |
-| The hub runs but cannot do its job: full disk, read-only folder, a stuck part, a machine that keeps stalling | Down after the grace time | A banner and the log say why. The page may still load |
+| The hub runs but cannot do its job: full disk, read-only folder, a stuck part, a hub that keeps stalling or restarting | Down after the grace time | A banner and the log say why. The page may still load |
 | The service or the URL is at fault | No calls arrive, or it rejects them | A banner says the heartbeat URL is not answering |
 
 While the line is down nothing can reach you from the hub. The heartbeat is the signal you have then, and it is meant to stop.
@@ -319,7 +316,7 @@ What the hub asks stays small, also with many checks, so that a resolver with a 
 - the name of a channel or of the heartbeat that fails is asked for every 30 seconds. The name of a site is asked for by its own check only;
 - to see whether the line is there, the hub opens at most 8 connections in 10 seconds, and none while all is well.
 
-With 200 checks of names every minute that is about 400 questions a minute while all is well, and about 300 while the DNS is out. Only the first minute of an outage has more, because each check then still makes all its tries. A search domain in `/etc/resolv.conf` doubles the questions for a name that fails. With more than one name server there, each of them gets these questions.
+With 200 checks of names every minute that is about 400 questions a minute while all is well, and about 300 while the DNS is out. Only the first two minutes of an outage have more, because each check then still makes all its tries. A search domain in `/etc/resolv.conf` doubles the questions for a name that fails. With more than one name server there, each of them gets these questions.
 
 Its limits:
 
