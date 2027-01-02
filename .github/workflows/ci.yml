@@ -14,7 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      hub: ${{ steps.changes.outputs.hub }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: changes
+        env:
+          BASE: ${{ github.ref_type != 'tag' && (github.event.pull_request.base.sha || github.event.before) || '' }}
+        run: scripts/hub-changed "$BASE" | tee -a "$GITHUB_OUTPUT"
+
   lint:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -26,6 +41,8 @@ jobs:
       - run: make fmt tidy vet staticcheck vuln ui-diff spec-check
 
   test:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -44,6 +61,8 @@ jobs:
           TEST_SHARD: ${{ matrix.shard }}
 
   test-extra:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -56,6 +75,8 @@ jobs:
       - run: make test-extra
 
   test-homes:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -68,6 +89,8 @@ jobs:
       - run: make test-homes
 
   build:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -79,6 +102,8 @@ jobs:
       - run: make build-all
 
   ui:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -94,6 +119,8 @@ jobs:
       - run: make ui-check
 
   sec:
+    needs: [changes]
+    if: needs.changes.outputs.hub == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -109,14 +136,16 @@ jobs:
       - run: make sec
 
   check:
-    needs: [lint, test, test-extra, test-homes, build, ui, sec]
+    needs: [changes, lint, test, test-extra, test-homes, build, ui, sec]
     if: always()
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          HUB: ${{ needs.changes.outputs.hub }}
         run: |
+          if [ "$HUB" = false ]; then RESULTS=${RESULTS//skipped/success}; fi
           for result in $RESULTS; do
             [ "$result" = success ]
           done

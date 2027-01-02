@@ -1,0 +1,55 @@
+name: client
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - client/**
+      - spec/openapi.yaml
+      - .github/workflows/client.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: client
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
+      CARGO_DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: github.event_name == 'push'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: &cached |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            client/target
+          key: &key client-${{ hashFiles('client/Cargo.lock', 'client/Cargo.toml', 'client/rust-toolchain.toml') }}
+          restore-keys: client-
+      - if: github.event_name != 'push'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *cached
+          key: *key
+          restore-keys: client-
+      - name: install cargo-deny
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/deny.tar.gz" "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$CARGO_DENY.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/deny.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C ~/.cargo/bin --strip-components=1 "$CARGO_DENY/cargo-deny"
+      - run: make check

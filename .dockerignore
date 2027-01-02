@@ -1,4 +1,5 @@
 .git
 bin
+client
 dist
 web/tools/node_modules

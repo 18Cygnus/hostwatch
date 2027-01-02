@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["hw-state", "hw-core", "hw-lab", "desktop"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/18Cygnus/hostwatch"
+publish = false
+
+[workspace.dependencies]
+hw-core = { path = "hw-core" }
+hw-state = { path = "hw-state" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "4f880ae11408b5f8010b9a3a63694642ac927ac6", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "macros"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
