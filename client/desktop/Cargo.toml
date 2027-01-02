@@ -12,6 +12,12 @@ workspace = true
 [dependencies]
 rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "embedded-sans", "partial-damage", "png", "retained-paint", "x11"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rune = { workspace = true, features = ["direct-vulkan"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rune = { workspace = true, features = ["metal-backend"] }
+
 [dev-dependencies]
 png = "0.18"
 rune = { workspace = true, features = ["tooling"] }

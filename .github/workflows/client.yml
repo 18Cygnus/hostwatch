@@ -39,7 +39,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git/db
             client/target
-          key: &key client-${{ hashFiles('client/Cargo.lock', 'client/Cargo.toml', 'client/rust-toolchain.toml') }}
+          key: &key client-${{ hashFiles('client/Cargo.lock', 'client/Cargo.toml', 'client/*/Cargo.toml', 'client/rust-toolchain.toml') }}
           restore-keys: client-
       - if: github.event_name != 'push'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9

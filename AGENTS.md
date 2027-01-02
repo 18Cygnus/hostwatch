@@ -24,7 +24,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `make sec` runs `scripts/sec-matrix`: every test with `AC_SEC_nn` in its name, in Go and in `web/tools/test`, and one row for each of AC-SEC-01 to 22. It fails when a row has no passing test, when such a test fails, or when the tests that passed are not the ones in `scripts/sec-matrix.txt`, so a skipped, removed or renamed one is seen; `scripts/sec-matrix --update` rewrites that list. A test that guards one of them carries the number in its name. It needs Node, and CI runs it as the job `sec`.
 - `make ui-check` must also pass before a commit that changes `web/`, `scripts/ui-*`, `scripts/gen-api-types` or `spec/openapi.yaml`. It runs `scripts/ui-lint`, the types of `web/static/js/api` (`scripts/gen-api-types` and `tsc`), `scripts/ui-names` (no release script may use a name only a dev build has) and the node tests in `web/tools/test`. It needs Node 24 and runs `npm ci` in `web/tools`. CI runs both targets on every PR.
 - `codeql.yml` runs CodeQL (`security-extended`) over Go and JavaScript on every PR, every push to `main` and once a week, beside CI and outside `check`; like Go tests, `web/tools/test` and `web/tools/e2e` are not scanned.
-- CI splits the two targets into the jobs `lint`, `test` (one per `SHARD_*` in the Makefile), `test-extra`, `test-homes`, `build`, `ui` and `sec`, gated by `check`; a new package lands in shard `rest`. Only pushes to `main` save the Go caches.
+- CI splits the two targets into the jobs `lint`, `test` (one per `SHARD_*` in the Makefile), `test-extra`, `test-homes`, `build`, `ui` and `sec`, gated by `check`; a new package lands in shard `rest`. The job `changes` (`scripts/hub-changed`) skips them all when a pull request or a push to `main` touches only `client/`, and `check`, which the rules of `main` require, still answers. A tag always runs them. Only pushes to `main` save the Go caches.
 - Long or heavy tests: `gh workflow run heavy.yml -f ref=<branch or full sha> -f command='<bash>' [-f minutes=30]`, then `gh run watch <id> --exit-status` and `gh run download <id> -n out`. The command runs as an unprivileged user; `out/` and the log are public.
 - A tag `vX.Y.Z`, `vX.Y.Z-alpha.N` or `vX.Y.Z-rc.N` on `main` releases through `.github/workflows/release.yml`; only the owner or lead pushes tags. The version needs a `## X.Y.Z` heading in `CHANGELOG.md` and the same number in `README.md` and `deploy/docker/compose.hub.yaml`.
 - `hw dev` (`make build-dev`) exists only under the `dev` build tag. `make check` tests the whole module without the tag, as it is released, and `DEV_PACKAGES` once more with it.
@@ -52,6 +52,15 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `cmd/hw/main.go` stays thin and calls into `internal/`.
 - `web/` is the source of the UI. `web/app.html` is the final prototype, kept for `scripts/ui-diff`: a style change in `web/static/css/app.css` is recorded in `web/CHANGES.md`. Markup is built only with the `html` tag (`scripts/ui-lint`). Demo data lives in `web/dev`, which only a `-tags dev` build embeds. A page whose backend has not merged is listed in `PENDING` (`web/static/js/04-state-routing.js`), and the package that brings the backend removes its line. Playwright tests live in `web/tools/e2e` (`make ui-e2e`), with Chromium screenshots of the dev build in `web/tools/e2e/baseline`, made in the CI image.
 - Migrations live only in `internal/store/migrations/`, never in a root `migrations/` folder.
+
+## Desktop client
+
+- `client/` is a Cargo workspace for the desktop app, apart from the Go module. `make -C client check` runs formatting, the borders below, `cargo deny`, clippy, the tests and the build; `client.yml` runs the same on Linux when `client/`, `spec/openapi.yaml` or the workflow changes. It is not a required check, so read it before a merge.
+- `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument.
+- `hw-core` is the network, the token and the threads, without Rune. `unsafe` is forbidden in the whole workspace.
+- `desktop` is the only crate that knows Rune: one module per screen in `screens`, and the parts they share in `kit`.
+- `hw-lab` is never released. `cargo run -p hw-lab -- hub [VERSION | latest | main | PATH]` starts a hub with sample data on Linux and prints its address and a token. The tests start 0.1.1 and the latest release, never only `main`.
+- Rune is pinned to one commit in `client/Cargo.toml`, and `rust-toolchain.toml` follows the version that commit asks for.
 
 ## Playground
 
