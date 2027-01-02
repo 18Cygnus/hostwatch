@@ -36,7 +36,7 @@ function frameModal(s){
 function fitKeyboard({type}){
   const v = visualViewport, up = innerHeight - v.height > 80, field = document.activeElement;
   if (v.scale > 1.01) return;
-  document.querySelectorAll('#modal-scrim, #cmdk-scrim').forEach(s => {
+  document.querySelectorAll('#modal-scrim, #cmdk-scrim, body > .cal-layer').forEach(s => {
     s.toggleAttribute('data-kb', up);
     Object.assign(s.style, {top: up ? v.offsetTop + 'px' : '', bottom: up ? 'auto' : '', height: up ? v.height + 'px' : ''});
   });
@@ -61,7 +61,7 @@ function closeModal({instant = false, focus = null} = {}){
   pendingFocus = focus || focusKey(back);   // a render right after Save rebuilds the trigger; focus lands on its new copy
   placeToasts();
 }
-const closeForNavigation = () => { if (modalOpen() && !document.getElementById('modal-scrim').dataset.hold) closeModal({instant: true}); };
+const closeForNavigation = () => { closeCalendar(); if (modalOpen() && !document.getElementById('modal-scrim').dataset.hold) closeModal({instant: true}); };
 function trapTab(e, root = document.querySelector('#modal-scrim .modal')){
   const f = [...root.querySelectorAll(':is(a[href],button,input,select,textarea,summary,[tabindex]):not([tabindex="-1"]):not(:disabled)')].filter(x => x.offsetParent);
   if (!f.length) return;

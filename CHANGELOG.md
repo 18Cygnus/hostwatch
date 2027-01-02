@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The same wheels for every other time:** **Starts at** of a window that runs every week, the quiet hours with their summary, and the nightly backup. Press the time and turn it, or type it as before. A weekly window now says when it ends, such as "Ends at 00:30 the next day", and the quiet hours say for how long they last.
+
 ## 0.1.2
 
 **Update your hub:** with 0.1.1 and older you may not hear that a server is down.

@@ -37,12 +37,13 @@ const boxes = (page: Page, selectors: string[]) => page.evaluate((list) => list.
   return [box.x, box.y, box.width, box.height].map(Math.round);
 }), selectors);
 const inside = async (page: Page, selector: string) => {
-  const box = (await page.locator(selector).boundingBox())!;
+  const [[x, y, wide, high]] = await boxes(page, [selector]);
   const { width, height } = page.viewportSize()!;
-  expect(box.x, selector).toBeGreaterThanOrEqual(0);
-  expect(box.x + box.width, selector).toBeLessThanOrEqual(width);
-  expect(box.y, selector).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height, selector).toBeLessThanOrEqual(height);
+  expect(wide, selector).toBeGreaterThan(0);
+  expect(x, selector).toBeGreaterThanOrEqual(0);
+  expect(x + wide, selector).toBeLessThanOrEqual(width);
+  expect(y, selector).toBeGreaterThanOrEqual(0);
+  expect(y + high, selector).toBeLessThanOrEqual(height);
 };
 
 test.beforeAll(async ({ browser }) => {
