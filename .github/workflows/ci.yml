@@ -90,7 +90,9 @@ jobs:
         with:
           cache: test-homes
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: make test-homes HOMES=${{ matrix.half }}
+      - run: make test-homes
+        env:
+          HOMES: ${{ matrix.half }}
 
   build:
     needs: [changes]
