@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
+	"github.com/18cygnus/hostwatch/internal/netguard"
 	"github.com/18cygnus/hostwatch/internal/secrets"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
 	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
@@ -43,9 +44,10 @@ const morning = "the quiet hours digest"
 var retryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute, 30 * time.Minute}
 
 type Outbox struct {
-	Beat  func()
-	Blind func() (failing int)
-	Reach func(target string) (held bool, again time.Duration)
+	Beat    func()
+	Blind   func() (failing int)
+	Reach   func(target string) (held bool, again time.Duration)
+	Unnamed func(target string) bool
 
 	db      *sqlitex.DB
 	key     secrets.Key
@@ -86,6 +88,7 @@ type lane struct {
 	nudged     bool
 	rush       bool
 	tested     int64
+	unnamed    map[string]bool
 }
 
 type slot struct {
@@ -134,7 +137,8 @@ type incidentChanged struct {
 }
 
 func NewOutbox(db *sqlitex.DB, key secrets.Key, client Client, publish func(string, any), c clock.Clock, log *slog.Logger) *Outbox {
-	return &Outbox{Beat: func() {}, Blind: func() int { return maxRows }, Reach: func(string) (bool, time.Duration) { return false, 0 }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
+	return &Outbox{Beat: func() {}, Blind: func() int { return maxRows }, Reach: func(string) (bool, time.Duration) { return false, 0 },
+		Unnamed: func(string) bool { return false }, db: db, key: key, client: client, publish: publish, clock: c, log: log,
 		wake: make(chan struct{}, 1), done: make(chan *delivery), lanes: map[string]*lane{}}
 }
 
@@ -169,7 +173,7 @@ func (o *Outbox) Run(ctx context.Context, timers clock.Timers) {
 
 func (o *Outbox) lane(channelID string) *lane {
 	if o.lanes[channelID] == nil {
-		o.lanes[channelID] = &lane{grouped: map[slot]time.Duration{}}
+		o.lanes[channelID] = &lane{grouped: map[slot]time.Duration{}, unnamed: map[string]bool{}}
 	}
 	return o.lanes[channelID]
 }
@@ -379,6 +383,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		_, to := config.Destination()
 		held, again := o.Reach(to)
 		if held {
+			if o.Unnamed(to) {
+				o.sayUnnamed(ctx, l, channel, to, live, state, elapsed)
+			}
 			return
 		}
 		if again > l.answered {
@@ -468,6 +475,34 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		note = hubMayBeDown
 	}
 	o.send(ctx, l, channel, config, !natural(head), note, batch, state, elapsed)
+}
+
+func (o *Outbox) sayUnnamed(ctx context.Context, l *lane, channel storeconfig.Channel, to string, waiting []storemetrics.Queued,
+	state queue, elapsed time.Duration) {
+	where, now := netguard.HostOf(to), o.clock.Now()
+	if channel.Type == "webhook" {
+		where = "its address"
+	}
+	for _, q := range waiting {
+		subject, known := state.subjects[q.IncidentID]
+		if !known || l.unnamed[q.IncidentID] || q.NextAttemptAt > now.Unix() && o.armed[attempt{q.ID, q.NextAttemptAt, q.Attempts}].over > elapsed {
+			continue
+		}
+		event := storeconfig.DeliveryEvent{IncidentID: q.IncidentID, ChannelID: channel.ID, Type: "note", At: now,
+			Text: nouns[Event(q.Kind)] + " to " + channel.Name + " waits for the DNS of " + where}
+		added := false
+		if err := o.db.Hostwatch.Writer.Do(ctx, func(tx *sqlitex.Tx) (err error) {
+			added, err = storeconfig.AddWaitingEvent(ctx, tx, event)
+			return err
+		}); err != nil {
+			o.troubled("waiting notification not recorded", err)
+			return
+		}
+		l.unnamed[q.IncidentID] = true
+		if added {
+			o.publish("incident.changed", incidentChanged{q.IncidentID, "updated", subject.Status, subject.Severity, subject.HostID, subject.CheckID})
+		}
+	}
 }
 
 func unsent(q storemetrics.Queued, why string) fate {

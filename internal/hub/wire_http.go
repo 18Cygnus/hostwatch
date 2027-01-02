@@ -62,7 +62,7 @@ func wireHTTP(ctx context.Context, db *sqlitex.DB, o Options) (http.Handler, err
 	if err != nil {
 		return nil, err
 	}
-	outbox.Blind, outbox.Reach = internet.Blind, internet.Reach
+	outbox.Blind, outbox.Reach, outbox.Unnamed = internet.Blind, internet.Reach, internet.Unnamed
 	dispatcher := dispatch.New(db, o.Clock, alert.Silencer{}, outbox.Wake, publish, o.Log)
 	outbox.Beat, dispatcher.Beat = life.beat(senderBeat), life.beat(dispatcherBeat)
 	engine := wireAlert(ctx, db, stream, service, internet.Silent, dispatcher.Wake, life.beat(engineBeat), o)

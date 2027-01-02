@@ -410,6 +410,12 @@ func (u *Uplink) Reach(target string) (held bool, again time.Duration) {
 	return u.looked[host].lost || u.asks[host] && u.down, u.turned[host]
 }
 
+func (u *Uplink) Unnamed(target string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.looked[netguard.HostOf(target)].lost && !u.down
+}
+
 func (u *Uplink) Outside(target string) bool {
 	host := netguard.HostOf(target)
 	if ip, err := netip.ParseAddr(host); err == nil {

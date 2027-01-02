@@ -148,6 +148,15 @@ func AddDeliveryEvent(ctx context.Context, tx *sqlitex.Tx, e DeliveryEvent) erro
 	return err
 }
 
+func AddWaitingEvent(ctx context.Context, tx *sqlitex.Tx, e DeliveryEvent) (bool, error) {
+	var said bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM incident_events WHERE incident_id = ? AND channel_id = ?
+		AND type = 'note' AND text GLOB '* waits for the DNS of *')`, e.IncidentID, e.ChannelID).Scan(&said); err != nil || said {
+		return false, err
+	}
+	return true, AddDeliveryEvent(ctx, tx, e)
+}
+
 func CountNotification(ctx context.Context, tx *sqlitex.Tx, incidentID string, now int64) error {
 	_, err := tx.ExecContext(ctx, `UPDATE incidents SET notify_count = notify_count + 1, last_notified_at = ?2,
 		next_repeat_at = (SELECT ?2 + max(remind_every_seconds, ?3) FROM alert_rules
