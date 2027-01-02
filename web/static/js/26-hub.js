@@ -91,5 +91,10 @@ function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
   return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed,
-    connect: handlers => createStream({fetch: client.fetch, onUnauthenticated: client.expire, ...handlers})});
+    connect: handlers => {
+      const options = {fetch: client.fetch, onUnauthenticated: client.expire, ...handlers};
+      if (typeof SharedWorker !== 'function') return createStream(options);
+      const stream = createSharedStream(STREAM_WORKER, options, () => client.me().catch(error => { if (error.status === 401) throw error; }).then(() => setTimeout(() => stream.open(), 1000), () => {}));
+      return stream;
+    }});
 }
