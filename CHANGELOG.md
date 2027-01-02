@@ -2,24 +2,49 @@
 
 ## Unreleased
 
-- **This update changes the database, so going back needs the backup from before it.** 0.1.1 and older refuse to start on the new database. The hub makes that backup itself, unless you switched the backup before updates off: [going back](docs/deploy/hub.md#going-back-to-an-older-version).
-- **A calendar for a one-off maintenance window.** **Starts and ends** is one button with both days in words, such as "Wed 30 Dec". It opens two months side by side, one on a touch screen, with weeks that start on Monday: press the start day, then the end day, set the times, and **Done**. Moving the start keeps the length until you press an end day, which then stays, and an end time earlier than the start falls on the next day. Days that have passed are by the clock and time zone of the hub, a press outside keeps what you picked, and Esc closes the calendar without changing anything. It replaces the date fields of the browser.
-- **Time wheels in that calendar**, as on an iPhone, for a finger and for a mouse. Press the time of **Starts** or **Ends** and turn the hour or the minute: fling it, catch it, scroll over it, or use the arrow keys. **Ends** turns along with **Starts**, so the length stays. To type instead, tap the time once more on a touch screen, or just type with a mouse and keyboard. Press a date to go back to the days. With reduced motion a wheel follows your finger and does not glide.
-- **The red "Wake alerts cannot be delivered" banner goes away** when the message that failed is no longer wanted: you pressed **Acknowledge**, switched off the alerts of the disk, or switched off the rule. It stays while another message waits or was lost, and after a failed **Send test**. The **Channels** tab still shows the failed attempt.
-- **An incident says when its message waits for the DNS**, once for each channel: "Alert to phone waits for the DNS of ntfy.sh". The usual "Alert sent to phone" follows when it goes out.
-- **Checking who built a release in a script:** [the guide](docs/deploy/agent.md#check-who-built-a-release) and the README now say that exit status 0 means the file is good, and that nothing is printed when the output is not a terminal.
-- **On a phone**, the six sections of **Settings** all fit on a screen 360 px wide or more instead of running off the side, and on a phone on its side the menu at the left shows that it goes on below the screen. On **Backups**, typing while **Save** works no longer offers a second Save.
-- **An open page uses less of your device's processor.** A rule of the style sheet made the browser style the whole page again each time a number changed.
-- **Turn off the alerts of one disk.** The **Disk** card of a server has a bell that lists its disks with a switch each. A disk that is off is watched by no disk rule, loses its amber and is not counted as the fullest disk, and stays off when it is unplugged and mounted there again. Its numbers and history are still kept. Open alerts of the disk close at once with no recovery message, and their timeline says who switched it off. The rule page names what is not watched.
-- **A rule switched off no longer shows up in the quiet hours summary.** An alert that waited for the morning and was closed because its rule was switched off is left out.
-- **Acknowledge before the first message, and it is not sent.** This holds while the message waits half a minute so that alerts of one server arrive together, waits to be tried again on a channel that failed, or is held by a mute, maintenance or quiet hours; the timeline of the incident says so. A message already on its way can still arrive, and a channel that got the alert still hears that it recovered. In the quiet hours digest, an acknowledged alert is marked **Acknowledged** and counted on its own in the title, after the ones that still need attention, and no digest is sent when everything in it is acknowledged, unless the hub was cut off meanwhile. A JSON webhook has `acknowledged` for it.
-- **A hub that keeps stalling or restarting no longer looks healthy.** Every time the hub starts, or its machine stalls for more than 30 seconds, an alert that was about to open has to wait from the start again. A hub to which that happened every 5 minutes or so could therefore never report a server that was down, and still called the heartbeat service. From the third time in a row it now holds the heartbeat back, until it has run without a stall or a restart for as long as its slowest alert needs, from 5 up to 7 minutes. One restart, such as an update, or one stall holds nothing back.
-- **A hub that stalls or restarts often can still miss an alert that needs more than 7 minutes** while it keeps calling the heartbeat service, if that happens every 7 to 10 minutes or so: the default "Uptime check failing" rule on a check that runs every 5 minutes needs up to 10 minutes 15 seconds, a "Host offline" rule of 4 minutes with an agent that reports every 60 seconds needs 8 minutes, and a rule set to 10 minutes needs more than that.
-- **The hub says that it keeps stalling or restarting:** a banner, also without a heartbeat URL, and a line in the log for each stall. The banner of a held heartbeat gives the wait as 5 to 7 minutes.
-- An outage of the internet is recognised as well when everything the hub knows outside your network, such as your sites, your channel and your heartbeat, has a name under one domain. Before, the hub could say too early that a cut line was back and lose an alert, or report a healthy site when its rule alerts on the first failure. This ends a known limit of 0.1.0. When only the DNS fails, such a hub still reports your sites: it cannot tell its own DNS from yours.
-- **When only the DNS of the hub fails**, everything that needs no names goes on: a server that stops reporting and a check of an IP address alert as always. Checks of a name outside your network wait until names can be looked up again, and so does a message to a channel whose name cannot be looked up, without using up a retry. The page, the event list and the message afterwards say that the hub cannot look up names, no longer that it has no internet. The hub also asks the DNS far less while it is out, so that a resolver with a limit does not shut it out. See **When the hub cannot look up names** in the hub guide.
-- **With a single server outside**, a cut line is now told from a dead server by the DNS that fails with it, when your names are in two domains or more. When that server dies while only the DNS is out, its alert comes after the DNS is back.
 - **On a slow disk, such as the SD card of a Raspberry Pi, reports no longer wait for the hub to tidy its metrics database.** Every 2,000 pages the hub copies its write log into `metrics.db`, and every report, check and alert waited behind that: 1 to 2 seconds on a slow card, up to every 40 seconds with 100 servers. The copying now runs beside the writes. They wait only once the log has reached 32 MB, and then only for its last few pages. Only a log of 64 MB holds them until it is copied. Nothing else changes: a report is still answered only after it is stored, and a hub that is killed while it copies loses none of them. `metrics.db-wal` can now grow to about 64 MB, from about 8 MB. An SSD is still the better disk: when a card stops answering for seconds, everything waits for it.
+
+## 0.1.2
+
+**Update your hub:** with 0.1.1 and older you may not hear that a server is down.
+
+- **When the DNS of the hub fails,** it can take that for a cut internet line and hold back alerts about everything outside your network. Now servers and checks of IP addresses alert as always, and messages wait for their channel's name instead of running out of retries.
+- **A hub that keeps freezing or restarting** never finishes the wait of an alert, and still looks healthy to your heartbeat service. Now it stops calling that service.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#set-up-your-backup)
+
+### The database changes: how to go back
+
+0.1.1 and older do not start on the new database, and cannot restore a backup made after the update. Right before the update the hub makes a backup itself, unless you switched that off: then [copy the folders](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#backing-up-by-hand) first. To go back, install the old version and restore that backup: [Going back](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#going-back-to-an-older-version). The graphs stay, but you lose what you changed since the update. Reload open pages and sign in again, and make new API tokens. For the first 10 minutes no server is reported offline.
+
+### New
+
+- **A bell on the Disk card** turns off the alerts of one disk, such as one that is full on purpose. Its open alerts close at once, with no recovery message.
+- **A calendar and time wheels** for a one-off maintenance window.
+
+### Behaves differently
+
+- **Acknowledge before the first message, and it is not sent** to any channel, unless it is already on its way. The summary after quiet hours marks acknowledged alerts, and is skipped when there is nothing else to say. A JSON webhook has `acknowledged`.
+- **From the third stall or restart in a row,** the hub holds the heartbeat until it has run 5 to 7 minutes without another, and shows a banner. One update holds nothing back.
+- **While names cannot be looked up,** checks of names wait, and so do messages to a channel whose name fails, without using up a retry. The hub says that the DNS is out, not the internet, and asks it far less.
+
+### Also
+
+- A cut line is recognised when all your names are under one domain, and better when you have one server outside.
+- The "Wake alerts cannot be delivered" banner goes away once the failed message is no longer wanted.
+- A rule switched off no longer shows up in the quiet hours summary.
+- Settings fits on a phone, and an open page uses less processor.
+
+### Coming from 0.1.1
+
+Update the hub; the agents can follow later, only their version number changed. Coming from older than 0.1.1, read the notes of [0.1.1](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.1) and [0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) too.
+
+### Known limits
+
+- A hub that stalls or restarts every 7 to 10 minutes or so can keep calling the heartbeat service and still miss an alert that needs longer than 7 minutes. Give that service a grace time of 10 minutes.
+- When every name the hub knows is under one domain and only the DNS fails, it still reports your sites.
+- With one server outside, if it dies while only the DNS is out, its alert comes after the DNS is back.
+- The other [limits of 0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) still apply.
 
 ## 0.1.1
 
