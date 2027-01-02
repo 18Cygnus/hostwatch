@@ -2,7 +2,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use rune::{Color, El, LoopSpec, col, el, row};
 
-use super::card::card;
+use super::card::{card, panel};
 use crate::theme::Theme;
 
 const SWEEP: f64 = 1.3;
@@ -46,10 +46,7 @@ pub fn skeleton_strip(t: &Theme, cells: usize) -> El {
             cell.border_sides([0.0, 0.0, 0.0, 1.0], t.line)
         }
     };
-    waiting(
-        t.card(row().radius(14.0).fill(t.panel))
-            .children((0..cells).map(cell)),
-    )
+    waiting(panel(t).child(row().children((0..cells).map(cell))))
 }
 
 pub fn skeleton_table(t: &Theme, rows: usize, widths: &[f32]) -> El {
@@ -64,10 +61,7 @@ pub fn skeleton_table(t: &Theme, rows: usize, widths: &[f32]) -> El {
             line.border_sides([1.0, 0.0, 0.0, 0.0], t.line)
         }
     };
-    waiting(
-        t.card(col().radius(12.0).fill(t.panel))
-            .children((0..rows).map(line)),
-    )
+    waiting(panel(t).radius(12.0).children((0..rows).map(line)))
 }
 
 pub fn skeleton_card(t: &Theme, height: f32) -> El {

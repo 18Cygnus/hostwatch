@@ -3,7 +3,7 @@ use rune_headless as headless;
 
 use super::DIMMED;
 use crate::motion::HOVER;
-use crate::text::{self, control, say};
+use crate::text::{self, say};
 use crate::theme::{Theme, cover};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,7 +43,7 @@ pub fn button(t: &Theme, label: impl Into<String>) -> Button<'_> {
         can: Can::Press,
         height: 34.0,
         padding: 14.0,
-        font: control(text::BODY_MEDIUM),
+        font: text::BODY_MEDIUM,
     }
 }
 
@@ -71,7 +71,7 @@ impl Button<'_> {
     pub fn compact(mut self) -> Self {
         self.height = 26.0;
         self.padding = 10.0;
-        self.font = control(text::SMALL_MEDIUM);
+        self.font = text::SMALL_MEDIUM;
         self
     }
 

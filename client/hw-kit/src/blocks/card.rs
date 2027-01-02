@@ -1,15 +1,19 @@
-use rune::{El, col, row};
+use rune::{El, col, el, row};
 
 use crate::icons::{Severity, severity};
-use crate::text::{self, caps, mono, prose, say};
-use crate::theme::Theme;
+use crate::text::{self, caps, prose, say};
+use crate::theme::{Theme, lift};
 
 pub fn card(t: &Theme) -> El {
-    t.card(col().padding(16.0).radius(14.0).fill(t.panel))
+    panel(t).padding(16.0)
+}
+
+pub(super) fn panel(t: &Theme) -> El {
+    lift(col().radius(14.0).fill(t.panel), t.card_shadows())
 }
 
 pub fn raised(t: &Theme) -> El {
-    t.raised(col().radius(14.0).fill(t.bg))
+    lift(col().radius(14.0).fill(t.bg), t.raised_shadows())
 }
 
 pub struct Stat {
@@ -31,14 +35,14 @@ pub fn number_strip(t: &Theme, stats: impl IntoIterator<Item = Stat>) -> El {
             .items_center()
             .gap(6.0)
             .h(14.0)
-            .children(marked.then(|| severity(t, stat.severity, 12.0)))
+            .children(marked.then(|| severity(t, stat.severity, 12.0, "")))
             .child(caps(stat.label, text::CAPS, t.faint).nowrap());
         let mut value = row()
             .items_baseline()
             .gap(5.0)
             .child(say(stat.value, text::STAT, ink).nowrap());
         if !stat.unit.is_empty() {
-            value = value.child(say(stat.unit, unit_font(), t.faint).nowrap());
+            value = value.child(say(stat.unit, text::SMALL_MEDIUM, t.faint).nowrap());
         }
         let cell = col()
             .grow(1.0)
@@ -57,10 +61,6 @@ pub fn number_strip(t: &Theme, stats: impl IntoIterator<Item = Stat>) -> El {
         }
     });
     raised(t).child(row().children(cells))
-}
-
-const fn unit_font() -> rune::TextStyle {
-    text::SMALL_MEDIUM.tracking(0.0)
 }
 
 pub struct Reading {
@@ -85,22 +85,27 @@ pub fn reading_card(t: &Theme, reading: Reading) -> El {
         .child(say(reading.value, text::READING, ink).nowrap());
     let value = match reading.unit {
         "" => value,
-        "%" => {
-            let percent = mono(text::READING.tracking(0.0));
-            let percent = rune::TextStyle {
-                size: 26.0,
-                ..percent
-            };
-            value.child(say("%", percent, ink).ml(1.0))
-        }
-        unit => value.child(
-            say(unit, text::BODY_MEDIUM.tracking(0.0), t.faint)
-                .nowrap()
-                .ml(6.0),
-        ),
+        "%" => value.child(say("%", text::PERCENT, ink).ml(1.0)),
+        unit => value.child(say(unit, text::BODY_MEDIUM, t.faint).nowrap().ml(6.0)),
     };
     card(t)
         .child(caps(reading.label, text::CAPS.lh(15.0), t.faint).nowrap())
         .child(value)
         .child(prose(reading.hint, text::HINT, quiet))
+}
+
+pub fn meter(t: &Theme, says: &str, percent: f64, mark: Severity) -> El {
+    let share = percent.clamp(0.0, 100.0) as f32 / 100.0;
+    let ink = match mark {
+        Severity::Ok => t.faint,
+        _ => mark.color(t),
+    };
+    row()
+        .size(44.0, 3.0)
+        .radius(2.0)
+        .fill(t.raise)
+        .role("meter")
+        .label(says)
+        .range_value(percent, 0.0, 100.0)
+        .child(el().w_frac(share).h_full().radius(2.0).fill(ink))
 }

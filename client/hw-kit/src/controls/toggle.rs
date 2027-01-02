@@ -5,7 +5,7 @@ use super::DIMMED;
 use super::button::{pressable, veil};
 use crate::icons;
 use crate::motion::{HOVER, KNOB, TRACK};
-use crate::text::{self, control, num, prose, say};
+use crate::text::{self, num, prose, say};
 use crate::theme::{Theme, drop};
 
 #[must_use]
@@ -192,10 +192,10 @@ impl Chip<'_> {
         } else {
             (Color::TRANSPARENT, t.line_2, t.muted, t.faint)
         };
-        let word = say(&*self.label, control(text::SMALL_MEDIUM), ink).nowrap();
+        let word = say(&*self.label, text::SMALL_MEDIUM, ink).nowrap();
         let count = self
             .count
-            .map(|n| say(n.to_string(), control(num(text::META_MEDIUM)), quiet));
+            .map(|n| say(n.to_string(), num(text::META_MEDIUM), quiet));
         let mut body = pressable(row(), fill, t.press)
             .items_center()
             .gap(6.0)

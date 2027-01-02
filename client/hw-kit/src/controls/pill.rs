@@ -3,7 +3,7 @@ use rune_headless::Toggle;
 
 use super::button::{pressable, veil};
 use crate::motion::{PILL, PILL_INK};
-use crate::text::{self, control, num, say};
+use crate::text::{self, num, say};
 use crate::theme::Theme;
 
 pub struct Choice {
@@ -92,8 +92,8 @@ pub fn tabs<'a, C: Into<Choice>>(
     }
 }
 
-const LABEL: TextStyle = control(text::CONTROL_MEDIUM);
-const COUNT: TextStyle = control(num(text::META_MEDIUM));
+const LABEL: TextStyle = text::CONTROL_MEDIUM;
+const COUNT: TextStyle = num(text::META_MEDIUM);
 
 impl Pill<'_> {
     pub fn label(mut self, label: impl Into<String>) -> Self {

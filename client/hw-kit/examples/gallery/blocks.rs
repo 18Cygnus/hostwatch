@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use hw_kit::blocks::{
-    Column, Reading, Row, Stat, Tone, banner, card, copy_box, empty, group_head, list_row,
+    Column, Reading, Row, Stat, Tone, banner, card, copy_box, empty, group_head, list_row, meter,
     name_button, notice, number_strip, page_head, raised, reading_card, section_head,
     skeleton_card, skeleton_strip, skeleton_table, table,
 };
@@ -98,7 +98,7 @@ pub fn hosts(s: &Gallery, t: &Theme) -> El {
         |_, t, at| {
             let name = host_name(at);
             let mark = if at % 4 == 1 {
-                severity(t, Severity::Warn, 14.0)
+                severity(t, Severity::Warn, 14.0, "Warning")
             } else {
                 row().size(14.0, 14.0)
             };
@@ -124,7 +124,7 @@ pub fn hosts(s: &Gallery, t: &Theme) -> El {
                 number(format!("{}%", at * 11 % 80 + 12)),
                 number(format!("{} Mb/s", at * 5 % 40)),
                 say("3 s ago", text::SMALL, t.muted),
-                row(),
+                meter(t, "Disk", (at * 7 % 90 + 3) as f64, Severity::Ok),
             ];
             Row::Cells { name, cells }
         },
@@ -150,7 +150,7 @@ pub fn lists(s: &Gallery, t: &Theme) -> El {
     let rule = row()
         .items_center()
         .gap(14.0)
-        .child(severity(t, Severity::Crit, 14.0))
+        .child(severity(t, Severity::Crit, 14.0, "Down"))
         .child(
             words(
                 name_button(t, "Host offline", "rule:offline", nothing),

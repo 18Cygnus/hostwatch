@@ -1,5 +1,6 @@
 use rune::{Align, Color, El, Icon, IntoPressHandler, LiveRegion, Span, col, icon, row};
 
+use super::card::panel;
 use crate::controls::button;
 use crate::icons::{Severity, severity};
 use crate::text::{self, prose, say};
@@ -20,7 +21,9 @@ pub fn empty(
     action: Option<El>,
 ) -> El {
     let tile = drawing.map(|drawing| {
-        t.card(row().center().size(48.0, 48.0).radius(14.0).fill(t.panel))
+        panel(t)
+            .center()
+            .size(48.0, 48.0)
             .mb(16.0)
             .child(icon(drawing, 22.0).color(t.accent))
     });
@@ -131,7 +134,18 @@ impl Banner<'_> {
             .py(8.0)
             .fill(fill)
             .border_sides([1.0, 0.0, 0.0, 0.0], edge)
-            .children(mark.map(|mark| severity(t, mark, 14.0)))
+            .children(mark.map(|mark| {
+                severity(
+                    t,
+                    mark,
+                    14.0,
+                    if mark == Severity::Crit {
+                        "Down"
+                    } else {
+                        "Warning"
+                    },
+                )
+            }))
             .child(
                 prose(words, text::CONTROL, t.body)
                     .spans(vec![span])

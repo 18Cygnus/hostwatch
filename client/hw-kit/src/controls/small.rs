@@ -1,6 +1,6 @@
 use rune::{El, HelpLook, Side, el, row};
 
-use crate::text::{self, num, say};
+use crate::text::{self, control, flowing, num, say};
 use crate::theme::{Mode, Theme};
 
 pub fn badge(t: &Theme, count: usize) -> El {
@@ -11,7 +11,11 @@ pub fn badge(t: &Theme, count: usize) -> El {
         .px(6.0)
         .radius(9.0)
         .fill(t.crit_soft)
-        .child(say(count.to_string(), num(text::TINY_STRONG), t.crit_ink))
+        .child(say(
+            count.to_string(),
+            control(num(text::TINY_STRONG)),
+            t.crit_ink,
+        ))
 }
 
 pub fn tag(t: &Theme, word: impl Into<String>) -> El {
@@ -47,7 +51,7 @@ pub fn tooltip(t: &Theme) -> HelpLook {
         .ring(0.0, t.text)
         .radius(8.0)
         .padding(9.0, 6.0)
-        .font(text::SMALL_MEDIUM.lh(12.0 * 1.3))
+        .font(flowing(text::SMALL_MEDIUM).lh(12.0 * 1.3))
         .gap(8.0)
         .delay(0.5)
         .skip_delay(0.4)
