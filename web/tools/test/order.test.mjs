@@ -29,7 +29,7 @@ function hubOf(dice, slowest) {
     const page = (items) => ({ items, next_cursor: null });
     if (url === '/hub/status') return { version: '1', now: new Date().toISOString(), mark: hub.marks.hub };
     if (url === '/hub/settings') return { mark: hub.marks.settings };
-    if (url.startsWith('/hosts')) return page([...hub.hosts].map(([id, status]) => ({ id, status, presence: { state: 'online' } })));
+    if (url.startsWith('/hosts')) return page([...hub.hosts].map(([id, status]) => ({ id, status, group: { id: 'grp_1', name: 'Production' }, presence: { state: 'online' } })));
     if (url.startsWith('/events')) return page(hub.events.slice(-6).map((id) => ({ id })));
     if (url === '/incidents/summary') return { open: hub.open, ack: 0 };
     if (url.startsWith('/incidents')) return page(Array.from({ length: hub.open }, (_, id) => ({ id })));
