@@ -92,7 +92,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
 +:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}:is(.m-body,.m-scroll)>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
-+@media (max-width:640px){.set-nav.seg{display:flex;flex-wrap:wrap;row-gap:4px}.set-nav.seg button{flex:1 0 30%;justify-content:center;text-align:center}}
++@media (min-width:360px) and (max-width:640px){.set-nav.seg{display:flex}.set-nav.seg button{flex:1 0 auto;padding:0 4px}}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 ```diff css/app.css
@@ -988,4 +988,4 @@ The Disk card of a server gains a bell that lists its disks with a switch each, 
 
 ## Small screens and the cost of a change (ARY-129)
 
-On a phone the Settings sections wrap to two rows instead of running off the side. A rail that has more below the screen, as on a phone on its side, fades out over a small arrow until it is scrolled to the end. The public pages are told apart by `body[data-gate]`, set by the script, instead of two `body:has()` rules that made the browser style the page again on each change. IDs: FR-UI-01, FR-SETUP-03.
+On a phone 360 px wide or more the six Settings sections sit closer together, so none runs off the side; a narrower one scrolls the row as before (ARY-137). A rail that has more below the screen, as on a phone on its side, fades out over a small arrow until it is scrolled to the end. The public pages are told apart by `body[data-gate]`, set by the script, instead of two `body:has()` rules that made the browser style the page again on each change. IDs: FR-UI-01, FR-SETUP-03.
