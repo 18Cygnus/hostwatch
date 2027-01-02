@@ -4,14 +4,14 @@
 
 **Update your hub:** with 0.1.1 and older you may not hear that a server is down.
 
-- **When the DNS of the hub fails,** it takes that for a cut internet line and holds back alerts about everything outside your network. Now servers and checks of IP addresses alert as always, and messages wait for their channel's name instead of running out of retries.
+- **When the DNS of the hub fails,** it can take that for a cut internet line and hold back alerts about everything outside your network. Now servers and checks of IP addresses alert as always, and messages wait for their channel's name instead of running out of retries.
 - **A hub that keeps freezing or restarting** never finishes the wait of an alert, and still looks healthy to your heartbeat service. Now it stops calling that service.
 
 [Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/README.md#set-up-your-backup)
 
 ### The database changes: how to go back
 
-0.1.1 and older do not start on the new database, and cannot restore a backup made after the update. Right before the update the hub makes a backup itself, unless you switched that off: then [copy the folders](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#backing-up-by-hand) first. To go back, install the old version and restore that backup: [Going back](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#going-back-to-an-older-version). The graphs stay, but you lose what you changed since the update, everyone signs in again and API tokens are made anew.
+0.1.1 and older do not start on the new database, and cannot restore a backup made after the update. Right before the update the hub makes a backup itself, unless you switched that off: then [copy the folders](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#backing-up-by-hand) first. To go back, install the old version and restore that backup: [Going back](https://github.com/18Cygnus/hostwatch/blob/v0.1.2/docs/deploy/hub.md#going-back-to-an-older-version). The graphs stay, but you lose what you changed since the update. Reload open pages and sign in again, and make new API tokens. For the first 10 minutes no server is reported offline.
 
 ### New
 
