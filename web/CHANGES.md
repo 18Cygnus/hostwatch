@@ -743,6 +743,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.nav-i[aria-current=page]{box-shadow:0 1px 2px rgba(0,0,0,.18),0 3px 8px -5px color-mix(in srgb,var(--accent) 55%,transparent)}
 +
 +.mw-range.msel-btn{height:auto;min-height:36px;padding-block:6px}.mw-range .msel-v{display:flex;flex-wrap:wrap;column-gap:.3em;white-space:normal}.mw-range .msel-v span{white-space:nowrap}
++.mw-range.msel-btn[data-under]{box-shadow:inset 0 0 0 1px var(--line-2)}
 +.m-note b{font-weight:500;color:var(--text)}.m-note.bad{color:var(--crit-ink)}
 +.cal-layer{position:absolute;inset:0;z-index:2}
 +.cal-pop{position:absolute;width:512px;max-width:calc(100% - 4px);max-height:calc(100% - 16px);overflow:auto;overscroll-behavior:contain;padding:12px;border-radius:12px;background:var(--panel);box-shadow:var(--pop-shadow),0 0 0 1px var(--line-2);transform-origin:top left}
@@ -751,7 +752,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.cal-end{display:grid;grid-template-columns:minmax(0,1fr) 66px;align-items:center;border-radius:9px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--line-2)}
 +.cal-end[data-on]{box-shadow:inset 0 0 0 1px var(--accent)}
 +.cal-end button{height:44px;padding:0 11px;border-radius:9px;line-height:16px}.cal-end small{display:block;font-size:11px;color:var(--faint)}.cal-end b{display:block;font-weight:500;white-space:nowrap}
-+.cal-end input{width:100%;min-width:0;height:44px;border:0;background:none;text-align:center;border-radius:9px;font-size:13px;font-weight:500}.cal-end input[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}
++.cal-end input{width:100%;min-width:0;height:44px;border:0;background:none;text-align:center;border-radius:9px;font-size:13px;font-weight:500}.cal-end input[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--crit)}.cal-end input[data-open]{color:var(--accent)}.cal-end input:focus-visible{outline-offset:-2px}
 +.cal-h{display:flex;align-items:center;height:32px;padding-left:4px}.cal-h b{flex:1;font-size:13px;font-weight:600;letter-spacing:-.01em}
 +.cal-nav{display:grid;place-items:center;width:32px;height:28px;border-radius:8px;color:var(--body)}.cal-nav svg{width:14px;height:14px}.cal-nav[aria-disabled=true]{color:color-mix(in srgb,var(--faint) 45%,transparent);cursor:default}
 +.cal-grid{width:100%;border-collapse:collapse;table-layout:fixed}
@@ -776,6 +777,25 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@media (pointer:coarse),(max-width:600px){.cal-months{grid-template-columns:minmax(0,1fr)}}
 +@media (max-width:600px){.cal-pop{padding:10px}.cal-end{grid-template-columns:minmax(0,1fr) 62px}.cal-end button{padding:0 0 0 10px}}
 +@media (max-width:340px){.cal-pop{padding:4px}}
++.cal-face{display:grid}.cal-face>*{grid-area:1/1;min-width:0;transition:opacity 150ms ease-out 50ms}
++.cal-face>[inert]{opacity:0;visibility:hidden;transition:opacity 80ms ease-out,visibility 0s 80ms}.cal-layer.kb .cal-face>*{transition:none}
++.cal-pop[data-panel=time] .cal-long:not(.bad){color:var(--text);font-weight:500}
++.wheels{--p:32px;--r:calc(var(--p)*3.18);--f:19px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:center}
++.wheel-pair{position:relative;display:grid;grid-template-columns:1fr 10px 1fr;height:248px;padding:0 14px;overflow:hidden;border-radius:10px;touch-action:none}
++.wheel-pair::before,.wheel-pair::after{content:"";position:absolute;z-index:2;left:0;right:0;height:calc(50% - var(--p)/2);pointer-events:none;--fade:var(--panel) 6%,color-mix(in srgb,var(--panel) 82%,transparent) 34%,color-mix(in srgb,var(--panel) 42%,transparent) 72%,color-mix(in srgb,var(--panel) 28%,transparent)}
++.wheel-pair::before{top:0;background:linear-gradient(var(--fade))}.wheel-pair::after{bottom:0;background:linear-gradient(0deg,var(--fade))}
++.wheel-band{position:absolute;z-index:3;left:0;right:0;top:calc(50% - var(--p)/2);height:var(--p);border-radius:9px;background:color-mix(in srgb,var(--text) 7%,var(--panel));pointer-events:none}
++.wheel-pair>i{position:relative;z-index:4;align-self:center;margin-top:-3px;font-style:normal;font-size:var(--f);font-weight:500;line-height:var(--p);text-align:center}
++.wheel{position:relative;cursor:grab;border-radius:9px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.wheel:active{cursor:grabbing}.wheel:focus-visible{outline:none}.cal-layer.keys .wheel:focus-visible::after{content:"";position:absolute;inset:0;z-index:5;border-radius:9px;outline:2px solid var(--accent);outline-offset:-2px;pointer-events:none}
++.wheel-far,.wheel-on{position:absolute;inset:0;perspective:900px;pointer-events:none}.wheel-far{z-index:1;color:var(--body)}.wheel-on{z-index:4;inset:calc(50% - var(--p)/2) 0;height:var(--p);overflow:hidden;color:var(--text)}
++.wheel-drum{position:absolute;top:50%;left:0;right:0;height:0;transform-style:preserve-3d;transform-origin:50% 50% calc(var(--r)*-1);will-change:transform}
++.wheel-drum b{position:absolute;left:0;right:0;top:calc(var(--p)/-2);height:var(--p);padding-right:20px;font:500 var(--f)/var(--p) 'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:-.01em;text-align:right;transform-origin:50% 50% calc(var(--r)*-1);backface-visibility:hidden;-webkit-backface-visibility:hidden}
++.wheel-on b{font-size:calc(var(--f) + 1px)}i+.wheel b{padding:0 0 0 20px;text-align:left}
++.wheel-hint{display:none;grid-column:1/-1;padding-top:2px;font-size:12.5px;line-height:18px;text-align:center;color:var(--muted)}
++@media (pointer:coarse),(max-width:600px){.wheels{--p:44px;--f:23px;align-content:start}.wheel-pair{height:288px;padding:0 6px}.wheel-drum b,i+.wheel b{padding:0;text-align:center}}
++@media (pointer:coarse){.wheel-hint{display:block}}
++@media (max-height:480px){.cal-pop[data-panel=time] .cal-months{display:none}.wheel-pair{height:calc(var(--p)*3)}}
++.modal-scrim[data-kb] .cal-pop[data-panel=time] .cal-months{display:none}.modal-scrim[data-kb] .wheel-pair{height:calc(var(--p)*3)}
 ```
 ARY-91, S2: the grey hint of the password field is not shown while that field shows its error, which says the same. IDs: FR-SETUP-03, FR-USER-02.
 
@@ -973,6 +993,12 @@ The page reads the hub (`js/29-uptime-hub.js`); the demo keeps the prototype's s
 ## Big charts for a finger (ARY-145)
 
 The server, incident and check charts share `js/40-chart-touch.js`. On a touch screen a hold, or a sideways drag, puts a crosshair on the nearest point; it stays after the finger lifts and a tap outside takes it away. A pinch zooms time, a sideways drag pans a zoomed chart, two taps or **Reset** show the whole range. The values are read in the legend above the chart and the time on the axis, never under the finger. On a narrow touch screen Create alert sits beside the title, so the values keep a row of their own. A vertical swipe scrolls the page (`touch-action: pan-y`). A mouse keeps the tooltip of the server chart; the arrow keys move the crosshair on a focused chart. Both ends give and spring back, the value axis eases to its new range, and a chart that was left opens whole. Zoom stops at 8 points, because the hub serves a fixed number of points for each range. The Disk card of a server with several disks is as tall as the other three in the two-column layout. IDs: FR-UI-09, FR-UI-01.
+
+## Maintenance window: time wheels (ARY-158)
+
+A press on the time of **Starts** or **Ends** puts four wheels in the place of the months, as on an iPhone, with a mouse too (`js/32-6-time-wheel.js`, classes `wheel-*`). A press on a date brings the months back. The time stays a text field: a mouse types in it at once, a finger taps it a second time, or taps the number in the band. Turning **Starts** turns **Ends** along, so the length stays; the rules of the range are the ones of the calendar. The result is counted from the range as it was when that end was first turned, so it does not depend on the way there.
+
+Rows are 32 px for a mouse and 44 px on a touch screen or up to 600 px wide, 20 to a turn. A flung wheel slows by 0.998 per millisecond, aimed at a whole number from the start, and a finger catches it. One notch of a mouse wheel is one number; a trackpad is followed and lands. Closing in any way but Escape keeps the number a wheel is going to. Each wheel is a spinbutton: up is one more, Page Up 6 hours or 10 minutes, Home, End, digits, and left and right to the next wheel, all without motion. With reduced motion a wheel follows the finger and does not glide. On a screen up to 480 px high, or with the keyboard of a phone open, three rows show instead of nine and Done stays in sight. The button under the calendar loses its ring where the calendar covers it. IDs: FR-ALERT-09, FR-UI-01.
 
 ## Maintenance window: editing one that runs (ARY-140)
 

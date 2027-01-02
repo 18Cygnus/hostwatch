@@ -42,7 +42,7 @@ jobs:
           npm ci
           if [ "$PART" = axe ]; then set -- axe.spec.ts; else set -- --shard="$PART" --grep-invert @axe; fi
           npx playwright test -c e2e --project=chromium "$@"
-          if [ "$PART" = axe ]; then npx playwright test -c e2e --project=webkit ary145.spec.ts; fi
+          if [ "$PART" = axe ]; then npx playwright test -c e2e --project=webkit ary145.spec.ts ary158.spec.ts; fi
         working-directory: web/tools
         env:
           PART: ${{ matrix.part }}
