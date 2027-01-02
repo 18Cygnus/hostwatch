@@ -1,13 +1,16 @@
 use std::{
     fs,
     path::PathBuf,
-    sync::atomic::{AtomicU32, Ordering},
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        mpsc,
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use rune::{
-    AppSpec, Env, QuitReason, QuitResponse, Runtime,
+    AppSpec, Env, QuitCleanupStatus, QuitReason, QuitResponse, Runtime,
     credentials::{CredentialError, Credentials},
     prefs::Prefs,
     tray::{TrayEvent, TrayItem},
@@ -16,6 +19,7 @@ use rune::{
 use super::{
     Device, app, feed, link,
     notice::{self, Notice},
+    on_signal,
     settings::{Settings, Theme},
     tray::{self, Health, Wish},
     view,
@@ -321,14 +325,15 @@ fn a_notification_has_both_buttons_and_the_incident_as_its_id() {
 fn a_click_acknowledges_or_opens_the_incident() {
     let mut rt = running(Credentials::memory());
     rt.state.clicked(INCIDENT.into(), Some("acknowledge"));
-    assert_eq!(rt.state.to_acknowledge, [INCIDENT]);
+    rt.state.clicked(INCIDENT.into(), Some("acknowledge"));
+    assert!(rt.state.to_acknowledge.iter().eq([INCIDENT]));
     assert_eq!(rt.state.incident, None);
     for action in [Some("open"), None] {
         rt.state.incident = None;
         rt.state.clicked(INCIDENT.into(), action);
         assert_eq!(rt.state.incident.as_deref(), Some(INCIDENT));
     }
-    assert_eq!(rt.state.to_acknowledge, [INCIDENT]);
+    assert!(rt.state.to_acknowledge.iter().eq([INCIDENT]));
 }
 
 #[test]
@@ -374,6 +379,34 @@ fn a_write_and_a_delete_happen_in_the_order_they_were_asked() {
     until(&mut rt, |d| matches!(d.wallet.sign_in, SignIn::Kept));
     let kept = store.read_account(super::ID, "sign-in").unwrap().unwrap();
     assert_eq!(kept.secret(), b"hws_LASTLASTLAST");
+}
+
+#[test]
+fn a_quit_waits_for_what_the_wallet_was_asked() {
+    let store = Credentials::memory();
+    let mut rt = running(store.clone());
+    for _ in 0..500 {
+        rt.state
+            .wallet
+            .ask(Job::Write(b"hws_TESTTESTTEST".to_vec()));
+    }
+    rt.state.wallet.ask(Job::Delete);
+    assert_eq!(rt.request_quit(QuitReason::User), QuitResponse::Quit);
+    let start = Instant::now();
+    while rt.quit_cleanup_status() != QuitCleanupStatus::Completed {
+        assert!(start.elapsed() < Duration::from_secs(4), "it never quit");
+        thread::sleep(Duration::from_millis(2));
+        rt.frame(start.elapsed().as_secs_f64());
+    }
+    assert!(store.read_account(super::ID, "sign-in").unwrap().is_none());
+}
+
+#[test]
+fn a_signal_is_handed_to_the_app_and_does_not_kill_it() {
+    let (sent, told) = mpsc::channel();
+    on_signal(move || sent.send(()).unwrap());
+    signal_hook::low_level::raise(signal_hook::consts::SIGTERM).unwrap();
+    told.recv_timeout(Duration::from_secs(5)).unwrap();
 }
 
 #[test]

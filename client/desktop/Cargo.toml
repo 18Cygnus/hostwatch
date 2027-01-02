@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "embedded-sans", "json", "partial-damage", "png", "retained-paint", "x11"] }
 rune-notify.workspace = true
+signal-hook.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rune = { workspace = true, features = ["direct-vulkan"] }

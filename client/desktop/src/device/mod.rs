@@ -12,7 +12,7 @@ mod wallet;
 #[cfg(test)]
 mod tests;
 
-use std::{cell::Cell, env};
+use std::{cell::Cell, collections::BTreeSet, env, thread, time::Duration};
 
 pub use page::view;
 use rune::{
@@ -22,6 +22,10 @@ use rune::{
     prefs::Prefs,
     task,
     tray::Tray,
+};
+use signal_hook::{
+    consts::{SIGINT, SIGTERM},
+    iterator::Signals,
 };
 
 use self::{
@@ -42,7 +46,7 @@ pub struct Device {
     health: Health,
     open: u32,
     incident: Option<String>,
-    to_acknowledge: Vec<String>,
+    to_acknowledge: BTreeSet<String>,
     window: Cell<Option<((f32, f32), bool)>>,
     login_trouble: Option<String>,
     hold: Option<String>,
@@ -65,7 +69,7 @@ impl Device {
             health: Health::Offline,
             open: 0,
             incident: None,
-            to_acknowledge: Vec::new(),
+            to_acknowledge: BTreeSet::new(),
             window: Cell::new(None),
             login_trouble: None,
             hold: None,
@@ -88,7 +92,7 @@ impl Device {
             eprintln!("clicked {action:?} {incident}");
         }
         if action == Some(notice::ACKNOWLEDGE) {
-            self.to_acknowledge.push(incident);
+            self.to_acknowledge.insert(incident);
         } else {
             self.incident = Some(incident);
         }
@@ -181,8 +185,28 @@ fn app(spec: AppSpec<Device>) -> App<Device> {
         .tab_visits_controls(true)
         .on_close(Device::closed)
         .on_quit(|device, _| device.save_window())
+        .on_quit_cleanup(Duration::from_secs(5), |device, cleanup, _| {
+            device.wallet.finish(cleanup)
+        })
         .on_quit_request_with_reason(|device, reason, _| device.leave(reason))
         .on_open_url(|device, url, _| device.open_link(url))
+        .on_open_args(|device, _, _| device.handle.open())
+}
+
+fn on_signal(act: impl Fn() + Send + 'static) {
+    match Signals::new([SIGTERM, SIGINT]) {
+        Ok(mut signals) => drop(thread::spawn(move || signals.forever().for_each(|_| act()))),
+        Err(error) => eprintln!("signals end the app at once: {error}"),
+    }
+}
+
+fn end_session(handle: &AppHandle<Device>) {
+    let app = handle.clone();
+    handle.request_quit_then(QuitReason::SessionEnd, move |agreed| {
+        if agreed {
+            app.quit();
+        }
+    });
 }
 
 pub fn run(spec: AppSpec<Device>) {
@@ -212,6 +236,8 @@ pub fn run(spec: AppSpec<Device>) {
     let tray = real.then(|| tray::start(&handle)).flatten();
     if real {
         notice::listen(handle.clone());
+        let ending = handle.clone();
+        on_signal(move || end_session(&ending));
         drop(handle.register_url_scheme(SCHEME));
     }
     app.init(move || {

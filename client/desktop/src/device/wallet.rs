@@ -1,7 +1,7 @@
 use std::{sync::mpsc, thread};
 
 use rune::{
-    AppHandle,
+    AppHandle, QuitCleanup,
     credentials::{CredentialError, Credentials},
 };
 
@@ -50,6 +50,7 @@ pub enum Job {
     Read,
     Write(Vec<u8>),
     Delete,
+    Finish(QuitCleanup),
 }
 
 pub struct Wallet {
@@ -64,6 +65,9 @@ impl Wallet {
             .name("wallet".into())
             .spawn(move || {
                 for job in queue {
+                    if let Job::Finish(cleanup) = job {
+                        return cleanup.finish();
+                    }
                     let locked = store.is_persistent() && locked();
                     if locked {
                         handle.update(move |device: &mut Device, _| {
@@ -88,6 +92,10 @@ impl Wallet {
         self.jobs.send(job).ok();
     }
 
+    pub fn finish(&self, cleanup: QuitCleanup) {
+        self.jobs.send(Job::Finish(cleanup)).ok();
+    }
+
     fn answered(&mut self, sign_in: SignIn) {
         if cfg!(debug_assertions) {
             eprintln!("wallet: {}", sign_in.says());
@@ -98,7 +106,7 @@ impl Wallet {
 
 fn done(store: &Credentials, job: Job) -> Result<SignIn, CredentialError> {
     match job {
-        Job::Read => {}
+        Job::Read | Job::Finish(_) => {}
         Job::Write(secret) => store.write_account(ID, ACCOUNT, &secret)?,
         Job::Delete => {
             store.delete_account(ID, ACCOUNT)?;
