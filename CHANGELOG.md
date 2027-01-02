@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Small fixes.** The disk card says "No data before 03:15" instead of "History since 03:15", which was wrong when the server was only off at the start of the range. The setup page says "Time zone" as Settings does. Unplugging the last other disk while it has the keyboard focus no longer drops the focus.
 - **Pages no longer show an older value of a check or a group.** A change seen on one page, such as a paused check or a renamed group, is on the others at once, not only when the hub has answered again.
 - **A guide for a hub on Tailscale:** [A hub on Tailscale](docs/deploy/tailscale.md) has the access rules that keep a broken-into hub from opening SSH on your other servers (a tag alone does not), Tailscale Serve, and the key that expires after 180 days.
 - **A DNS that comes and goes no longer fills the event list.** From the second time on, one line is kept up to date, such as "The hub could not look up names 12 times, 4m in all".

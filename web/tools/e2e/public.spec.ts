@@ -114,8 +114,8 @@ test('FR_SETUP_03 U7_1 U7_2 U7_3 U7_8 an empty hub on a home network over HTTP, 
   await expect(page.getByLabel('Public URL of this hub')).toHaveValue(origin);
   await expect(page.locator('.gate-http')).toBeHidden();
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Timezone')).toHaveText('Asia/Jakarta');
-  await expect(page.getByLabel('Timezone')).toBeFocused();
+  await expect(page.getByLabel('Time zone')).toHaveText('Asia/Jakarta');
+  await expect(page.getByLabel('Time zone')).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await overview(page);
