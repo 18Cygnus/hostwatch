@@ -259,12 +259,10 @@ impl LabHub {
         Ok(())
     }
 
-    pub fn reset_password(&self, password: &str) -> Result<()> {
-        let mut reset = self.hub(&["user", "reset-password", "--email", EMAIL]);
-        let mut reset = reset.stdin(Stdio::piped()).spawn()?;
-        let input = reset.stdin.as_mut().context("no input")?;
-        writeln!(input, "{password}")?;
-        ensure!(reset.wait()?.success(), "the password was not reset");
+    pub fn run(&self, command: &[&str], input: &str) -> Result<()> {
+        let mut running = self.hub(command).stdin(Stdio::piped()).spawn()?;
+        writeln!(running.stdin.as_mut().context("no input")?, "{input}")?;
+        ensure!(running.wait()?.success(), "{command:?} failed");
         Ok(())
     }
 

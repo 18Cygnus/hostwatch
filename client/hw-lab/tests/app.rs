@@ -63,12 +63,14 @@ async fn the_app_lives_with(wanted: &str) {
     assert_eq!(desktops(&lab).await, 1);
 
     lab.open_incident(SERVERS[1]).await.unwrap();
+    let start = Instant::now();
     let incident = app
         .hear(SOON, |_, news| match news {
             News::Notify(Notice::Incident(incident)) => Some(incident.clone()),
             _ => None,
         })
         .await;
+    println!("{wanted}: rang {:?} after the hub knew", start.elapsed());
     assert_eq!(incident.host.as_ref().unwrap().name, SERVERS[1]);
     app.core.act(Write::Acknowledge(incident.id.clone()));
     let outcome = app.outcome(SOON).await;
@@ -77,16 +79,16 @@ async fn the_app_lives_with(wanted: &str) {
     let found = lab.admin.get(&path).await.unwrap();
     assert_eq!(found["incident"]["status"], "ack", "{found}");
 
-    for away in [1, 12] {
+    for away in [2, 12] {
+        let started_at = app.picture.data.as_ref().unwrap().hub.started_at;
         lab.stop_hub().unwrap();
         tokio::time::sleep(Duration::from_secs(away)).await;
         lab.start_hub().unwrap();
         answers(&lab.url).await;
         let start = Instant::now();
-        app.hear(Duration::from_secs(5), |app, _| {
-            let data = app.picture.data.as_ref()?;
-            let fresh = data.hub.started_at.0 > 0 && app.picture.error.is_none();
-            (fresh && app.picture.connection == Connection::Live).then_some(())
+        app.hear(SOON, |app, _| {
+            let is_new = app.picture.data.as_ref()?.hub.started_at != started_at;
+            (is_new && app.picture.connection == Connection::Live).then_some(())
         })
         .await;
         println!("{wanted}: live {:?} after a restart", start.elapsed());
@@ -125,7 +127,8 @@ async fn the_app_lives_with(wanted: &str) {
     app.sign_in_as(&lab.url, EMAIL, OTHER);
     app.until(SOON, Connection::Live).await;
     lab.stop_hub().unwrap();
-    lab.reset_password(PASSWORD).unwrap();
+    let reset = ["user", "reset-password", "--email", EMAIL];
+    lab.run(&reset, PASSWORD).unwrap();
     lab.start_hub().unwrap();
     answers(&lab.url).await;
     is_ended(&mut app).await;

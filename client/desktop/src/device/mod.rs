@@ -11,7 +11,7 @@ mod wallet;
 #[cfg(test)]
 mod tests;
 
-use std::{cell::Cell, env, sync::Arc, thread, time::Duration};
+use std::{cell::Cell, env, ffi::OsString, sync::Arc, thread, time::Duration};
 
 use hw_core::{Core, Secret};
 use hw_state::{Picture, Write};
@@ -206,7 +206,15 @@ fn app(spec: AppSpec<Device>) -> App<Device> {
         })
         .on_quit_request_with_reason(|device, reason, _| device.leave(reason))
         .on_open_url(|device, url, _| device.open_link(url))
-        .on_open_args(|device, _, _| device.handle.open())
+        .on_open_args(|device, launch, _| {
+            if !stays_in_the_tray(launch.args) {
+                device.handle.open();
+            }
+        })
+}
+
+fn stays_in_the_tray(args: impl IntoIterator<Item = OsString>) -> bool {
+    args.into_iter().any(|arg| arg == "--tray")
 }
 
 fn on_signal(act: impl Fn() + Send + 'static) {
@@ -246,7 +254,7 @@ pub fn run(spec: AppSpec<Device>) {
     if let Some(window) = settings.window() {
         app = app.window_placement(window);
     }
-    if env::args().any(|arg| arg == "--tray") {
+    if stays_in_the_tray(env::args_os()) {
         app = app.windowless();
     }
     let tray = real.then(|| tray::start(&handle)).flatten();

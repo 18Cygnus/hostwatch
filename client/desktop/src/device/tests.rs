@@ -32,6 +32,7 @@ use super::{
     notice::{self, Notice, Notices, Say},
     on_signal,
     settings::{Settings, Theme},
+    stays_in_the_tray,
     tray::{self, Health, Wish},
     view,
     wallet::{Job, SignIn, account},
@@ -734,4 +735,16 @@ fn the_theme_and_start_at_login_are_chosen_on_the_page() {
     rt.click("login");
     until(&mut rt, |d| !d.settings.start_at_login());
     assert_eq!(rt.state.login_trouble, None);
+}
+
+#[test]
+fn a_start_for_the_tray_opens_no_window_also_when_the_app_already_runs() {
+    let args = |list: &[&str]| {
+        list.iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>()
+    };
+    assert!(stays_in_the_tray(args(&["--tray"])));
+    assert!(!stays_in_the_tray(args(&[])));
+    assert!(!stays_in_the_tray(args(&["hostwatch://incident/x"])));
 }
