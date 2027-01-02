@@ -12,7 +12,7 @@ The owner wants a desktop app with a tray icon and notifications, for Linux firs
 
 | Package | Version | License | Used for |
 |---|---|---|---|
-| `rune` | git, commit `4f880ae1` | MIT, its bundled Inter font OFL-1.1 | the window, in `desktop` only |
+| `rune`, `rune-notify`, `rune-dbus` | git, commit `4f880ae1` | MIT, the bundled Inter font OFL-1.1 | the window, tray, notifications and asking the wallet whether it is locked, in `desktop` only |
 | `reqwest` with `rustls` | 0.13 | MIT or Apache-2.0 | HTTPS to the hub, with the certificates of the system |
 | `tokio` | 1 | MIT | the runtime under `reqwest` |
 | `serde` | 1 | MIT or Apache-2.0 | reading answers |
