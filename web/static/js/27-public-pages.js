@@ -269,6 +269,7 @@ function openGate(screen){
   gateScreen = screen; onStepBack = null;
   closeSelectMenus();
   el.hidden = !screen;
+  if (screen) document.body.dataset.gate = screen; else delete document.body.dataset.gate;
   setHTML(el, '');
   if (!screen){
     if (['/setup', '/login'].includes(location.pathname)) history.replaceState(null, '', '/' + location.hash);

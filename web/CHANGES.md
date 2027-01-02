@@ -658,7 +658,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +@keyframes boot-fail{to{visibility:visible}}
 +.hub-wait{position:fixed;inset:0;margin:auto;width:min(420px,90vw);height:fit-content;text-align:center;color:var(--muted);visibility:hidden;animation:boot-fail 0s 2s forwards}
 +.gate{height:100dvh;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
-+body:has(>.gate:not([hidden]))>:not(.gate,.msel-menu,pre){display:none!important}
++body[data-gate]>:not(.gate,.msel-menu,pre){display:none!important}
 +.gate-card{margin:auto 0;flex:none;width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px;padding:24px;border-radius:16px;background:var(--panel);box-shadow:var(--card-shadow)}
 +.gate .brand{padding:0}
 +.gate :is(form,section){display:flex;flex-direction:column;gap:14px}
@@ -675,7 +675,7 @@ Reason: a script or the stylesheet that fails to load must not leave a blank or 
 +.gate .m-chk{align-items:flex-start;line-height:1.45}
 +.gate [data-step="1"] .m-info{background:none;line-height:2}
 +.gate p:has(.cmd){line-height:2}
-+body:has(>.gate:not([hidden]) [data-step])>.toasts{display:flex!important}
++body[data-gate=setup]>.toasts{display:flex!important}
 +.gate-steps{display:flex;gap:4px;margin-bottom:6px}
 +.gate-steps b{flex:1;height:3px;border-radius:2px;background:var(--line-2)}
 +.gate-steps b.on{background:var(--text)}
@@ -988,4 +988,4 @@ The Disk card of a server gains a bell that lists its disks with a switch each, 
 
 ## Small screens and the cost of a change (ARY-129)
 
-On a phone the Settings sections wrap to two rows instead of running off the side. A rail that has more below the screen, as on a phone on its side, fades out over a small arrow until it is scrolled to the end. IDs: FR-UI-01.
+On a phone the Settings sections wrap to two rows instead of running off the side. A rail that has more below the screen, as on a phone on its side, fades out over a small arrow until it is scrolled to the end. The public pages are told apart by `body[data-gate]`, set by the script, instead of two `body:has()` rules that made the browser style the page again on each change. IDs: FR-UI-01, FR-SETUP-03.
