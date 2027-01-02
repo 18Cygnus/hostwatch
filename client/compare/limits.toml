@@ -1,0 +1,16 @@
+channel_levels = 8
+differing_percent = 1.0
+shape_percent = 60
+flat_levels = 3
+wrong_pixels = 12
+icon_percent = 12.0
+text_margin_px = 1.0
+line_start_px = 2.0
+line_width_percent = 2.0
+line_width_floor_px = 1.0
+text_colour_levels = 3
+same_line_px = 2.0
+join_gap_px = 12.0
+space_px = 1.5
+box_px = 2.0
+ignored_roles = ["RootWebArea", "generic", "none", "StaticText", "InlineTextBox", "LineBreak", "paragraph"]

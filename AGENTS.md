@@ -59,6 +59,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 - `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument.
 - The network, the token and the threads belong in `hw-core`, which does not know Rune. `unsafe` is forbidden in the whole workspace.
 - `desktop` is the only crate that knows Rune: one module per screen in `screens`, and the parts they share in `kit`.
+- `client/compare/` says whether a screen of the app equals the web version (`FORMAT.md`). `inventory.yml` fails when the web gains a page, action, shortcut, state, dialog, banner, operation or file that `map.mjs` gives no package; only the lead changes `limits.toml`.
 - `hw-lab` is never released. `cargo run -p hw-lab -- hub [VERSION | latest | main | PATH]` starts a hub with sample data on Linux and prints its address and a token. The tests start 0.1.1 and the latest release, never only `main`.
 - Rune is pinned to one commit in `client/Cargo.toml`, and `rust-toolchain.toml` follows the version that commit asks for.
 
