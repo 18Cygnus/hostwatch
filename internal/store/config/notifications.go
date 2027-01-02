@@ -177,6 +177,8 @@ type Notifiable struct {
 const (
 	NoChannel    = "No channel to notify"
 	Acknowledged = "the incident was acknowledged"
+	DiskOff      = "alerts are off for this disk"
+	RuleOff      = "the rule was switched off"
 )
 
 func Notifiables(ctx context.Context, tx *sqlitex.Tx, now time.Time, recoveredAfter int64) ([]Notifiable, error) {

@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"encoding/json/v2"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -70,6 +71,21 @@ func Settle(ctx context.Context, tx *sqlitex.Tx, id int64, s Settlement, now int
 	_, err := tx.ExecContext(ctx, `UPDATE notification_outbox SET state = ?2, attempts = ?3, next_attempt_at = ?4,
 		last_error = nullif(?5, ''), sent_at = iif(?2 = 'sent', ?6, NULL) WHERE id = ?1`,
 		id, s.State, s.Attempts, s.NextAttemptAt, s.Reason, now)
+	return err
+}
+
+func ForgiveFailure(ctx context.Context, tx *sqlitex.Tx, channelID string, failedAt, succeededAt, now int64, cancelled []string) error {
+	reasons, err := json.Marshal(cancelled)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO metrics_meta (key, value, updated_at)
+		SELECT 'channel.forgiven:' || ?1, ?2, ?4 WHERE EXISTS (SELECT 1 FROM notification_outbox
+			WHERE channel_id = ?1 AND state = 'dropped' AND attempts > 0 AND next_attempt_at >= ?3 AND last_error IN (SELECT value FROM json_each(?5)))
+		AND NOT EXISTS (SELECT 1 FROM notification_outbox WHERE channel_id = ?1 AND (state IN ('pending', 'held')
+			OR state <> 'sent' AND attempts > 0 AND next_attempt_at >= ?3 AND last_error NOT IN (SELECT value FROM json_each(?5))))
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+		channelID, failedAt, succeededAt, now, string(reasons))
 	return err
 }
 

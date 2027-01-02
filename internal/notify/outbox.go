@@ -34,6 +34,8 @@ const (
 	hubMayBeDown  = "All outside checks are failing. The hub's own connection may be down."
 )
 
+var cancellations = []string{storeconfig.Acknowledged, storeconfig.DiskOff, storeconfig.RuleOff}
+
 var nouns = map[Event]string{Firing: "Alert", Repeat: "Reminder", Resolved: "Recovery", MuteExpired: "Mute ended message"}
 
 const morning = "the quiet hours digest"
@@ -112,6 +114,7 @@ type delivery struct {
 	digest        bool
 	read          int64
 	noted, void   bool
+	forgive       *storeconfig.Channel
 	result        Result
 	failure       error
 }
@@ -327,9 +330,9 @@ func (o *Outbox) serve(ctx context.Context, l *lane, channelID string, queued []
 		case !exists:
 			why = "the incident no longer exists"
 		case subject.Unwatched:
-			why = "alerts are off for this disk"
-		case q.Digest && subject.Reason == "rule_disabled":
-			why = "the rule was switched off"
+			why = storeconfig.DiskOff
+		case subject.Reason == "rule_disabled":
+			why = storeconfig.RuleOff
 		case subject.RuleKnown && subject.Urgency == "log":
 			why = "the rule no longer sends notifications"
 		case subject.RuleKnown && !strings.Contains(subject.Bound, channelID):
@@ -719,6 +722,9 @@ func (o *Outbox) record(ctx context.Context, l *lane) {
 					return err
 				}
 			}
+			if c := d.forgive; c != nil {
+				return storemetrics.ForgiveFailure(ctx, tx, c.ID, c.LastErrorAt, c.LastSuccessAt, now.Unix(), cancellations)
+			}
 			return nil
 		}); err != nil {
 			o.troubled("notification result not recorded", err)
@@ -762,6 +768,18 @@ func (d *delivery) note(ctx context.Context, tx *sqlitex.Tx, now time.Time) erro
 		case d.failure != nil && !d.result.Delivered:
 			d.void = true
 			return nil
+		}
+	}
+	if slices.ContainsFunc(d.rows, func(r fate) bool { return slices.Contains(cancellations, r.Reason) }) {
+		current, err := storeconfig.Channels(ctx, tx, d.channel)
+		if err != nil {
+			return err
+		}
+		for _, c := range current {
+			testFailed := c.LastTestOK != nil && !*c.LastTestOK && c.LastTestAt == c.LastErrorAt
+			if c.LastError != "" && !testFailed {
+				d.forgive = &c
+			}
 		}
 	}
 	for _, r := range d.rows {
