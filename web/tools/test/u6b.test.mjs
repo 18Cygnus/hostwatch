@@ -390,7 +390,7 @@ test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words
     assert.equal(a.text('#mw-range').replace(' → ', ' to '), chosen, `${from} to ${to}`);
   }
   await a.press('#mw-kind [data-v=weekly]');
-  assert.equal(said(), 'Times are in the hub’s time zone, Europe/London.');
+  assert.equal(said(), 'Ends at 03:00 · in the hub’s time zone, Europe/London.');
 });
 
 test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed with its run', async (t) => {

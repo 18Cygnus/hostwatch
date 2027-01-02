@@ -48,6 +48,13 @@ function typeEnd(r, time){
 
 const typeTime = (r, end, time) => (end === 's' ? typeStart : typeEnd)(r, time);
 
+const selectSoon = input => requestAnimationFrame(() => document.activeElement === input && input.select());
+function stepTyped(input, key, step){
+  const part = input.selectionStart > 2 || input.selectionEnd > 4 ? 1 : 0;
+  step(part, key === 'ArrowUp' ? 1 : -1);
+  input.setSelectionRange(part * 3, part * 3 + 2);
+}
+
 let calendar = null;
 const closeCalendar = () => calendar?.close();
 
@@ -60,7 +67,7 @@ function openRangeCalendar(button, value, onChange, saved){
   const layer = document.createElement('div');
   layer.className = 'cal-layer';
   const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" aria-describedby="cal-long" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
-  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-face"><div class="cal-months"></div>${wheelsHTML}</div><div class="cal-foot"><span class="cal-long" id="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
+  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-face"><div class="cal-months"></div>${wheelsHTML([['s', 'Starts'], ['e', 'Ends']])}</div><div class="cal-foot"><span class="cal-long" id="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
   const pop = layer.firstElementChild, $ = selector => pop.querySelector(selector), all = selector => [...pop.querySelectorAll(selector)];
   const wheels = timeWheels($('.wheels'), {
     current: () => range,
@@ -211,7 +218,7 @@ function openRangeCalendar(button, value, onChange, saved){
   };
   function pressTime(input){
     if (document.activeElement !== input){ showTime(input.dataset.time); return wheels.focus(step); }
-    if (fresh) requestAnimationFrame(() => document.activeElement === input && input.select());
+    if (fresh) selectSoon(input);
     fresh = false;
   }
   layer.addEventListener('focusin', ({target}) => {
@@ -237,11 +244,9 @@ function openRangeCalendar(button, value, onChange, saved){
     if (e.key === 'Tab'){ e.stopPropagation(); hover = null; paint(); return trapTab(e, pop); }
     if (e.key === 'Enter' && e.target.dataset.time){ e.preventDefault(); return commit(e.target); }
     if (e.target.dataset.time && (e.key === 'ArrowUp' || e.key === 'ArrowDown')){
-      const input = e.target, part = input.selectionStart > 2 || input.selectionEnd > 4 ? 1 : 0;
+      const input = e.target, end = input.dataset.time;
       e.preventDefault();
-      wheels.step(input.dataset.time, part, e.key === 'ArrowUp' ? 1 : -1);
-      input.value = range[`${input.dataset.time}t`];
-      return input.setSelectionRange(part * 3, part * 3 + 2);
+      return stepTyped(input, e.key, (part, rows) => { wheels.step(end, part, rows); input.value = range[`${end}t`]; });
     }
     const day = e.target.dataset.day; if (!day || e.metaKey || e.ctrlKey || e.altKey) return;
     const months = e.shiftKey ? 12 : 1;
