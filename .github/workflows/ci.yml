@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - id: changes
         env:
-          BASE: ${{ github.ref_type != 'tag' && (github.event.pull_request.base.sha || github.event.before) || '' }}
+          BASE: ${{ github.ref == 'refs/heads/main' && github.event.before || github.base_ref == 'main' && github.event.pull_request.base.sha || '' }}
         run: scripts/hub-changed "$BASE" | tee -a "$GITHUB_OUTPUT"
 
   lint:
