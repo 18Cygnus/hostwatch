@@ -7,9 +7,8 @@ const DAY: i64 = 86_400_000;
 fn times_follow_the_zone_of_the_hub() {
     let jakarta = Zone::named("Asia/Jakarta");
     assert_eq!(jakarta.clock(NOON), "12:00:00");
-    assert_eq!(jakarta.when(NOON, NOON + 3_600_000), "12:00");
-    assert_eq!(jakarta.when(NOON - DAY, NOON), "1 Jan, 12:00");
-    assert_eq!(jakarta.when(NOON - 120 * DAY, NOON), "4 Sept 2026, 12:00");
+    assert_eq!(jakarta.day(NOON), "2 Jan");
+    assert_eq!(jakarta.day_and_year(NOON - 120 * DAY), "4 Sept 2026");
     assert_eq!(jakarta.midnight(NOON), NOON - DAY / 2);
     assert_eq!(Zone::named("Nowhere/Else").clock(NOON), "05:00:00");
 }

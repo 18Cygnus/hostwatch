@@ -886,3 +886,53 @@ fn n6_after_a_long_break_there_is_one_summary() {
     }
     assert_eq!(desk.notices(), ["-inc_004", "-inc_005", "-summary"]);
 }
+
+#[test]
+fn s10_a_good_stream_that_was_replaced_also_starts_the_pauses_again() {
+    let mut desk = Desk::live();
+    for _ in 0..4 {
+        desk.cut(None, None);
+        desk.run(9_000);
+    }
+    desk.run(11_000);
+    desk.tell(Event::Retry);
+    desk.did.clear();
+    desk.cut(None, None);
+    desk.run(1_000);
+    assert_eq!(desk.opened().len(), 1);
+}
+
+#[test]
+fn u1_nothing_else_is_asked_while_me_is() {
+    let mut desk = Desk::live();
+    desk.show(Screen::Overview);
+    desk.run(1_000);
+    desk.answers = false;
+    desk.did.clear();
+    desk.cut(Some(401), None);
+    desk.publish(|hub| hub.create());
+    desk.run(29_000);
+    desk.sleep(600_000);
+    desk.tell(Event::Retry);
+    assert_eq!(
+        (desk.reads("").len(), desk.reads("/me").len(), desk.opened()),
+        (3, 3, vec![])
+    );
+    assert_eq!(desk.picture().retry_at, None);
+    desk.answers = true;
+    desk.tell(Event::Retry);
+    desk.run(3_000);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn u2_an_ended_session_on_an_old_hub_is_asked_for_once_in_a_while() {
+    let mut desk = Desk::signed_out();
+    desk.hub.version = "0.1.0";
+    desk.tell(Event::SignedIn);
+    desk.hub.revoked = true;
+    desk.did.clear();
+    desk.run(95_000);
+    assert_eq!(desk.reads("").len(), 3);
+    assert_eq!(desk.connection(), Connection::SessionEnded);
+}

@@ -41,21 +41,6 @@ impl Zone {
         format!("{} {}", self.day(ms), self.at(ms).year())
     }
 
-    pub fn when(&self, ms: i64, now: i64) -> String {
-        let clock = self.clock(ms);
-        let time = &clock[..5];
-        if self.day_and_year(ms) == self.day_and_year(now) {
-            return time.into();
-        }
-        let same_year = self.at(ms).year() == self.at(now).year();
-        let day = if same_year {
-            self.day(ms)
-        } else {
-            self.day_and_year(ms)
-        };
-        format!("{day}, {time}")
-    }
-
     pub fn name(&self, ms: i64) -> String {
         let at = self.at(ms);
         let name = at.strftime("%Z").to_string();

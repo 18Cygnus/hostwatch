@@ -17,7 +17,7 @@
 
 Each rule names the web line it was ported from. The lines are those of `web/static/js/api/` at `9e33f0f1`. "New" means that the web has no such rule, and "Changed" that it has another one.
 
-The letter names the property in `tests/worlds.rs` that random worlds keep:
+The letter names the property in `tests/worlds` that random worlds keep:
 
 - **A** 60 seconds after the network is healthy, the app equals the hub.
 - **B** Never Live after 45 seconds without data.

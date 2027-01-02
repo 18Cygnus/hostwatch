@@ -249,16 +249,17 @@ impl IncidentRow {
     }
 }
 
-fn number(day: &Weekday) -> i64 {
-    match day {
+fn number(day: &Weekday) -> Option<i64> {
+    Some(match day {
         Weekday::Mon => 0,
         Weekday::Tue => 1,
         Weekday::Wed => 2,
         Weekday::Thu => 3,
         Weekday::Fri => 4,
         Weekday::Sat => 5,
-        _ => 6,
-    }
+        Weekday::Sun => 6,
+        Weekday::Unknown(_) => return None,
+    })
 }
 
 fn days_until_next(day: i64, days: &[i64]) -> Option<i64> {
@@ -271,7 +272,7 @@ fn spans(window: &Window, zone: &Zone) -> Vec<(i64, i64)> {
         .iter()
         .map(|run| (run.starts_at.0, run.ends_at.0));
     let mut spans: Vec<_> = runs.collect();
-    let days: Vec<i64> = window.weekdays.iter().map(number).collect();
+    let days: Vec<i64> = window.weekdays.iter().filter_map(number).collect();
     let (WindowKind::Weekly, Some(lasts), Some(time)) =
         (&window.kind, window.duration_minutes, &window.start_time)
     else {

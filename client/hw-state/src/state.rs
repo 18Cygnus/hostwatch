@@ -211,6 +211,10 @@ fn everything() -> impl Iterator<Item = Read> {
     .chain(incidents())
 }
 
+fn belongs_to_every_page(read: &Read) -> bool {
+    *read == Read::Checks { host: None } || everything().any(|one| one == *read)
+}
+
 fn incidents() -> impl Iterator<Item = Read> {
     [
         Read::Counts { group: None },
@@ -272,6 +276,10 @@ impl State {
         Some(clock.mono_ms + next.saturating_sub(self.now))
     }
 
+    fn wall(&self) -> i64 {
+        self.clock.unwrap_or_default().wall_ms
+    }
+
     fn edit(&mut self) -> &mut Picture {
         self.changed = true;
         Arc::make_mut(&mut self.picture)
@@ -303,16 +311,13 @@ impl State {
     }
 
     fn jumped(&mut self) {
-        match self.phase {
-            Phase::SignedOut => return,
-            Phase::In => {}
-            _ => return self.after(Timer::Poll, 0),
+        if self.phase == Phase::SignedOut {
+            return;
         }
         self.out.push(Effect::DropConnections);
         self.heard = None;
         self.unanswered = None;
-        self.open_stream();
-        self.start_over();
+        self.retry();
     }
 
     fn sign_in(&mut self) {
@@ -386,12 +391,14 @@ impl State {
         self.after(Timer::Poll, ASK_AGAIN);
     }
 
-    fn doubt(&mut self) {
-        if self
-            .fetches
+    fn is_doubting(&self) -> bool {
+        self.fetches
             .values()
             .any(|fetch| fetch.owner == Owner::Doubt)
-        {
+    }
+
+    fn doubt(&mut self) {
+        if self.is_doubting() {
             return;
         }
         self.drop_reads(|_| true);
@@ -411,7 +418,7 @@ impl State {
         self.ask(Owner::Doubt, read);
     }
 
-    fn trusted(&mut self, answer: Answer) {
+    fn doubt_answered(&mut self, answer: Answer) {
         match (self.phase, answer) {
             (Phase::HubTooOld, Answer::Hub(hub)) if too_old(&hub.version) => {
                 self.after(Timer::Poll, ASK_AGAIN)
@@ -427,11 +434,14 @@ impl State {
     fn retry(&mut self) {
         match self.phase {
             Phase::SignedOut => {}
-            Phase::In => {
+            Phase::In if !self.is_doubting() => {
                 self.open_stream();
                 self.start_over();
             }
-            _ => self.doubt(),
+            _ => {
+                self.drop_reads(|owner| owner == Owner::Doubt);
+                self.doubt();
+            }
         }
     }
 
@@ -462,7 +472,11 @@ impl State {
     }
 
     fn begin(&mut self) {
-        if self.phase != Phase::In || self.round.is_some() || self.wanted.is_empty() {
+        if self.phase != Phase::In
+            || self.is_doubting()
+            || self.round.is_some()
+            || self.wanted.is_empty()
+        {
             return;
         }
         self.timers.remove(&Timer::Gather);
@@ -526,7 +540,9 @@ impl State {
         }
         self.contacted();
         match reply.status {
-            401 if fetch.read == Read::Me => return self.end(Phase::SessionEnded),
+            401 if fetch.read == Read::Me || fetch.owner == Owner::Doubt => {
+                return self.end(Phase::SessionEnded);
+            }
             401 => return self.doubt(),
             404 if matches!(fetch.read, Read::Incident(_)) => return self.got(fetch, Answer::Gone),
             200..=299 => {}
@@ -557,7 +573,7 @@ impl State {
 
     fn got(&mut self, fetch: Fetch, answer: Answer) {
         match fetch.owner {
-            Owner::Doubt => self.trusted(answer),
+            Owner::Doubt => self.doubt_answered(answer),
             Owner::View => self.view_got(fetch.read, answer),
             Owner::Round => {
                 if let Answer::Hub(hub) = &answer {
@@ -615,7 +631,7 @@ impl State {
     fn land(&mut self) {
         let mut got = self.round.take().unwrap_or_default();
         let old = self.picture.data.clone();
-        let (mutes, rang) = (
+        let (read_windows, read_incidents) = (
             got.contains_key(&Read::Windows),
             got.contains_key(&Read::Active(IncidentStatus::Open)),
         );
@@ -626,7 +642,7 @@ impl State {
         let Some(data) = Data::merged(old.as_ref(), &mut got) else {
             return self.restart_round();
         };
-        if rang {
+        if read_incidents {
             self.out
                 .extend(self.bell.hear(&data.open, &data.acknowledged));
         }
@@ -634,10 +650,10 @@ impl State {
             .windows
             .iter()
             .any(|window| window.enabled && !window.affects.groups.is_empty());
-        if mutes && grouped && !with_checks {
+        if read_windows && grouped && !with_checks {
             self.wanted.insert(Read::Checks { host: None });
         }
-        if mutes && self.picture.view.is_some() {
+        if read_windows && self.picture.view.is_some() {
             self.after(Timer::Mutes, MUTES);
         }
         let internet = |data: &Data| (data.hub.offline_since, data.hub.dns_failing_since);
@@ -687,12 +703,12 @@ impl State {
 
     fn freshen(&mut self) {
         self.fresh = self.now;
-        let wall = self.clock.unwrap_or_default().wall_ms;
+        let wall = self.wall();
         self.edit().fresh_at = Time(wall);
     }
 
     fn set_hub_time(&mut self, hub: i64) {
-        let wall = self.clock.unwrap_or_default().wall_ms;
+        let wall = self.wall();
         self.edit().hub_ahead_ms = hub - wall;
     }
 
@@ -712,11 +728,11 @@ impl State {
         }
         self.timers.remove(&Timer::Reconnect);
         self.edit().retry_at = None;
+        self.count_attempts();
         self.stream.openings.push_back(mono);
         self.stream.conn += 1;
         self.stream.parser = Parser::default();
         self.stream.open = true;
-        self.stream.greeted_at = None;
         self.after(Timer::Silent, NO_FIRST_BYTE);
         self.out.push(Effect::OpenStream {
             conn: self.stream.conn,
@@ -726,6 +742,7 @@ impl State {
 
     fn close_stream(&mut self) {
         self.timers.remove(&Timer::Silent);
+        self.edit().retry_at = None;
         if mem::take(&mut self.stream.open) {
             self.out.push(Effect::CloseStream);
         }
@@ -742,11 +759,10 @@ impl State {
     }
 
     fn reconnect_later(&mut self, retry_after_seconds: Option<u64>) {
-        let greeted = self.stream.greeted_at;
-        let steady = greeted.is_some_and(|at| self.now - at >= STEADY);
+        self.count_attempts();
         self.close_stream();
-        let attempt = if steady { 1 } else { self.picture.attempt + 1 };
-        self.edit().attempt = attempt;
+        self.edit().attempt += 1;
+        let attempt = self.picture.attempt;
         let pause = self.stream.pause.max(1_000) << (attempt - 1).min(5);
         let asked = retry_after_seconds
             .unwrap_or(0)
@@ -759,9 +775,16 @@ impl State {
         }
     }
 
+    fn count_attempts(&mut self) {
+        let greeted_at = self.stream.greeted_at.take();
+        if greeted_at.is_some_and(|at| self.now - at >= STEADY) {
+            self.edit().attempt = 0;
+        }
+    }
+
     fn reconnect_at(&mut self, at: u64) {
         self.timers.insert(Timer::Reconnect, at);
-        let wall = self.clock.unwrap_or_default().wall_ms;
+        let wall = self.wall();
         self.edit().retry_at = Some(Time(wall + (at - self.now) as i64));
     }
 
@@ -1017,6 +1040,7 @@ impl State {
             Some(old) if old.screen.subject() == screen.subject() => old.parts,
             _ => {
                 self.due.clear();
+                self.skipped.retain(|read, _| belongs_to_every_page(read));
                 BTreeMap::new()
             }
         };
@@ -1055,7 +1079,7 @@ impl State {
     }
 
     fn hub_now(&self) -> i64 {
-        self.clock.unwrap_or_default().wall_ms + self.picture.hub_ahead_ms
+        self.wall() + self.picture.hub_ahead_ms
     }
 
     fn view_reads(&self) -> Vec<Read> {
@@ -1104,7 +1128,7 @@ impl State {
 
     fn pull(&mut self) {
         let reads = self.view_reads();
-        if reads.is_empty() || self.phase != Phase::In {
+        if reads.is_empty() || self.phase != Phase::In || self.is_doubting() {
             return;
         }
         self.pulled_at = self.now;
