@@ -162,19 +162,21 @@ test('ARY126 a page that left hears nothing, leaves when hidden for good and com
   const said = [], listeners = {}, heard = [];
   let shared;
   const context = vm.createContext({
+    setTimeout: () => 0,
+    clearTimeout: () => {},
     addEventListener: (type, listen) => { listeners[type] = listen; },
     SharedWorker: class { constructor() { shared = this; this.port = { postMessage: (data) => said.push(data) }; } },
   });
   vm.runInContext(read('static/js/api/stream.js'), context);
   const handlers = { onFrame: () => heard.push('frame'), onBeat: () => heard.push('beat'), onDown: () => heard.push('down') };
-  const stream = context.createSharedStream(handlers, () => heard.push('refused'));
+  const stream = context.createSharedStream('/worker.js', handlers, () => heard.push('refused'));
   const tell = (type) => shared.port.onmessage({ data: { type, retryAt: 7, attempt: 2, frame: {} } });
   stream.wake();
   listeners.pageshow({ persisted: true });
   assert.deepEqual(said, []);
   await stream.open();
   for (const type of ['frame', 'beat', 'down', 'unauthenticated']) tell(type);
-  assert.deepEqual(heard, ['frame', 'beat', 'down', 'refused']);
+  assert.deepEqual(heard, ['frame', 'beat', 'down', 'down', 'refused']);
   assert.deepEqual([stream.retryAt, stream.attempt], [7, 2]);
   stream.wake();
   listeners.pagehide();
@@ -182,9 +184,59 @@ test('ARY126 a page that left hears nothing, leaves when hidden for good and com
   listeners.pageshow({ persisted: true });
   stream.stop();
   stream.wake();
-  assert.deepEqual(said, ['open', 'wake', 'stop', 'open', 'stop']);
+  assert.deepEqual(said, ['open', 'wake', 'ping', 'stop', 'open', 'ping', 'stop']);
   tell('down');
-  assert.equal(heard.length, 4);
+  assert.equal(heard.length, 5);
+});
+
+test('ARY126 FR_UI_03 a page asks a quiet worker, stays with one that answers and leaves one that does not', async () => {
+  const said = [], heard = [], timers = new Map();
+  let shared, asked = 0;
+  const context = vm.createContext({
+    AbortController,
+    fetch: () => new Promise(() => {}),
+    setTimeout: (run, ms) => { timers.set(timers.size + 1, { run, ms }); return timers.size; },
+    clearTimeout: (id) => { if (timers.has(id)) timers.get(id).run = null; },
+    addEventListener: () => {},
+    SharedWorker: class { constructor() { shared = this; this.port = { postMessage: (data) => said.push(data) }; } },
+  });
+  vm.runInContext(read('static/js/api/stream.js'), context);
+  const stream = context.createSharedStream('/worker.js', { fetch: () => { asked++; return new Promise(() => {}); }, onFrame: () => heard.push('frame'), onBeat: () => heard.push('beat'), onDown: () => heard.push('down') }, () => {});
+  const tell = (type) => shared.port.onmessage({ data: { type, retryAt: 0, attempt: 0 } });
+  const pass = () => {
+    const due = [...timers.values()].filter((timer) => timer.run);
+    assert.equal(due.length, 1);
+    const [{ run, ms }] = due;
+    due[0].run = null;
+    run();
+    return ms;
+  };
+  await stream.open();
+  tell('beat');
+  assert.equal(pass(), 20000);
+  tell('pong');
+  assert.equal(pass(), 20000);
+  assert.deepEqual([said, heard, asked], [['open', 'ping', 'ping'], ['beat'], 0]);
+  assert.equal(stream.shared, true);
+  assert.equal(pass(), 5000);
+  assert.equal(stream.shared, false);
+  assert.deepEqual([said.at(-1), heard, asked], ['stop', ['beat', 'down'], 1]);
+  tell('beat');
+  shared.onerror();
+  assert.deepEqual([heard, asked], [['beat', 'down'], 1]);
+  stream.stop();
+});
+
+test('ARY126 the worker answers the page that asks, and no other', async (t) => {
+  const connect = worker(t, fakeHub());
+  const heard = [];
+  const first = tab(connect, 'a', heard), second = tab(connect, 'b', heard);
+  first.say('open');
+  second.say('open');
+  await until(() => of(heard, 'b').includes('hello'), 'the greeting');
+  second.say('ping');
+  await until(() => of(heard, 'b').includes('pong'), 'the answer');
+  assert.deepEqual(of(heard, 'a'), ['hello']);
 });
 
 test('ARY126 a page whose shared worker does not load keeps a stream of its own', async (t) => {
@@ -241,7 +293,8 @@ test('ARY126 FR_UI_03 two pages share a stream, both stay live, and signing out 
   const { open, urls } = browser(t, hub);
   const first = await open(), second = await open();
   await until(() => signedIn(first) && signedIn(second) && live(first) && live(second), 'both live');
-  assert.deepEqual(urls, ['/js/stream-worker.js', '/js/stream-worker.js']);
+  assert.match(urls[0], /^\/js\/stream-worker\.js\?[0-9a-f]{16}$/);
+  assert.deepEqual(urls, [urls[0], urls[0]]);
   assert.equal(streams(hub), 1);
   hub.hosts.push(host('db-9'));
   hub.push('host.created', { host_id: 'hst_db-9', name: 'db-9', status: 'ok' });
@@ -264,7 +317,13 @@ test('ARY126 a 401 on the shared stream signs nobody out while the session still
     return problem(401, 'unauthenticated');
   };
   hub.push('bye', {});
-  await until(() => refused === 1 && streams(hub) === 1, 'the stream again');
+  let unread = 0;
+  hub.routes['GET /api/v1/me'] = () => {
+    delete hub.routes['GET /api/v1/me'];
+    unread++;
+    return problem(503, 'unavailable');
+  };
+  await until(() => refused === 1 && unread === 1 && streams(hub) === 1, 'the stream again');
   assert.equal(app.run('STORE.state.phase'), 'ready');
 });
 
@@ -294,9 +353,10 @@ test('ARY127 FR_UI_03 a page whose reads are not answered stops saying live, and
   await until(() => app.run('STORE.state.connection') === 'live', 'live again');
 });
 
-test('ARY127 without a shared worker a hidden page lets its stream go after 5 s, not 60', async (t) => {
+for (const [how, broken] of [['without a shared worker', false], ['whose shared worker failed', true]]) test(`ARY127 a page ${how} lets its stream go 5 s after it is hidden, not 60`, async (t) => {
   const hub = fakeHub();
-  const app = await release(t, hub);
+  const SharedWorker = class { constructor() { this.port = { postMessage: () => {} }; setTimeout(() => this.onerror()); } };
+  const app = await release(t, hub, broken ? { globals: { SharedWorker } } : {});
   await until(() => signedIn(app) && live(app), 'live');
   Object.defineProperty(app.document, 'hidden', { value: true, configurable: true });
   app.document.dispatchEvent(new app.window.Event('visibilitychange'));

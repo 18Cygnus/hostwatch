@@ -118,3 +118,14 @@ func TestFR_UI_01_ReleaseBuildCarriesNoDemoData(t *testing.T) {
 		}
 	}
 }
+
+func TestARY126_TheSharedWorkerIsNamedByWhatItRuns(t *testing.T) {
+	sum := sha256.Sum256([]byte(get("/js/api/stream.js").Body.String() + get("/js/stream-worker.js").Body.String()))
+	url := fmt.Sprintf("/js/stream-worker.js?%x", sum[:8])
+	if want := "const STREAM_WORKER = '" + url + "';"; !strings.HasPrefix(get("/js/app.js").Body.String(), want) {
+		t.Errorf("app.js does not start with %q", want)
+	}
+	if got := get(url).Code; got != http.StatusOK {
+		t.Errorf("%s: %d", url, got)
+	}
+}

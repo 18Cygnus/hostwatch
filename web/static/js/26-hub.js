@@ -90,12 +90,11 @@ function reloadWhenClosed(now){
 function createHub(){
   const request = window.fetch.bind(window);
   const client = createClient({fetch: request, onUnauthenticated: () => STORE.signedOut()});
-  const shared = typeof SharedWorker === 'function';
-  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed, hiddenMs: shared ? undefined : 5000,
+  return createStore({client, onChange: () => { paintStore(); syncPublic(); }, reload: reloadWhenClosed,
     connect: handlers => {
       const options = {fetch: client.fetch, onUnauthenticated: client.expire, ...handlers};
-      if (!shared) return createStream(options);
-      const stream = createSharedStream(options, () => client.me().then(() => setTimeout(() => stream.open(), 1000), () => {}));
+      if (typeof SharedWorker !== 'function') return createStream(options);
+      const stream = createSharedStream(STREAM_WORKER, options, () => client.me().catch(error => { if (error.status === 401) throw error; }).then(() => setTimeout(() => stream.open(), 1000), () => {}));
       return stream;
     }});
 }

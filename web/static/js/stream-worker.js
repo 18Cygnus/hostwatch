@@ -44,6 +44,7 @@ addEventListener('connect', ({ports: [port]}) => {
       }
       return;
     }
+    if (data === 'ping') return tell({type: 'pong'}, [port]);
     if (data === 'wake' && pages.has(port)) return stream.wake();
     pages.add(port);
     if (!running || stream.retryAt || Date.now() - heardAt >= QUIET_MS) open();

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub, so an 11th page is no longer refused, and six tabs opened within a minute no longer stop updating. A browser without shared workers keeps a connection per tab and lets it go 5 seconds after the tab is hidden.
+- **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub, so an 11th page is no longer refused, and six tabs opened within a minute no longer stop updating. A browser without shared workers, or whose worker stops answering, keeps a connection per tab and lets it go 5 seconds after the tab is hidden.
 - **Ten visible pages of one account are no longer told "Too many requests".** A signed-in account may now read 50 times a second instead of 10. Changes stay at 10 a second.
 - **A page that gets no answer from the hub no longer says "Live".** After 10 seconds without one it says that the data is stale.
 - **This update changes the database, so going back needs the backup from before it.** 0.1.1 and older refuse to start on the new database. The hub makes that backup itself, unless you switched the backup before updates off: [going back](docs/deploy/hub.md#going-back-to-an-older-version).

@@ -119,6 +119,46 @@ test('ARY126 FR_AUTH_02 signing out in one tab signs out all, and a second accou
   await all(pages, 'live Bob Two', 30_000);
 });
 
+test('ARY126 FR_AUTH_08 FR_UI_03 a role taken away, a new password and a revoked session reach every tab', async ({ context, browser }) => {
+  test.setTimeout(120_000);
+  const elsewhere = await browser.newContext({ baseURL: origin });
+  await signIn(elsewhere);
+  const users = (await (await elsewhere.request.get('/api/v1/users')).json()).items as { id: string; email: string }[];
+  const bobs = `/api/v1/users/${users.find((user) => user.email === bob.email)!.id}`, admin = { Origin: origin, 'X-CSRF-Token': csrf };
+  await signIn(context, bob);
+  await rename(context, 'Bob');
+  const pages = await open(context, 5);
+  await all(pages, 'live Bob');
+  for (const role of ['admin', 'viewer']) {
+    expect((await elsewhere.request.patch(bobs, { headers: admin, data: { role } })).status()).toBe(200);
+    await Promise.all(pages.map((page) => expect.poll(() => page.evaluate('STORE.state.me.user.role'), { timeout: 2_000 }).toBe(role)));
+  }
+  await all(pages, 'live Bob');
+  await pages[0].evaluate(`STORE.send('POST', '/me/password', ${JSON.stringify({ current_password: bob.password, new_password: bob.password + ' two' })})`);
+  await pages[0].evaluate(`STORE.send('PATCH', '/me', { display_name: 'Bob Three' })`);
+  await all(pages, 'live Bob Three', 5_000);
+  expect((await elsewhere.request.delete(`${bobs}/sessions`, { headers: admin })).status()).toBeLessThan(300);
+  await Promise.all(pages.map((page) => expect.poll(() => page.evaluate('STORE.state.phase'), { timeout: 2_000 }).toBe('signedOut')));
+  await elsewhere.close();
+});
+
+test('ARY126 FR_UI_03 tabs whose shared worker died notice it and go on without it', async ({ context, browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets a test end a shared worker');
+  test.setTimeout(90_000);
+  await signIn(context);
+  await rename(context, 'Ada');
+  const pages = await open(context, 3);
+  await all(pages, 'live Ada');
+  const cdp = await browser.newBrowserCDPSession();
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  const { targetId } = targetInfos.find((target) => target.type === 'shared_worker')!;
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: false });
+  await cdp.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: 'close()' } }) });
+  await new Promise((done) => setTimeout(done, 1000));
+  await rename(context, 'Ada Alone');
+  await all(pages, 'live Ada Alone', 40_000);
+});
+
 test('ARY126 an iPhone shares one stream between its tabs', async ({ browser, browserName }) => {
   test.skip(browserName !== 'webkit', 'iPhone runs on WebKit');
   const context = await browser.newContext({ ...devices['iPhone 13'], baseURL: origin });
