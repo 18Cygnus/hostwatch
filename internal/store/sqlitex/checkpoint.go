@@ -79,7 +79,11 @@ func (c *checkpointer) logIsFull() bool {
 
 func (c *checkpointer) diskNearlyFull() bool {
 	var disk syscall.Statfs_t
-	return syscall.Statfs(c.path, &disk) == nil && disk.Bavail*uint64(disk.Bsize) < roomForCheckpointsBeside
+	return syscall.Statfs(c.path, &disk) == nil && nearlyFull(disk)
+}
+
+func nearlyFull(disk syscall.Statfs_t) bool {
+	return disk.Bavail*uint64(disk.Frsize) < roomForCheckpointsBeside
 }
 
 func (w *Writer) checkpointItself(written error) {

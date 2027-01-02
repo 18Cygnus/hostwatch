@@ -319,6 +319,14 @@ func TestFR_HUB_08_ARY128_AFullDiskEmptiesTheLogForTheNextWrite(t *testing.T) {
 	}
 }
 
+func TestFR_HUB_12_ARY128_TheRoomOnADiskIsCountedInItsFragments(t *testing.T) {
+	for room, want := range map[uint64]bool{roomForCheckpointsBeside - 4096: true, roomForCheckpointsBeside: false} {
+		if got := nearlyFull(syscall.Statfs_t{Bavail: room / 4096, Frsize: 4096, Bsize: 1 << 20}); got != want {
+			t.Errorf("%d bytes free: nearly full %t", room, got)
+		}
+	}
+}
+
 func TestFR_HUB_08_ARY128_TheLogStartsAgainUnderAWriterThatNeverPauses(t *testing.T) {
 	var copying atomic.Bool
 	w := &checkpointWatch{around: func(statement string, run func() (driver.Rows, error)) (driver.Rows, error) {
