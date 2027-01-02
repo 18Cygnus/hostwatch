@@ -6,6 +6,7 @@ use hw_state::{
 };
 use serde_json::{Value, json};
 
+const FEW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/states");
 const STATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/states");
 
 fn query(text: &str) -> BTreeMap<String, String> {
@@ -204,36 +205,44 @@ fn check_phase(name: &str, phases: &[Value]) -> [usize; 3] {
     [hosts.len(), events.len(), incidents.len()]
 }
 
-#[test]
-#[ignore = "needs the files of `make states`"]
-fn every_row_of_every_state_equals_the_row_of_the_web() {
-    let mut files: Vec<_> = fs::read_dir(Path::new(STATES))
+fn compare_rows(folder: &str) -> (usize, [usize; 3]) {
+    let mut files: Vec<_> = fs::read_dir(Path::new(folder))
         .unwrap()
         .map(|file| file.unwrap().path())
         .collect();
     files.sort();
-    let (mut total, mut phases) = ([0; 3], 0);
+    let mut total = [0; 3];
     for file in &files {
         let state: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
-        let name = state["state"].as_str().unwrap();
         let recorded = state["phases"].as_array().unwrap();
         for last in 1..=recorded.len() {
-            let found = check_phase(name, &recorded[..last]);
+            let found = check_phase(state["state"].as_str().unwrap(), &recorded[..last]);
             total
                 .iter_mut()
                 .zip(found)
                 .for_each(|(sum, found)| *sum += found);
-            phases += 1;
         }
     }
-    println!(
-        "{} states, {phases} phases, [hosts, events, incidents] {total:?}",
-        files.len()
-    );
+    (files.len(), total)
+}
+
+#[test]
+fn the_rows_of_a_few_states_equal_those_of_the_web() {
+    let (files, rows) = compare_rows(FEW);
     assert!(
-        files.len() >= 151 && total.iter().all(|rows| *rows > 100),
-        "{} {total:?}",
-        files.len()
+        files == 9 && rows.iter().all(|rows| *rows > 5),
+        "{files} {rows:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs the files of `make states`"]
+fn every_row_of_every_state_equals_the_row_of_the_web() {
+    let (files, rows) = compare_rows(STATES);
+    println!("{files} states, [hosts, events, incidents] {rows:?}");
+    assert!(
+        files >= 151 && rows.iter().all(|rows| *rows > 100),
+        "{files} {rows:?}"
     );
 }
 

@@ -296,16 +296,9 @@ fn s12_a_hub_that_always_says_bye_gets_twenty_streams_a_minute() {
 #[test]
 fn s14_a_poll_that_reaches_the_hub_again_opens_the_stream_at_once() {
     let mut desk = Desk::live();
-    desk.streams = false;
-    for _ in 0..5 {
-        desk.cut(None, None);
-        desk.run(16_000);
-    }
-    desk.cut(None, None);
-    desk.hub.failing = true;
-    desk.run(5_000);
     desk.answers = false;
-    desk.run(5_000);
+    desk.cut(None, Some(50));
+    desk.run(3_000);
     let read = desk.did.iter().rev().find_map(|(_, effect)| match effect {
         Effect::Read { id, .. } => Some(*id),
         _ => None,
@@ -313,11 +306,12 @@ fn s14_a_poll_that_reaches_the_hub_again_opens_the_stream_at_once() {
     let (id, reply) = (read.unwrap(), Err(Lost::Network));
     desk.tell(Event::Answered { id, reply });
     assert_eq!(desk.connection(), Connection::Offline);
-    (desk.streams, desk.answers, desk.hub.failing) = (true, true, false);
-    desk.did.clear();
+    desk.answers = true;
     desk.run(5_000);
-    assert_eq!(desk.opened(), desk.reads("/me")[..1]);
-    assert_eq!(desk.connection(), Connection::Live);
+    assert_eq!(
+        (desk.opened(), desk.connection()),
+        (vec![9_000], Connection::Live)
+    );
 }
 
 #[test]
@@ -986,4 +980,161 @@ fn u2_an_ended_session_on_an_old_hub_is_asked_for_once_in_a_while() {
     desk.run(95_000);
     assert_eq!(desk.reads("").len(), 3);
     assert_eq!(desk.connection(), Connection::SessionEnded);
+}
+
+#[test]
+fn s_lines_may_end_as_the_network_likes() {
+    let mut desk = Desk::live();
+    let data = json!({ "check_id": "chk_1", "last_result": hub::result(5) });
+    desk.say("id: 7000\r\nevent: check.updated\r");
+    desk.say(&format!("\ndata: {data}\r\n\r\n"));
+    let results = desk.picture().data.as_ref().unwrap().results.clone();
+    assert_eq!(results["chk_1"].latency_ms, Some(5.0));
+}
+
+#[test]
+fn u1_one_refused_read_does_not_end_the_session() {
+    let mut desk = Desk::live();
+    desk.answers = false;
+    desk.publish(|hub| hub.publish("hub.status_changed", json!({})));
+    desk.run(200);
+    let asked = desk.did.iter().rev().find_map(|(_, effect)| match effect {
+        Effect::Read { id, path } if path.ends_with("/settings") => Some(*id),
+        _ => None,
+    });
+    desk.answers = true;
+    desk.reply(asked.unwrap(), 401, "{}".into());
+    assert_eq!(desk.connection(), Connection::Live);
+    desk.run(2_000);
+    assert_eq!(desk.connection(), Connection::Live);
+}
+
+#[test]
+fn u1_no_retry_is_promised_while_the_session_is_in_doubt() {
+    let mut desk = Desk::live();
+    desk.streams = false;
+    desk.cut(None, Some(50));
+    assert!(desk.picture().retry_at.is_some());
+    desk.hub.revoked = true;
+    desk.run(10_000);
+    assert_eq!(
+        (desk.connection(), desk.picture().retry_at),
+        (Connection::SessionEnded, None)
+    );
+}
+
+#[test]
+fn r8_a_change_of_the_internet_of_the_hub_reads_servers_and_events() {
+    let mut desk = Desk::live();
+    desk.publish(|hub| {
+        hub.offline = true;
+        hub.publish("hub.status_changed", json!({}));
+    });
+    desk.run(1_000);
+    assert_eq!(
+        (desk.reads("/hosts").len(), desk.reads("/events").len()),
+        (1, 1)
+    );
+}
+
+fn told(status: &str, latest: serde_json::Value) -> impl FnOnce(&mut Hub) {
+    let data = json!({ "host_id": "hst_001", "status": status, "presence_state": "online", "latest": latest });
+    move |hub| hub.publish("host.updated", data)
+}
+
+fn first(desk: &Desk) -> Arc<hw_state::Host> {
+    desk.picture().data.as_ref().unwrap().hosts[0].clone()
+}
+
+#[test]
+fn r10_numbers_the_hub_took_back_are_gone() {
+    let mut desk = Desk::live();
+    desk.run(10_000);
+    assert!(first(&desk).latest.is_some());
+    desk.publish(told("ok", json!(null)));
+    assert_eq!(first(&desk).latest, None);
+}
+
+#[test]
+fn r11b_right_after_a_read_only_a_newer_sample_is_trusted() {
+    let mut desk = Desk::live();
+    let sampled = desk.hub.servers["hst_001"].sampled;
+    desk.publish(told("crit", json!({ "sampled_at": hub::stamp(sampled) })));
+    assert_eq!(first(&desk).status, hw_state::Status::Ok);
+    desk.run(200);
+    assert_eq!(desk.reads("/hosts").len(), 1);
+    desk.publish(told(
+        "crit",
+        json!({ "sampled_at": hub::stamp(sampled + 1) }),
+    ));
+    assert_eq!(first(&desk).status, hw_state::Status::Crit);
+}
+
+#[test]
+fn r12_an_event_that_cannot_be_read_reads_everything() {
+    let mut desk = Desk::live();
+    desk.publish(|hub| hub.publish("host.updated", json!({ "host_id": 7 })));
+    desk.run(1_000);
+    assert_eq!(
+        (desk.reads("/hosts").len(), desk.reads("/settings").len()),
+        (1, 1)
+    );
+}
+
+#[test]
+fn r13_what_is_muted_is_read_often_only_while_a_page_is_shown() {
+    let mut desk = Desk::live();
+    desk.hub.grouped = true;
+    desk.run(40_000);
+    assert!(desk.reads("/silences").is_empty());
+    desk.show(Screen::Plain);
+    desk.run(31_000);
+    assert_eq!(
+        (desk.reads("/silences").len(), desk.reads("/checks").len()),
+        (3, 3)
+    );
+    desk.tell(Event::Show(None));
+    desk.did.clear();
+    desk.run(10_000);
+    assert!(desk.reads("").is_empty());
+}
+
+#[test]
+fn p1_a_page_is_read_again_when_it_is_old_or_an_event_concerns_it() {
+    let mut desk = Desk::live();
+    desk.show(Screen::Overview);
+    desk.run(1_000);
+    desk.publish(Hub::create);
+    desk.run(1_000);
+    assert_eq!(desk.reads("/sparklines"), [1_000, 2_200]);
+    for _ in 0..30 {
+        desk.run(10_000);
+        desk.say(":keepalive\n\n");
+    }
+    assert_eq!(desk.reads("/sparklines"), [1_000, 2_200, 302_200]);
+}
+
+#[test]
+fn p1b_a_server_page_follows_a_status_that_a_read_found_first() {
+    let mut desk = Desk::live();
+    desk.show(host("hst_001", Range::Day));
+    desk.run(5_000);
+    desk.did.clear();
+    desk.hub.servers.get_mut("hst_001").unwrap().status = "crit";
+    desk.publish(|hub| hub.tell_alert("inc_004", "opened"));
+    desk.run(3_000);
+    assert_eq!(desk.reads("/series").len(), 1);
+}
+
+#[test]
+fn w5_a_write_forgets_what_other_pages_kept() {
+    let mut desk = Desk::live();
+    desk.show(Screen::Overview);
+    desk.run(1_000);
+    desk.show(Screen::Plain);
+    desk.tell(Event::Act(Write::Resolve("inc_004".into())));
+    desk.reply(desk.writes()[0], 200, "{}".into());
+    desk.answers = false;
+    desk.show(Screen::Overview);
+    assert_eq!(desk.part(Part::Sparklines), None);
 }
