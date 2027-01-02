@@ -56,6 +56,16 @@ func TestFR_ALERT_11_ARY153_ACancelledMessageTakesTheBannerWithIt(t *testing.T) 
 			incident := s.failedOnce(diskFull, "web")
 			return func() { s.disableRule(diskFull, incident) }
 		},
+		"acknowledged, long after another was lost": func(s *sender) func() {
+			s.net.status(404)
+			s.fire(hostOffline, "db", "db broke")
+			s.minutes(1)
+			s.net.status(200)
+			s.fire(hostOffline, "app", "app broke")
+			s.minutes(10)
+			incident := s.failedOnce(hostOffline, "web")
+			return func() { s.ack(incident) }
+		},
 		"acknowledged one by one": func(s *sender) func() {
 			first := s.failedOnce(hostOffline, "web")
 			second := s.failedOnce(hostOffline, "db")
