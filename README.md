@@ -71,7 +71,7 @@ gh attestation verify hostwatch_${VERSION}_linux_$ARCH.tar.gz --bundle hostwatch
   --cert-identity https://github.com/18Cygnus/hostwatch/.github/workflows/release.yml@refs/tags/v$VERSION
 ```
 
-It prints `✓ Verification succeeded!`. If it says the verification failed, do not install the file. [What this does and does not show](docs/deploy/agent.md#check-who-built-a-release).
+Exit status 0 means the file is good. In a terminal it also prints `✓ Verification succeeded!`; when the output goes anywhere else, as in a script or a pipe, a good file prints nothing. If the exit status is not 0, do not install the file. [What this does and does not show](docs/deploy/agent.md#check-who-built-a-release).
 
 Then install the hub as its own user and start it. The `ping_group_range` lines let the hub send pings for [ping checks](docs/deploy/hub.md#ping-checks); the Compose file does this by itself.
 
