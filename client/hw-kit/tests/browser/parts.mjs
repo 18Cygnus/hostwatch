@@ -5,7 +5,7 @@ import path from 'node:path';
 const web = new URL('../../../../web/', import.meta.url);
 const { chromium } = createRequire(new URL('tools/package.json', web))('playwright');
 const { serve } = await import(new URL('tools/play/serve.mjs', web));
-const [out = 'parts', only = '.'] = process.argv.slice(2);
+const [out = 'parts', ...only] = process.argv.slice(2);
 const MARGIN = 16;
 const DESKTOP_DRAWING = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-gpu-rasterization', '--ignore-gpu-blocklist', '--in-process-gpu'];
 const LOOK = ['rest', 'hover', 'press', 'focus'];
@@ -105,7 +105,7 @@ const missing = [];
 await Promise.all(['dark', 'light'].map(async (theme) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'Asia/Jakarta', locale: 'en-US', reducedMotion: 'reduce' });
   await context.addInitScript((mode) => { localStorage.setItem('hw-tune', '0'); localStorage.setItem('hw-mode', mode); }, theme);
-  const queue = PARTS.filter(([name]) => new RegExp(only).test(name));
+  const queue = PARTS.filter(([name]) => !only.length || only.includes(name));
   await Promise.all([0, 1].map(async () => { for (let next; (next = queue.shift());) {
     const [name, state, selector, { looks = ['rest'], at, css, html, make, with: given, drawn = selector, on, disabled, error, busy }] = next;
     const page = await context.newPage();
