@@ -55,6 +55,13 @@ impl Processes {
     }
 }
 
+fn dies_with_the_lab(binary: &Path) -> Command {
+    let mut command = Command::new("setpriv");
+    command.env_clear();
+    command.args(["--pdeathsig", "KILL"]).arg(binary);
+    command
+}
+
 struct Admin {
     client: Client,
     api: String,
@@ -157,7 +164,7 @@ impl LabHub {
         let address = TcpListener::bind("127.0.0.1:0")?.local_addr()?.to_string();
         let url = format!("http://{address}");
 
-        let mut hub = Command::new(binary);
+        let mut hub = dies_with_the_lab(binary);
         hub.args(["hub", "--listen", &address, "--public-url", &url]);
         hub.arg("--data-dir")
             .arg(at("data"))
@@ -180,7 +187,7 @@ impl LabHub {
 
         for server in SERVERS {
             let enrollment = admin.post("/enrollment-tokens", json!({})).await?;
-            let mut agent = Command::new(binary);
+            let mut agent = dies_with_the_lab(binary);
             agent.args([
                 "agent",
                 "run",
