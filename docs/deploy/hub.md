@@ -214,6 +214,8 @@ A newer version may change the database so that the older one refuses to start. 
 
 0.1.2 changes `hostwatch.db`. 0.1.1 and older say `database was written by a newer hostwatch` and do not start, and they cannot restore a backup made after the update. Going back needs a backup from before the update, and what you changed since then is lost.
 
+0.1.3 changes neither database: to go back from 0.1.3 to 0.1.2, install 0.1.2 and restore nothing.
+
 ## What removing leaves behind
 
 The commands in the README remove the hub and its data. These stay until you delete them yourself:
