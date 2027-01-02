@@ -394,7 +394,7 @@ test('FR_ALERT_09 ARY101_N7 the form says the dates of a one-off window in words
 });
 
 test('FR_ALERT_09 U6b_3 a one-off window is made in the hub time zone and listed with its run', async (t) => {
-  const a = await maintenanceTab(t);
+  const a = await maintenanceTab(t, { skew: night });
   await form(a);
   assert.match(a.modal(), /in the hub’s time zone, Asia\/Tokyo\./);
   a.type('#mw-name', 'Patching');
@@ -478,7 +478,7 @@ test('FR_ALERT_09 U6b_3 a window is edited with only what changed, and deleted a
 });
 
 test('FR_ALERT_09 U6b_3 a refused schedule is said under its field', async (t) => {
-  const a = await maintenanceTab(t);
+  const a = await maintenanceTab(t, { skew: night });
   a.hub.routes['POST /api/v1/maintenance-windows'] = () => problem(422, 'invalid_schedule', { errors: [{ field: 'starts_at', code: 'out_of_range', message: 'Must be in the future.' }] });
   await form(a);
   a.type('#mw-name', 'w');
