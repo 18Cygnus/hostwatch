@@ -468,7 +468,7 @@ function store(t, hub = {}) {
     client: api,
     connect: (handlers) => {
       seen.stream = handlers;
-      return { open: () => { if (!seen.opens++) { handlers.onBeat(); handlers.onFrame({ event: 'hello', data: '{}', id: '0' }); } }, stop: () => seen.stops++, wake: () => seen.wakes++ };
+      return { open: () => { if (!seen.opens++) { handlers.onBeat(); handlers.onFrame({ event: 'hello', data: '{}', id: '0' }); } }, stop: () => seen.stops++, wake: () => seen.wakes++, shared: hub.shared ?? true };
     },
     onChange() {},
     reload: () => seen.reloads++,
@@ -896,31 +896,43 @@ test('FR_UI_02 signing out drops the data of the screen', async (t) => {
   assert.equal(made.state.screen, null);
 });
 
-test('FR_UI_03 O3 a tab hidden for 60 s closes its stream and opens it again once seen', async (t) => {
-  const { made, seen, tick } = store(t);
-  await made.load();
-  made.visibility(true);
-  for (let i = 0; i < 59; i++) await tick(1000);
-  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
-  await tick(1000);
-  for (let i = 0; i < 120; i++) await tick(1000);
-  assert.deepEqual([seen.stops, seen.opens, made.state.connection], [1, 1, 'live']);
-  made.visibility(false);
-  assert.equal(seen.opens, 2);
-  for (let i = 0; i < 120; i++) await tick(1000);
-  assert.deepEqual([seen.stops, seen.opens], [1, 2]);
-});
-
-test('FR_UI_03 O3 a tab hidden for less than 60 s keeps its stream', async (t) => {
-  const { made, seen, tick } = store(t);
-  await made.load();
-  for (let round = 0; round < 3; round++) {
+for (const [whose, shared, limit] of [['the shared', true, 60], ['its own', false, 5]]) {
+  test(`FR_UI_03 O3 a tab hidden for ${limit} s closes ${whose} stream and opens it again once seen`, async (t) => {
+    const { made, seen, tick } = store(t, { shared });
+    await made.load();
     made.visibility(true);
-    for (let i = 0; i < 40; i++) await tick(1000);
+    for (let i = 0; i < limit - 1; i++) await tick(1000);
+    assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+    await tick(1000);
+    for (let i = 0; i < 120; i++) await tick(1000);
+    assert.deepEqual([seen.stops, seen.opens, made.state.connection], [1, 1, 'live']);
     made.visibility(false);
-  }
-  assert.deepEqual([seen.stops, seen.opens], [0, 1]);
-});
+    assert.equal(seen.opens, 2);
+    for (let i = 0; i < 120; i++) await tick(1000);
+    assert.deepEqual([seen.stops, seen.opens], [1, 2]);
+  });
+
+  test(`FR_UI_03 O3 a tab hidden for less than ${limit} s keeps ${whose} stream`, async (t) => {
+    const { made, seen, tick } = store(t, { shared });
+    await made.load();
+    for (let round = 0; round < 3; round++) {
+      made.visibility(true);
+      for (let i = 0; i < limit - 1; i++) await tick(1000);
+      made.visibility(false);
+    }
+    assert.deepEqual([seen.stops, seen.opens], [0, 1]);
+  });
+
+  test(`FR_UI_03 Q_2 ${whose} stream is let go after ${limit} s even if the hidden tab runs no interval`, async (t) => {
+    const { made, seen } = store(t, { shared });
+    await made.load();
+    made.visibility(true);
+    t.mock.timers.tick(limit * 1000 - 1);
+    assert.equal(seen.stops, 0);
+    t.mock.timers.tick(1);
+    assert.equal(seen.stops, 1);
+  });
+}
 
 test('FR_UI_03 O3 a tab whose first load ends after it was put away opens no stream until seen', async (t) => {
   let release;
@@ -992,16 +1004,6 @@ test('FR_UI_03 Q_1 a laptop that wakes to a silent network says it is reconnecti
   await tick(600_000);
   await tick(1000);
   assert.equal(made.state.connection, 'stale');
-});
-
-test('FR_UI_03 Q_2 the stream is let go after 60 s even if the hidden tab runs no interval', async (t) => {
-  const { made, seen } = store(t);
-  await made.load();
-  made.visibility(true);
-  t.mock.timers.tick(59_999);
-  assert.equal(seen.stops, 0);
-  t.mock.timers.tick(1);
-  assert.equal(seen.stops, 1);
 });
 
 function changing(t) {
