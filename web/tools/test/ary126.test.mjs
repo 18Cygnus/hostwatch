@@ -136,6 +136,9 @@ test('ARY126 a page that joins is greeted only by a stream that is open and hear
   late.say('open');
   await until(() => of(heard, 'b').includes('hello'), 'the late greeting');
   assert.ok(heard.some(([name, what]) => name === 'b' && what === 'beat'), 'a joining page hears that the stream is alive');
+  first.say('wake');
+  await wait(30);
+  assert.equal(of(heard, 'a').filter((what) => what === 'hello').length, 1, 'waking a healthy stream reads nothing again');
   hub.cut();
   await until(() => of(heard, 'a').includes('down'), 'the cut');
   tab(connect, 'c', heard).say('open');
@@ -143,8 +146,7 @@ test('ARY126 a page that joins is greeted only by a stream that is open and hear
   hub.routes['GET /api/v1/stream'] = () => new Promise(() => {});
   hub.cut();
   await until(() => of(heard, 'a').filter((what) => what === 'down').length === 2, 'the second cut');
-  first.say('open');
-  await until(() => asked(hub) === 3, 'a stream being opened');
+  await until(() => asked(hub) === 3, 'the retry being opened', 3000);
   tab(connect, 'd', heard).say('open');
   await wait(30);
   assert.deepEqual([of(heard, 'd'), asked(hub)], [[], 3]);
