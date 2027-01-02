@@ -1,37 +1,20 @@
 #![cfg(target_os = "linux")]
 
-use std::time::{Duration, Instant};
-
 use hw_core::Hub;
 use hw_lab::{LabHub, SERVERS, binary};
 use hw_state::Status;
 
 async fn sample_data_is_read_from(wanted: &str) {
-    let lab = LabHub::start(&binary::find(wanted).unwrap()).await.unwrap();
+    let lab = LabHub::start(&binary::obtain(wanted).unwrap())
+        .await
+        .unwrap();
     let hub = Hub::new(lab.url.parse().unwrap(), lab.token.clone().into()).unwrap();
-    let start = Instant::now();
-    loop {
-        let page = hub.hosts().await.unwrap();
-        for server in SERVERS {
-            assert!(
-                page.items.iter().any(|host| host.name == server),
-                "{page:?}"
-            );
-        }
-        let web = page
-            .items
-            .iter()
-            .find(|host| host.name == SERVERS[0])
-            .unwrap();
-        if web.status == Status::Crit {
-            return;
-        }
-        assert!(
-            start.elapsed() < Duration::from_secs(40),
-            "no incident on {web:?}"
-        );
-        tokio::time::sleep(Duration::from_millis(200)).await;
-    }
+    let hosts = hub.hosts().await.unwrap().items;
+    let mut names: Vec<_> = hosts.iter().map(|host| host.name.as_str()).collect();
+    names.sort();
+    assert_eq!(names, ["backup-1", "db-1", "web-1"]);
+    let web = hosts.iter().find(|host| host.name == SERVERS[0]).unwrap();
+    assert_eq!(web.status, Status::Crit);
 }
 
 #[tokio::test]

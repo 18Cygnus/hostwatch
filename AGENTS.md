@@ -57,7 +57,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 
 - `client/` is a Cargo workspace for the desktop app, apart from the Go module. `make -C client check` runs formatting, the borders below, `cargo deny`, clippy, the tests and the build; `client.yml` runs the same on Linux when `client/`, `spec/openapi.yaml` or the workflow changes. It is not a required check, so read it before a merge.
 - `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument.
-- `hw-core` is the network, the token and the threads, without Rune. `unsafe` is forbidden in the whole workspace.
+- The network, the token and the threads belong in `hw-core`, which does not know Rune. `unsafe` is forbidden in the whole workspace.
 - `desktop` is the only crate that knows Rune: one module per screen in `screens`, and the parts they share in `kit`.
 - `hw-lab` is never released. `cargo run -p hw-lab -- hub [VERSION | latest | main | PATH]` starts a hub with sample data on Linux and prints its address and a token. The tests start 0.1.1 and the latest release, never only `main`.
 - Rune is pinned to one commit in `client/Cargo.toml`, and `rust-toolchain.toml` follows the version that commit asks for.

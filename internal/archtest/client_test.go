@@ -128,7 +128,7 @@ func TestCI_ARY157_TheRequiredCheckAnswersWhetherTheHubRanOrNot(t *testing.T) {
 	}
 }
 
-func TestCI_ARY157_TheClientRunsForItsOwnPathsOnly(t *testing.T) {
+func TestCI_ARY157_TheClientRunsForItsOwnPathsAndStaysOutOfTheImages(t *testing.T) {
 	_, on, _ := strings.Cut(repoFile(t, ".github/workflows/client.yml"), "\non:\n")
 	on, _, _ = strings.Cut(on, "\npermissions:")
 	const want = "  push:\n    branches: [main]\n    paths: &paths\n      - client/**\n      - spec/openapi.yaml\n      - .github/workflows/client.yml\n  pull_request:\n    paths: *paths\n"

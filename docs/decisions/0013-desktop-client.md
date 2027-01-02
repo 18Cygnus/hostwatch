@@ -14,7 +14,7 @@ The owner wants a desktop app with a tray icon and notifications, for Linux firs
 |---|---|---|---|
 | `rune` | git, commit `4f880ae1` | MIT, its bundled Inter font OFL-1.1 | the window, in `desktop` only |
 | `reqwest` with `rustls` | 0.13 | MIT or Apache-2.0 | HTTPS to the hub, with the certificates of the system |
-| `tokio` | 1 | MIT | the one thread of `hw-core` |
+| `tokio` | 1 | MIT | the runtime under `reqwest` |
 | `serde` | 1 | MIT or Apache-2.0 | reading answers |
 | `anyhow`, `serde_json`, `tempfile`, `png` | | MIT or Apache-2.0 | the lab and the tests, never released |
 

@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 const RELEASES: &str = "https://github.com/18Cygnus/hostwatch/releases";
 const CACHE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../target/hubs");
 
-pub fn find(wanted: &str) -> Result<PathBuf> {
+pub fn obtain(wanted: &str) -> Result<PathBuf> {
     match wanted {
         "main" => build_main(),
         "latest" => download(&latest()?),
@@ -48,7 +48,8 @@ fn latest() -> Result<String> {
 }
 
 fn download(version: &str) -> Result<PathBuf> {
-    let binary = Path::new(CACHE).join(version).join("hw");
+    let home = Path::new(CACHE).join(version);
+    let binary = home.join("hw");
     if binary.exists() {
         return Ok(binary);
     }
@@ -72,15 +73,13 @@ fn download(version: &str) -> Result<PathBuf> {
         .arg("-C")
         .arg(folder.path())
         .arg("hw"))?;
-    fs::create_dir_all(binary.with_file_name(""))?;
+    fs::create_dir_all(&home)?;
     fs::rename(folder.path().join("hw"), &binary)?;
     Ok(binary)
 }
 
 fn build_main() -> Result<PathBuf> {
     let folder = Path::new(CACHE).join("main");
-    fs::create_dir_all(&folder)?;
-    let folder = fs::canonicalize(folder)?;
     run(Command::new("go")
         .args(["install", "github.com/18cygnus/hostwatch/cmd/hw@main"])
         .env("GOBIN", &folder)

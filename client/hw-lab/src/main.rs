@@ -14,7 +14,7 @@ async fn main() -> Result<()> {
     };
     let mut terminated = signal(SignalKind::terminate())?;
     let run = async {
-        let hub = LabHub::start(&binary::find(wanted)?).await?;
+        let hub = LabHub::start(&binary::obtain(wanted)?).await?;
         println!("url       {}", hub.url);
         println!("token     {}", hub.token);
         println!("email     {EMAIL}");

@@ -10,8 +10,9 @@ use std::{
 
 use anyhow::{Context, Result, ensure};
 use hw_core::Hub;
+use hw_state::{HostPage, Status};
 use reqwest::{
-    Client, Method,
+    Client,
     header::{COOKIE, HeaderMap, ORIGIN, SET_COOKIE},
 };
 use serde_json::{Value, json};
@@ -60,8 +61,8 @@ struct Admin {
 }
 
 impl Admin {
-    async fn send(&self, method: Method, path: &str, body: Value) -> Result<(HeaderMap, Value)> {
-        let request = self.client.request(method, format!("{}{path}", self.api));
+    async fn send(&self, path: &str, body: Value) -> Result<(HeaderMap, Value)> {
+        let request = self.client.post(format!("{}{path}", self.api));
         let answer = request
             .headers(self.headers.clone())
             .json(&body)
@@ -77,7 +78,7 @@ impl Admin {
     }
 
     async fn post(&self, path: &str, body: Value) -> Result<Value> {
-        Ok(self.send(Method::POST, path, body).await?.1)
+        Ok(self.send(path, body).await?.1)
     }
 
     async fn set_up(&mut self, setup_code: &str, url: &str) -> Result<()> {
@@ -95,7 +96,7 @@ impl Admin {
         });
         self.post("/setup/bootstrap", owner).await?;
         let login = json!({ "email": EMAIL, "password": PASSWORD });
-        let (headers, session) = self.send(Method::POST, "/auth/login", login).await?;
+        let (headers, session) = self.send("/auth/login", login).await?;
         let cookie = headers
             .get(SET_COOKIE)
             .context("login sets no cookie")?
@@ -105,12 +106,12 @@ impl Admin {
             cookie.split(';').next().unwrap_or_default().parse()?,
         );
         self.headers
-            .insert("x-csrf-token", text(&session, "/csrf_token")?.parse()?);
+            .insert("x-csrf-token", string_at(&session, "/csrf_token")?.parse()?);
         Ok(())
     }
 }
 
-fn text<'a>(answer: &'a Value, pointer: &str) -> Result<&'a str> {
+fn string_at<'a>(answer: &'a Value, pointer: &str) -> Result<&'a str> {
     let found = answer.pointer(pointer).and_then(Value::as_str);
     found.with_context(|| format!("no {pointer} in {answer}"))
 }
@@ -129,6 +130,21 @@ async fn setup_code(log: &Path) -> Result<String> {
             "the hub gives no setup code:\n{text}"
         );
         sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn wait_until(hub: &Hub, ready: impl Fn(&HostPage) -> bool) -> Result<HostPage> {
+    let start = Instant::now();
+    loop {
+        let page = hub.hosts().await?;
+        if ready(&page) {
+            return Ok(page);
+        }
+        ensure!(
+            start.elapsed() < Duration::from_secs(40),
+            "the sample data is not complete: {page:?}"
+        );
+        sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -159,7 +175,7 @@ impl LabHub {
         let token = admin
             .post("/me/tokens", json!({ "name": "desktop", "scope": "write" }))
             .await?;
-        let token = text(&token, "/secret")?.to_string();
+        let token = string_at(&token, "/secret")?.to_string();
 
         for server in SERVERS {
             let enrollment = admin.post("/enrollment-tokens", json!({})).await?;
@@ -176,23 +192,13 @@ impl LabHub {
                 server,
             ]);
             agent.arg("-creds-file").arg(at(&format!("{server}.json")));
-            agent.env("HW_TOKEN", text(&enrollment, "/secret")?);
+            agent.env("HW_TOKEN", string_at(&enrollment, "/secret")?);
             processes.start(&mut agent, &at(&format!("{server}.log")))?;
         }
 
-        let hosts = Hub::new(url.parse()?, token.clone().into())?;
-        let start = Instant::now();
-        let web = loop {
-            let page = hosts.hosts().await?;
-            if page.items.len() == SERVERS.len() {
-                break page.items.into_iter().find(|host| host.name == SERVERS[0]);
-            }
-            ensure!(
-                start.elapsed() < Duration::from_secs(30),
-                "the agents do not reach the hub: {page:?}"
-            );
-            sleep(Duration::from_millis(200)).await;
-        };
+        let client = Hub::new(url.parse()?, token.clone().into())?;
+        let page = wait_until(&client, |page| page.items.len() == SERVERS.len()).await?;
+        let web = page.items.iter().find(|host| host.name == SERVERS[0]);
         let channel = json!({
             "name": "Nowhere",
             "type": "webhook",
@@ -204,11 +210,15 @@ impl LabHub {
             "kind": "metric_threshold",
             "urgency": "wake",
             "for_seconds": 0,
-            "channel_ids": [text(&channel, "/id")?],
+            "channel_ids": [string_at(&channel, "/id")?],
             "params": { "metric": "disk", "operator": "above", "threshold": 1 },
             "scope": { "type": "host", "id": web.context("no web-1")?.id },
         });
         admin.post("/alert-rules", rule).await?;
+        wait_until(&client, |page| {
+            page.items.iter().any(|host| host.status == Status::Crit)
+        })
+        .await?;
         Ok(Self {
             url,
             token,

@@ -3,7 +3,6 @@ use std::{fmt, time::Duration};
 use hw_state::HostPage;
 use reqwest::{Client, Error, Url};
 
-#[derive(Clone)]
 pub struct Token(String);
 
 impl From<String> for Token {
@@ -18,7 +17,7 @@ impl fmt::Debug for Token {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Hub {
     client: Client,
     origin: Url,
