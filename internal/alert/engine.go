@@ -142,7 +142,7 @@ type Engine struct {
 	before                    time.Duration
 	tickWall, startWall       time.Time
 	graceDue, restarted       bool
-	upsets                    int
+	upsets, counted           int
 	steady                    time.Duration
 	calming                   atomic.Int64
 	eval                      uint64
@@ -165,12 +165,13 @@ func New(db *sqlitex.DB, c clock.Clock, t clock.Timers, publish func(string, any
 
 func (e *Engine) begin(ctx context.Context) {
 	if err := e.db.Metrics.Reader.Do(ctx, func(tx *sqlitex.Tx) (err error) {
-		e.upsets, err = storemetrics.Upsets(ctx, tx)
+		e.counted, err = storemetrics.Upsets(ctx, tx)
 		return err
 	}); err != nil {
 		e.failed(ctx, "earlier starts and stalls not read", err)
 	}
-	e.upset(ctx, e.upsets+1)
+	e.upsets = e.counted + 1
+	e.count(ctx)
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -207,13 +208,15 @@ func (e *Engine) round(ctx context.Context, tick bool) {
 	if err := e.Evaluate(ctx, tick); err != nil {
 		e.failed(ctx, "alerts were not evaluated", err)
 	}
+	e.count(ctx)
 	if !tick {
 		return
 	}
 	var need time.Duration
 	switch calm := e.tickAt-e.startAt >= e.steady; {
 	case calm && e.upsets > 0:
-		e.upset(ctx, 0)
+		e.upsets = 0
+		e.count(ctx)
 	case !calm && e.upsets >= upsetsMost:
 		need = e.steady
 	}
@@ -228,11 +231,15 @@ func (e *Engine) round(ctx context.Context, tick bool) {
 
 func (e *Engine) Calming() time.Duration { return time.Duration(e.calming.Load()) }
 
-func (e *Engine) upset(ctx context.Context, n int) {
-	e.upsets = n
-	if err := storemetrics.SetUpsets(ctx, e.db.Metrics.Writer, n, e.clock.Now().Unix()); err != nil {
-		e.failed(ctx, "starts and stalls not counted", err)
+func (e *Engine) count(ctx context.Context) {
+	if e.upsets == e.counted {
+		return
 	}
+	if err := storemetrics.SetUpsets(ctx, e.db.Metrics.Writer, e.upsets, e.clock.Now().Unix()); err != nil {
+		e.failed(ctx, "starts and stalls not counted", err)
+		return
+	}
+	e.counted = e.upsets
 }
 
 func (e *Engine) failed(ctx context.Context, what string, err error, args ...any) {
@@ -412,7 +419,7 @@ func (e *Engine) Evaluate(ctx context.Context, tick bool) error {
 		e.hosts[id] = h
 	}
 	if gap, moved := now-e.tickAt, wall.Sub(e.tickWall); gap > gapLimit || moved.Abs() > gapLimit {
-		e.upset(ctx, e.upsets+1)
+		e.upsets++
 		said := "the hub stalled or its clock jumped, so waiting alerts start counting again"
 		if e.upsets >= upsetsMost {
 			said = "the hub keeps stalling or restarting, or its clock keeps jumping, so alerts that wait may not be raised until it runs long enough without either"

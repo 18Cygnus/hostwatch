@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
+	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 type stalling struct {
@@ -494,4 +497,32 @@ func TestFR_HUB_14_ARY160_AnOlderOrUnreadableCountHoldsNothing(t *testing.T) {
 			t.Errorf("%q holds the beat", value)
 		}
 	}
+}
+
+func TestFR_HUB_14_ARY160_ACountThatCouldNotBeStoredIsStoredLater(t *testing.T) {
+	s := stallWorld(t)
+	s.only("host_offline")
+	s.host("a").up = true
+	stored := func(want int) {
+		t.Helper()
+		var got int
+		if err := s.db.Metrics.Reader.Do(t.Context(), func(tx *sqlitex.Tx) (err error) {
+			got, err = storemetrics.Upsets(t.Context(), tx)
+			return err
+		}); err != nil || got != want {
+			t.Fatalf("%d stored, want %d: %v", got, want, err)
+		}
+	}
+	full := func(during func()) {
+		s.metric("CREATE TRIGGER full BEFORE INSERT ON metrics_meta WHEN NEW.key = 'hub.starts' BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+		during()
+		s.metric("DROP TRIGGER full")
+		s.run(time.Minute)
+	}
+	s.start()
+	s.run(2 * time.Minute)
+	full(func() { s.every(2*time.Minute, 40*time.Second, 1) })
+	stored(2)
+	full(func() { s.run(10 * time.Minute) })
+	stored(0)
 }

@@ -244,7 +244,7 @@ The 7 minutes do not cover every alert. A hub that stalls or restarts every 7 to
 
 With [healthchecks.io](https://healthchecks.io), which has a free plan: add a check with a period of 1 minute and a grace time of 10 minutes (longer than the 5 to 7 minutes a hub waits after repeated starts or stalls), set how it reaches you, and copy its ping URL. A Push monitor of [Uptime Kuma](https://github.com/louislam/uptime-kuma) on a machine somewhere else works too.
 
-With that grace time, heavy trouble on the machine of the hub can still leave a gap of up to about 11 minutes between two calls, for example a stall of more than two minutes a few minutes after an earlier one. The service then reports a hub that is still running.
+With that grace time, heavy trouble on the machine of the hub can still leave a gap of up to about 11 minutes between two calls, for example a stall of more than two minutes a few minutes after two earlier ones. The service then reports a hub that is still running.
 
 The URL is a secret: whoever has it can keep the check green while your hub is down. The hub encrypts it and never shows it again. To save it, open **Alert rules**, then **Channels**, press **Add URL** under Heartbeat and paste it. **Send test** calls it once and shows the outcome. **Change URL** replaces or removes it. Then stop the hub for fifteen minutes and check that the message reaches your phone.
 
