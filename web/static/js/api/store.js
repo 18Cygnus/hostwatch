@@ -333,8 +333,11 @@ function createStore({client, connect, onChange, reload}) {
     seen.delete(key);
     seen.set(key, {keep, data});
     if (seen.size > SEEN_MAX) seen.delete([...seen.keys()][0]);
+    const checks = new Map([data?.list, data?.checks].flatMap((part) => (Array.isArray(part) ? part.map((check) => [check.id, check]) : [])));
     for (const old of seen.values()) {
       for (const part in data) if (keep && old.keep === keep && subjectOf(old.data[part]) === subjectOf(data[part])) old.data[part] = data[part];
+      for (const part of ['list', 'checks']) if (Array.isArray(old.data?.[part])) old.data[part] = old.data[part].map((/** @type {{id: string}} */ check) => checks.get(check.id) ?? check);
+      if (data?.groups && old.data?.groups) old.data.groups = data.groups;
     }
   }
 

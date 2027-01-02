@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pages no longer show an older value of a check or a group.** A change seen on one page, such as a paused check or a renamed group, is on the others at once, not only when the hub has answered again.
 - **A guide for a hub on Tailscale:** [A hub on Tailscale](docs/deploy/tailscale.md) has the access rules that keep a broken-into hub from opening SSH on your other servers (a tag alone does not), Tailscale Serve, and the key that expires after 180 days.
 - **A DNS that comes and goes no longer fills the event list.** From the second time on, one line is kept up to date, such as "The hub could not look up names 12 times, 4m in all".
 - **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub, so an 11th page is no longer refused, and six tabs opened within a minute no longer stop updating. A browser without shared workers, or whose worker stops answering, keeps a connection per tab and lets it go 5 seconds after the tab is hidden.

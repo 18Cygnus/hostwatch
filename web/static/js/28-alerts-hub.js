@@ -59,6 +59,7 @@ function alertsData(){
 function paintAlerts(s){
   if (!s.me){ HUB_ALERTS = null; delete AL.beat; }
   else if (s.screen?.key.startsWith('alerts/') && s.screen.data) HUB_ALERTS = s.screen.data;
+  else if (HUB_ALERTS && s.screen?.key === 'hosts' && s.screen.data) HUB_ALERTS = {...HUB_ALERTS, groups: s.screen.data.groups};
   const data = HUB_ALERTS, context = {now: hubNow(), hosts: s.hosts, groups: data?.groups ?? [], checks: new Map((data?.checks ?? []).map(c => [c.id, c])), silent: new Set((data?.channels ?? []).filter(c => !c.enabled || c.needs_reentry).map(c => c.id))};
   const offered = (data?.rules ?? []).find(untouched);
   RULES.splice(0, RULES.length, ...(data?.rules ?? []).filter(r => !untouched(r)).map(r => {
