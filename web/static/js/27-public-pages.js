@@ -323,7 +323,7 @@ const WARNINGS = {
     : ['warn', 'Backups are stale.', html`No successful backup for more than ${hub.backup?.stale_after_hours} hours${failed ? ', and the last one failed.' : '. Check the backup folder and the hub log.'} ${BACKUPS_LINK}`],
   heartbeat_failing: hub => ['warn', 'The heartbeat URL is not answering.', heartbeatProblem(hub.heartbeat?.last_error ?? '')],
   max_hosts_reached: (hub, failed, admin) => ['warn', 'The host limit is reached.', html`New hosts are refused. Delete a host you no longer use, or raise the limit. ${admin ? LIMIT_LINK : ''}`],
-  hub_stalling: () => ['warn', 'The hub keeps stalling.', 'A server that goes down may not be reported until the hub has run for a few minutes without a stall. Check the memory, load and clock of its machine; the hub log says more.'],
+  hub_stalling: () => ['warn', 'The hub keeps stalling or restarting.', 'A server that goes down may not be reported until the hub has run for a few minutes without either. Check the memory, load and clock of its machine; the hub log says more.'],
 };
 
 const WITHHELD = {
@@ -334,12 +334,12 @@ const WITHHELD = {
   channels_need_reentry: 'Every notification channel that is turned on needs its settings entered again, so no alert can be delivered.',
   database_failing: 'The hub cannot write or read its database. The disk may be full.',
   data_folder_not_writable: 'The hub cannot write its data folder. The disk may be full or read-only.',
-  restarted_repeatedly: 'The hub has restarted several times in the last minutes.',
-  hub_stalling: 'The hub has stalled several times in a row, or its clock has jumped, so a server that goes down may not be reported.',
+  restarted_repeatedly: 'The hub has restarted or stalled several times in a row, so a server that goes down may not be reported.',
+  hub_stalling: 'The hub has stalled or restarted several times in a row, or its clock has jumped, so a server that goes down may not be reported.',
 };
 const UNTIL = {
-  restarted_repeatedly: 'it has run for 5 to 7 minutes without another restart',
-  hub_stalling: 'it has run for 5 to 7 minutes without a stall',
+  restarted_repeatedly: 'it has run for 5 to 7 minutes without a restart or a stall',
+  hub_stalling: 'it has run for 5 to 7 minutes without a stall or a restart',
 };
 
 function systemBanners({phase, hub, me, settings, offset, connection}){
@@ -350,7 +350,7 @@ function systemBanners({phase, hub, me, settings, offset, connection}){
   const failed = admin && hub.backup?.last_status === 'failed';
   const cut = Date.parse(hub.offline_since), nameless = Date.parse(hub.dns_failing_since);
   const held = WITHHELD[hub.heartbeat?.skipped_reason];
-  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut || nameless) && w === 'heartbeat_failing' || !channels && w === 'hub_stalling' && hub.heartbeat?.skipped_reason === w)).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
+  const banners = (hub.warnings ?? []).filter(w => !(here && w === 'backup_stale' || (channels || cut || nameless) && w === 'heartbeat_failing' || !channels && w === 'hub_stalling' && UNTIL[hub.heartbeat?.skipped_reason])).map(w => WARNINGS[w]?.(hub, failed, admin)).filter(Boolean);
   const day = iso => new Intl.DateTimeFormat('en-GB', {timeZone: zone, day: 'numeric', month: 'short'}).format(Date.parse(iso));
   const time = ms => `${clockText(ms, zone).slice(0, 5)} ${zoneName(zone)}`;
   const since = iso => `since ${now - Date.parse(iso) < 86400000 ? '' : `${day(iso)} `}${time(Date.parse(iso))}`;

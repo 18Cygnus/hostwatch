@@ -400,6 +400,7 @@ export const STATES = {
         weekly('weekly', { name: 'Weekly reboot', weekdays: ['sun'], start_time: '04:00', duration_minutes: 30 })];
     } },
     mwcalendar: { label: 'Maintenance calendar', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: calm },
+    mwtimes: { label: 'Time wheels of a window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=newwin]'], ['wait', '#mw-range'], ['click', '#mw-range'], ['type', '#mw-starts-time', '2307'], ['type', '#mw-ends-time', '0052'], ['click', '#mw-starts-time']], shows: /Starts.*Ends.*1 h 45 min.*Done/s, apply: calm },
     mwrunning: { label: 'Calendar of a running window', hash: '#/alerts', then: [...maintenanceTab, ['click', '[data-act=winedit]'], ['wait', '#mw-range'], ['click', '#mw-range']], shows: /Starts.*Ends.*Done/s, apply: (hub) => {
       calm(hub);
       hub.windows = [maintenance('move', { name: 'Move to the new disk', starts_at: at(-2 * DAY), ends_at: at(DAY) })];
@@ -516,8 +517,8 @@ export const BANNERS = {
   ...Object.fromEntries([
     ['alert_engine_stalled', 'alert engine', /alert engine has not finished/], ['check_scheduler_stalled', 'uptime checks', /Uptime checks have not run/],
     ['alert_dispatch_stalled', 'alert dispatch', /not been prepared for sending/], ['notification_sender_stalled', 'notification sender', /Notifications have not been sent/],
-    ['database_failing', 'database', /cannot write or read its database/], ['data_folder_not_writable', 'data folder', /cannot write its data folder/], ['restarted_repeatedly', 'restarts', /restarted several times/],
-    ['hub_stalling', 'stalls', /stalled several times/],
+    ['database_failing', 'database', /cannot write or read its database/], ['data_folder_not_writable', 'data folder', /cannot write its data folder/], ['restarted_repeatedly', 'restarts', /restarted or stalled several times/],
+    ['hub_stalling', 'stalls', /stalled or restarted several times/],
   ].map(([reason, name, shows]) => [`held_${reason}`, { label: `Heartbeat held back: ${name}`, shows, apply: beat({ skipped_reason: reason, last_ok_at: at(-HOUR) }) }])),
   held_channels_need_reentry: { label: 'Heartbeat held back: channels', shows: /needs its settings entered again, so no alert/, banners: 3, apply: (hub) => {
     hub.channels.forEach((c) => { c.needs_reentry = true; });

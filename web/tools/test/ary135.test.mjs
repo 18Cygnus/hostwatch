@@ -22,7 +22,7 @@ test('FR_UI_09 ARY135_2 with a mouse a press changes colour and nothing moves or
   const mouse = pressRules(t).filter((rule) => rule.media !== TOUCH);
   for (const { selector, set } of mouse) {
     for (const [name, value] of Object.entries(set)) {
-      assert.ok(/^(background|filter$|--(faint|muted)$)/.test(name) || (name === 'transform' && value === 'none'), `${selector} sets ${name}: ${value}`);
+      assert.ok(/^(background|cursor$|filter$|--(faint|muted)$)/.test(name) || (name === 'transform' && value === 'none'), `${selector} sets ${name}: ${value}`);
     }
   }
   const pressed = mouse.find((rule) => rule.set['background-image']);

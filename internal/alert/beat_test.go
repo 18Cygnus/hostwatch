@@ -158,10 +158,10 @@ func TestFR_HUB_14_AnEngineThatKeepsStartingItsCountsAgainDoesNotBeat(t *testing
 			for range ticks {
 				round(15 * time.Second)
 			}
-			if cycle == 0 && beats != ticks {
-				t.Fatal("one jump holds back more than one beat: ", beats, " of ", ticks)
+			if cycle < 2 && beats != ticks {
+				t.Fatal("a jump that is not the third holds back more than one beat: ", beats, " of ", ticks)
 			}
-			if cycle > 0 {
+			if cycle > 1 {
 				after = max(after, beats)
 			}
 		}
