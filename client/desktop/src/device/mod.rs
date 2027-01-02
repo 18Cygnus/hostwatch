@@ -180,9 +180,8 @@ impl Device {
 }
 
 fn app(spec: AppSpec<Device>) -> App<Device> {
-    App::new(spec)
+    hw_kit::app(spec)
         .keep_running()
-        .tab_visits_controls(true)
         .on_close(Device::closed)
         .on_quit(|device, _| device.save_window())
         .on_quit_cleanup(Duration::from_secs(5), |device, cleanup, _| {

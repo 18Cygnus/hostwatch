@@ -1,7 +1,6 @@
+use hw_kit::{Mode, Scheme, Theme};
 use rune::{Cx, El};
 
-use crate::kit;
-
-pub fn view(_: &(), _: &mut Cx<()>) -> El {
-    kit::page()
+pub fn view(_: &(), cx: &mut Cx<()>) -> El {
+    hw_kit::page(&Theme::new(Scheme::Hostwatch, Mode::Dark), cx)
 }

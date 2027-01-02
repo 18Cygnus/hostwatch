@@ -10,7 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "embedded-sans", "json", "partial-damage", "png", "retained-paint", "x11"] }
+hw-kit.workspace = true
+rune = { workspace = true, features = ["accessibility", "cpu-boot", "dbus", "desktop-shell", "json", "partial-damage", "png", "retained-paint", "x11"] }
 rune-notify.workspace = true
 signal-hook.workspace = true
 

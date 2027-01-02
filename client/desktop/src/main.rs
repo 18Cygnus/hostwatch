@@ -1,5 +1,4 @@
 mod device;
-mod kit;
 #[expect(dead_code)]
 mod screens;
 
