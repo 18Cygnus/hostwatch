@@ -177,6 +177,8 @@ test('FR_ALERT_10 ARY161 four digits typed over open wheels turn them, fewer wai
   assert.deepEqual([a.values(), a.$('#q-quiet_start').value], [[23, 0, 7, 0], '213']);
   a.type('#q-quiet_start', '2130');
   assert.deepEqual([a.values(), a.$('#q-quiet_start').value, a.note()], [[21, 30, 7, 0], '21:30', 'Quiet for 9 h 30 min']);
+  a.type('#q-quiet_start', '20:15');
+  assert.equal(a.note(), 'Quiet for 10 h 45 min');
 });
 
 test('FR_ALERT_10 ARY161 after a touch the focus is back on the field without the keyboard of the phone', async (t) => {
@@ -208,6 +210,13 @@ test('FR_ALERT_09 ARY161 Every week has one pair of wheels and says when the win
     a.type('#mw-mins', minutes);
     assert.ok(a.text('#mw-when').startsWith(said), `${minutes}: ${a.text('#mw-when')}`);
   }
+  for (const day of a.all('#mw-days input')) day.checked = true;
+  for (const [minutes, said] of [['1440', 'Never ends ·'], ['1439', 'Ends at 23:06 the next day']]) {
+    a.type('#mw-mins', minutes);
+    assert.ok(a.text('#mw-when').startsWith(said), `${minutes}: ${a.text('#mw-when')}`);
+  }
+  for (const day of a.all('#mw-days input')) day.checked = false;
+  a.type('#mw-mins', '90');
   a.$('#mw-days input[value=sun]').checked = true;
   await a.press('#mw-save');
   const { start_time, duration_minutes } = await a.sent('POST', 'maintenance-windows');
@@ -231,6 +240,17 @@ test('FR_BACKUP_01 ARY161 the nightly backup has the same wheels, and turning th
   assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null);
   await a.press('#bk-save');
   assert.deepEqual(await a.sent('PATCH', 'backups/settings'), { schedule_time: '04:00' });
+});
+
+test('FR_BACKUP_01 FR_UI_01 ARY161 the keys of the page and the palette wait until the wheels are closed', async (t) => {
+  const a = await nightly(t);
+  a.tap('#bk-schedule_time');
+  for (const [name, more] of [['o'], ['['], ['k', { ctrlKey: true }]]) a.key(name, more);
+  await a.app.settle();
+  assert.deepEqual([a.app.run('S.route'), a.document.documentElement.dataset.side, a.$('#cmdk-scrim').hidden, a.active()], ['backups', undefined, true, 'Time, hour']);
+  a.key('Escape');
+  a.key('k', { ctrlKey: true });
+  assert.equal(a.$('#cmdk-scrim').hidden, false);
 });
 
 test('FR_BACKUP_01 ARY161 the wheels stay when the page under them is read again, and go when the page is left', async (t) => {

@@ -19,7 +19,6 @@ function openClock(pressed, keyed = false){
     if (!box || box.value === text) return;
     box.value = text;
     box.dispatchEvent(new Event('input', {bubbles: true}));
-    paint();
   }
   function paint(){
     for (const box of boxes()){
@@ -101,6 +100,7 @@ function openClock(pressed, keyed = false){
     },
     focus(box){ wheels.finish(); choose(endOf(box)); box.select(); fresh = true; },
     typed(box){
+      paint();
       const time = clockValue(box.value), end = endOf(box);
       if (!time || box.value.replace(':', '').length < 4 || time === range[`${end}t`]) return;
       wheels.finish();

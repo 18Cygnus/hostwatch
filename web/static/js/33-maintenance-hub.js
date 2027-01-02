@@ -12,6 +12,7 @@ const clockField = (id, value, name, {note = '', attrs} = {}) => html`<input cla
 const timeOfMinutes = minutes => new Date(minutes * 60000).toISOString().slice(11, 16);
 const endMinute = w => wallOf('1970-01-01', w.start_time) / 60000 + w.duration_minutes;
 function weeklyEndText(w){
+  if (w.weekdays.length && endless(w)) return 'Never ends';
   const end = endMinute(w), days = end / 1440 | 0;
   return `Ends at ${timeOfMinutes(end)}${['', ' the next day'][days] ?? `, ${days} days later`}`;
 }
