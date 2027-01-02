@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -17,15 +18,21 @@ const (
 	holdWriterFrames       = 8000
 	writerCheckpointFrames = 16000
 	checkpointPause        = time.Second
+	largestLog             = writerCheckpointFrames * (4096 + 24)
 )
 
-var writerCheckpoint = fmt.Sprintf("PRAGMA wal_autocheckpoint = %d", writerCheckpointFrames)
+var logLimits = []string{
+	fmt.Sprintf("PRAGMA wal_autocheckpoint = %d", writerCheckpointFrames),
+	fmt.Sprintf("PRAGMA journal_size_limit = %d", largestLog),
+}
 
 type checkpointer struct {
 	db        *sql.DB
+	log       string
 	committed chan struct{}
 	stop      context.CancelFunc
 	done      chan struct{}
+	copying   sync.Mutex
 }
 
 func (w *Writer) checkpointBeside(path string) error {
@@ -34,7 +41,7 @@ func (w *Writer) checkpointBeside(path string) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	w.checkpoints = &checkpointer{db, make(chan struct{}, 1), stop, make(chan struct{})}
+	w.checkpoints = &checkpointer{db: db, log: path + "-wal", committed: make(chan struct{}, 1), stop: stop, done: make(chan struct{})}
 	go w.checkpointLoop(ctx, w.checkpoints)
 	return nil
 }
@@ -61,6 +68,11 @@ func (w *Writer) checkpointLoop(ctx context.Context, c *checkpointer) {
 	}
 }
 
+func (c *checkpointer) logIsFull() bool {
+	info, err := os.Stat(c.log)
+	return err == nil && info.Size() > largestLog
+}
+
 func (w *Writer) WithoutCheckpoints(do func() error) error {
 	w.checkpointing.Lock()
 	defer w.checkpointing.Unlock()
@@ -72,7 +84,7 @@ func (c *checkpointer) pass(ctx context.Context, writer sync.Locker) error {
 	if behind < checkpointFrames {
 		return err
 	}
-	if _, _, err := c.checkpoint(ctx, "PASSIVE"); err != nil {
+	if err := c.copy(ctx, &c.copying); err != nil {
 		return err
 	}
 	frames, behind, err := c.checkpoint(ctx, "NOOP")
@@ -80,10 +92,15 @@ func (c *checkpointer) pass(ctx context.Context, writer sync.Locker) error {
 		return err
 	}
 	if frames >= holdWriterFrames && behind < checkpointFrames {
-		writer.Lock()
-		defer writer.Unlock()
+		return c.copy(ctx, writer)
 	}
-	_, _, err = c.checkpoint(ctx, "PASSIVE")
+	return c.copy(ctx, &c.copying)
+}
+
+func (c *checkpointer) copy(ctx context.Context, held sync.Locker) error {
+	held.Lock()
+	defer held.Unlock()
+	_, _, err := c.checkpoint(ctx, "PASSIVE")
 	return err
 }
 

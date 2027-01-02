@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -184,7 +185,7 @@ func TestFR_HUB_08_ARY128_CheckpointsBesideTheWriterKeepTheLogSmall(t *testing.T
 	}
 }
 
-func TestFR_HUB_08_ARY128_WritesGoOnAndTheLogStaysBoundedWhenCheckpointsHangOrFail(t *testing.T) {
+func TestFR_HUB_08_ARY128_TheLogStaysBoundedWhenCheckpointsHangOrFail(t *testing.T) {
 	for name, fail := range map[string]bool{"hang": false, "fail": true} {
 		t.Run(name, func(t *testing.T) {
 			var logs bytes.Buffer
@@ -205,15 +206,25 @@ func TestFR_HUB_08_ARY128_WritesGoOnAndTheLogStaysBoundedWhenCheckpointsHangOrFa
 			db, dir := openWatched(t, w)
 			writeFrames(t, db.Metrics.Writer, checkpointFrames)
 			waitFor(t, func() bool { return w.count(passive) > 0 })
-			const frames = writerCheckpointFrames + holdWriterFrames
-			writeFrames(t, db.Metrics.Writer, frames)
-			if got, most := walSize(t, dir), int64((writerCheckpointFrames+1000)*frame); got > most || got < most/2 {
-				t.Errorf("the log has %d bytes, want it to stop a little above %d frames", got, writerCheckpointFrames)
+			for walSize(t, dir) <= largestLog {
+				writeFrames(t, db.Metrics.Writer, 200)
 			}
-			if got := count(t, db.Metrics, "pages"); got != (frames+checkpointFrames)/200 {
-				t.Errorf("%d rows", got)
+			write := doAsync(t.Context(), db.Metrics.Writer, execFn("INSERT INTO pages VALUES (1)"))
+			if !fail {
+				select {
+				case err := <-write:
+					t.Error("written to a full log that is still being copied: ", err)
+				case <-time.After(200 * time.Millisecond):
+				}
 			}
 			close(release)
+			if err := receive(t, write); err != nil {
+				t.Error(err)
+			}
+			writeFrames(t, db.Metrics.Writer, holdWriterFrames)
+			if got, most := walSize(t, dir), int64(largestLog+1000*frame); got > most {
+				t.Errorf("the log has %d bytes, want at most %d", got, most)
+			}
 			if fail {
 				waitFor(t, func() bool { return w.count(passive) > 1 })
 			}
@@ -288,6 +299,20 @@ func TestFR_HUB_08_ARY128_OnlyALargeLogHoldsTheWriterForTheLastPages(t *testing.
 				}
 			}
 		})
+	}
+}
+
+func TestFR_HUB_08_ARY128_AFullDiskEmptiesTheLogForTheNextWrite(t *testing.T) {
+	db, dir := openWatched(t, &checkpointWatch{})
+	writeFrames(t, db.Metrics.Writer, checkpointFrames/2)
+	before := walSize(t, dir)
+	full := func(*Tx) error { return syscall.ENOSPC }
+	if err := db.Metrics.Writer.Do(t.Context(), full); !errors.Is(err, syscall.ENOSPC) {
+		t.Fatal(err)
+	}
+	writeFrames(t, db.Metrics.Writer, checkpointFrames/2-200)
+	if after := walSize(t, dir); after != before {
+		t.Errorf("the log grew from %d to %d bytes, on a full disk every write would be refused until the hub starts again", before, after)
 	}
 }
 

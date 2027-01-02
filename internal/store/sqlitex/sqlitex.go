@@ -128,7 +128,7 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 	if err != nil {
 		return nil, err
 	}
-	metrics.pragmas = append(metrics.pragmas, writerCheckpoint)
+	metrics.pragmas = append(metrics.pragmas, logLimits...)
 	hostwatchPath, metricsPath := filepath.Join(dir, "hostwatch.db"), filepath.Join(dir, "metrics.db")
 	preUpgrade := o.PreUpgrade
 	if preUpgrade == nil {
@@ -327,6 +327,10 @@ func (w *Writer) loop() {
 }
 
 func (w *Writer) run(job *write) {
+	if c := w.checkpoints; c != nil && c.logIsFull() {
+		c.copying.Lock()
+		defer c.copying.Unlock()
+	}
 	w.writing.Lock()
 	defer w.writing.Unlock()
 	err := errors.New("sqlitex: write function exited its goroutine")
@@ -344,6 +348,9 @@ func (w *Writer) run(job *write) {
 			default:
 			}
 		}
+	}
+	if errors.Is(err, syscall.ENOSPC) {
+		w.db.Exec("PRAGMA wal_checkpoint(PASSIVE)")
 	}
 }
 
