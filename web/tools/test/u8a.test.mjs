@@ -608,10 +608,13 @@ test('FR_UI_03 U8a_26 Save shows that it is working, at one width', async (t) =>
   a.type('#bk-keep_count', '3');
   await a.save();
   assert.deepEqual([shown(), a.$('#bk-save').getAttribute('aria-busy'), a.$('#bk-save').getAttribute('aria-disabled')], [['Saving…'], 'true', 'true']);
+  a.type('#bk-schedule_time', '04:30');
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), 'true', 'typing while it saves must not offer a second Save');
   answer();
   await until(() => a.toasts().includes('Saved'), 'saved');
   await a.app.settle();
   assert.deepEqual(shown(), ['Save']);
+  assert.equal(a.$('#bk-save').getAttribute('aria-disabled'), null, 'what was typed meanwhile can be saved now');
 });
 
 test('FR_BACKUP_04 U8a_27 the number to keep says what is really kept, and what a lower one removes', async (t) => {

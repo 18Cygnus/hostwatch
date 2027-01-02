@@ -92,6 +92,7 @@ ARY-135: with a mouse or trackpad a press changes the colour of what is pressed 
 +.hub-pace{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.hub-pace .m-num{width:96px}.hub-pace .m-num .m-inp{padding-right:30px}
 +.hub-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:stretch;max-width:520px;font-variant-numeric:tabular-nums}.hub-facts>div{display:flex;flex-direction:column;justify-content:space-between;gap:4px}.hub-facts dt{font-size:12px;line-height:1.4;color:var(--muted)}.hub-facts dd{font-size:18px;font-weight:600;letter-spacing:-.02em}
 +:is(.hubset,.pp) .ghost{justify-content:center}.hubset .u-run[aria-busy=true],.pp .u-run[aria-busy=true]{color:var(--bg);opacity:.7}@media (pointer:coarse){:is(.hubset,.pp) .btn:active:not([aria-disabled=true]):not(:disabled){transform:none;opacity:.85}}.pp-row>div,.m-head>div{min-width:0;overflow-wrap:anywhere}@media (max-width:640px){.a-mrow.pp-row{grid-template-columns:minmax(0,1fr) auto}.pp-row>div:last-child{grid-area:1/2/span 2;align-self:center}}.pp-more{margin:8px 0}#us-life{margin-top:12px}.pp-past{border-top:1px solid var(--line)}.pp-past>summary{padding-block:12px;color:var(--muted)}.pp-form{display:flex;flex-direction:column;gap:14px}.hub-list{padding-left:18px;line-height:1.6}:is(.m-body,.m-scroll)>p:not([class]){line-height:1.5}.m-body .m-code{flex:none}
++@media (max-width:640px){.set-nav.seg{display:flex;flex-wrap:wrap;row-gap:4px}.set-nav.seg button{flex:1 0 30%;justify-content:center;text-align:center}}
 +@media (max-width:640px){.hub-row{grid-template-columns:minmax(0,1fr) 148px;column-gap:12px}.hub-row.col{grid-template-columns:minmax(0,1fr)}.hub-row .m-num .m-inp{padding-right:66px}.hub-pace .m-num .m-inp{padding-right:30px}}
 ```
 ```diff css/app.css
@@ -159,6 +160,7 @@ ARY-91, S6: the foot of the sidebar is tighter around the account name, so a nam
 +.side.rail .side-foot .who{display:none}
 +.side.rail .side-foot .av{order:3;margin-top:4px}
 +.side.rail .side-foot .tune-btn{margin:0}
++.side.rail.goes-on::after{content:"▾";content:"▾" / "";position:sticky;bottom:-12px;flex:none;height:40px;margin-top:-40px;display:flex;align-items:flex-end;justify-content:center;font-size:16px;line-height:18px;color:var(--body);background:linear-gradient(transparent,var(--side) 70%);pointer-events:none}
 ```
 ```diff css/app.css
 -.tune[data-corner=br]{right:16px;bottom:calc(var(--sb-h) + 16px);transform-origin:100% 100%}
@@ -983,3 +985,7 @@ While a window runs, a press on a day moves its end; the start moves only after 
 ## Alerts of one disk: a bell on the Disk card (ARY-125)
 
 The Disk card of a server gains a bell that lists its disks with a switch each, as chosen by the owner (variant B1). A disk that is off gets a crossed bell on its box and on the card, loses its amber and is not the fullest disk; a disk opened from the file manager gets the same mark on its box. The rule page names what is not watched. The styles are `.dk-bell`, `.off-w`, `.dkm`, `.sw-l`, `.sw-r` and `.a-off`, in the disk hunk above. IDs: FR-ALERT-05, FR-ALERT-16, FR-UI-02.
+
+## Small screens and the cost of a change (ARY-129)
+
+On a phone the Settings sections wrap to two rows instead of running off the side. A rail that has more below the screen, as on a phone on its side, fades out over a small arrow until it is scrolled to the end. IDs: FR-UI-01.
