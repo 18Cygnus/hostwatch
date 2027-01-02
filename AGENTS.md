@@ -56,7 +56,7 @@ The local spec is the source of the three contracts: `make spec-sync` copies the
 ## Desktop client
 
 - `client/` is a Cargo workspace for the desktop app, apart from the Go module. `make -C client check` runs formatting, the borders below, `cargo deny`, clippy, the tests and the build; `client.yml` runs the same on Linux when `client/`, `spec/openapi.yaml` or the workflow changes. It is not a required check, so read it before a merge.
-- `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument.
+- `hw-state` holds data types and rules. It is `no_std` and is built for a target without an operating system, so neither it nor its dependencies can open a socket or a file or read a clock: time comes in as an argument. `RULES.md` in it lists every rule with the web line it came from, and a changed rule changes that list. `tests/worlds` plays 10,000 random worlds, and a failure prints the seed for `WORLD_SEED=<n>`. `make -C client states rows` compares its rows with those of the web for every playground state.
 - The network, the token and the threads belong in `hw-core`, which does not know Rune. `unsafe` is forbidden in the whole workspace.
 - `desktop` is the only crate that knows Rune: one module per screen in `screens`, and the parts they share in `kit`.
 - `client/compare/` says whether a screen of the app equals the web version (`FORMAT.md`). `inventory.yml` fails when the web gains a page, action, shortcut, state, dialog, banner, operation or file that `map.mjs` gives no package; only the lead changes `limits.toml`.
