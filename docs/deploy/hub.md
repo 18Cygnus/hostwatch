@@ -458,7 +458,7 @@ Agents verify the certificate against the system's certificate store and have no
 Options that can meet this, not tested by this project:
 
 - **Caddy with a free dynamic DNS name**, when you have a public address and no domain.
-- **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
+- **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. [A hub on Tailscale](tailscale.md) has the steps, the access rules that keep the hub from reaching your servers, and key expiry. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
 ### A private network without HTTPS
