@@ -103,7 +103,11 @@ func installSpy(t *testing.T) *spy {
 			return nil, err
 		}
 		file, query, _ := strings.Cut(dsn, "?")
-		return spyConnector{base, s, file[strings.LastIndex(file, "/")+1:], strings.Contains(query, "mode=ro")}, nil
+		file = file[strings.LastIndex(file, "/")+1:]
+		if strings.Contains(query, "mode=rw") {
+			file += " checkpoints"
+		}
+		return spyConnector{base, s, file, strings.Contains(query, "mode=ro")}, nil
 	}
 	t.Cleanup(func() { newConnector = original })
 	return s
@@ -172,5 +176,8 @@ func TestFR_HUB_08_F2_03_OneWriteTransactionPerFile(t *testing.T) {
 		if s.maxWriteConns[file] != 1 {
 			t.Errorf("%s: %d writable connections were open at once", file, s.maxWriteConns[file])
 		}
+	}
+	if apart := "metrics.db checkpoints"; s.maxWriteConns[apart] != 1 || s.begun[apart] != 0 || s.maxWriteConns["hostwatch.db checkpoints"] != 0 {
+		t.Error("beside the writers: ", s.maxWriteConns, s.begun)
 	}
 }

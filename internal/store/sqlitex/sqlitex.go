@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"syscall"
 
@@ -127,6 +128,7 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 	if err != nil {
 		return nil, err
 	}
+	metrics.pragmas = append(metrics.pragmas, writerCheckpoint)
 	hostwatchPath, metricsPath := filepath.Join(dir, "hostwatch.db"), filepath.Join(dir, "metrics.db")
 	preUpgrade := o.PreUpgrade
 	if preUpgrade == nil {
@@ -167,6 +169,9 @@ func open(ctx context.Context, o Options, fsys fs.FS) (_ *DB, err error) {
 		return nil, fmt.Errorf("hostwatch.db: %w", err)
 	}
 	if db.Metrics.Reader, err = openReader(ctx, metricsPath, metrics, readers, ""); err != nil {
+		return nil, fmt.Errorf("metrics.db: %w", err)
+	}
+	if err = db.Metrics.Writer.checkpointBeside(metricsPath); err != nil {
 		return nil, fmt.Errorf("metrics.db: %w", err)
 	}
 	return db, nil
@@ -235,6 +240,10 @@ type Writer struct {
 	done    chan struct{}
 	lock    *os.File
 	commits atomic.Uint64
+
+	checkpoints   *checkpointer
+	checkpointing sync.Mutex
+	writing       sync.Mutex
 }
 
 func (w *Writer) Commits() uint64 { return w.commits.Load() }
@@ -318,6 +327,8 @@ func (w *Writer) loop() {
 }
 
 func (w *Writer) run(job *write) {
+	w.writing.Lock()
+	defer w.writing.Unlock()
 	err := errors.New("sqlitex: write function exited its goroutine")
 	defer func() {
 		if p := recover(); p != nil {
@@ -327,16 +338,26 @@ func (w *Writer) run(job *write) {
 	}()
 	if err = inTx(job.ctx, w.db, nil, job.fn); err == nil {
 		w.commits.Add(1)
+		if w.checkpoints != nil {
+			select {
+			case w.checkpoints.committed <- struct{}{}:
+			default:
+			}
+		}
 	}
 }
 
 func (w *Writer) close() error {
+	var err error
+	if w.checkpoints != nil {
+		err = w.checkpoints.close()
+	}
 	select {
 	case w.queue <- nil:
 		<-w.done
 	case <-w.done:
 	}
-	return w.db.Close()
+	return errors.Join(err, w.db.Close())
 }
 
 type Reader struct{ db *sql.DB }

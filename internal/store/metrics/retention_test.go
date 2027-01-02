@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
@@ -225,5 +226,24 @@ func TestFR_CHECK_07_08_AManualRunIsNotInTheHourlyRollup(t *testing.T) {
 	got := table(t, db, `SELECT check_id, runs, ok_runs, fail_runs, latency_max_ms, tls_days_left_min FROM check_rollups_1h ORDER BY check_id`)
 	if !slices.Equal(got, []string{"chk_a1 1 0 10 30"}) {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestFR_METRIC_04_ARY128_CompactingWaitsForACheckpointToEnd(t *testing.T) {
+	db := open(t)
+	compacted := make(chan error, 1)
+	if err := db.Metrics.Writer.WithoutCheckpoints(func() error {
+		go func() { compacted <- metrics.Vacuum(context.Background(), db.Metrics.Writer) }()
+		select {
+		case err := <-compacted:
+			t.Error("compacted beside a checkpoint: ", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-compacted; err != nil {
+		t.Fatal(err)
 	}
 }

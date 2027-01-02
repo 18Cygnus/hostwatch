@@ -167,9 +167,9 @@ func TestFR_HUB_08_F2_01_MigratedSchemaMatchesContractAndGolden(t *testing.T) {
 func TestFR_HUB_08_EmbeddedSQLiteIsNewEnough(t *testing.T) {
 	db := openDB(t, Options{})
 	v := scalar[string](t, db.Metrics.Reader, "SELECT sqlite_version()")
-	var major, minor int
-	if _, err := fmt.Sscanf(v, "%d.%d", &major, &minor); err != nil || major != 3 || minor < 38 {
-		t.Fatalf("sqlite %q, the schema needs 3.38 or newer: %v", v, err)
+	var major, minor, patch int
+	if _, err := fmt.Sscanf(v, "%d.%d.%d", &major, &minor, &patch); err != nil || major != 3 || minor < 51 || minor == 51 && patch < 3 {
+		t.Fatalf("sqlite %q, older than 3.51.3 a checkpoint beside the writer can damage the file (the WAL-reset bug): %v", v, err)
 	}
 }
 
@@ -196,7 +196,7 @@ var pragmaNames = []string{"journal_mode", "synchronous", "foreign_keys", "busy_
 
 var wantPragmas = map[string]string{
 	"hostwatch": "wal 2 1 5000 1000 67108864 2 -4096 1213678658 0",
-	"metrics":   "wal 1 0 5000 2000 134217728 2 -8192 1213680980 2",
+	"metrics":   "wal 1 0 5000 16000 134217728 2 -8192 1213680980 2",
 }
 
 func pragmas(tx *Tx) (string, error) {

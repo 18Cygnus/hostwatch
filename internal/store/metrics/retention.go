@@ -116,15 +116,17 @@ func SetStartupGrace(ctx context.Context, w *sqlitex.Writer, until, now int64) e
 }
 
 func Vacuum(ctx context.Context, w *sqlitex.Writer) error {
-	for range 5 {
-		if err := w.Do(ctx, func(tx *sqlitex.Tx) error {
-			_, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(200)")
-			return err
-		}); err != nil {
-			return err
+	return w.WithoutCheckpoints(func() error {
+		for range 5 {
+			if err := w.Do(ctx, func(tx *sqlitex.Tx) error {
+				_, err := tx.ExecContext(ctx, "PRAGMA incremental_vacuum(200)")
+				return err
+			}); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func Optimize(ctx context.Context, w *sqlitex.Writer) error {

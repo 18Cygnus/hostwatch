@@ -23,6 +23,7 @@ import (
 const (
 	childDir       = "HW_SQLITEX_CHILD_DIR"
 	hangingUpgrade = "HW_SQLITEX_HANGING_UPGRADE"
+	checkpointing  = "HW_SQLITEX_CHECKPOINTING"
 )
 
 func TestMain(m *testing.M) {
@@ -37,6 +38,9 @@ func child(dir string) error {
 	ctx := context.Background()
 	if os.Getenv(hangingUpgrade) != "" {
 		return hangInTheUpgrade(ctx, dir)
+	}
+	if os.Getenv(checkpointing) != "" {
+		return checkpointingChild(ctx, dir)
 	}
 	db, err := Open(ctx, Options{Dir: dir})
 	if err != nil {
