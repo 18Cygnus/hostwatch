@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -997,10 +998,16 @@ func (u *Uplink) names(gone bool) {
 	u.record(storemetrics.NamesOutage, gone, func(o *storemetrics.Outage) string {
 		if gone {
 			begin(o, now.Unix())
+			if o.Times > 1 {
+				return "The hub cannot look up names, " + strconv.Itoa(o.Times) + " times so far"
+			}
 			return "The hub cannot look up names"
 		}
 		lasted := max(0, now.Sub(time.Unix(o.Cut, 0))).Truncate(time.Second)
 		end(o, now, lasted)
+		if o.Times > 1 {
+			return "The hub could not look up names " + strconv.Itoa(o.Times) + " times, " + clock.Short(time.Duration(o.Seconds)*time.Second) + " in all"
+		}
 		return "The hub can look up names again after " + clock.Short(lasted)
 	})
 }
@@ -1018,6 +1025,11 @@ func (u *Uplink) record(key string, gone bool, change func(*storemetrics.Outage)
 			return err
 		}
 		line := change(&outage)
+		if key == storemetrics.NamesOutage && outage.Times > 1 {
+			if err := storemetrics.DropNamesLine(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := storemetrics.SaveOutage(ctx, tx, key, outage, u.Clock.Now().Unix()); err != nil {
 			return err
 		}

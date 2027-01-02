@@ -823,6 +823,75 @@ func TestFR_HUB_05_ARY152_ARecordLeftByAnOlderHubSaysNothingAboutTheWeeksBetween
 	})
 }
 
+func TestFR_HUB_05_ARY156_NamesThatFlapKeepOneLine(t *testing.T) {
+	inBubble(t, func(t *testing.T, r *rig) {
+		names := maps.Clone(r.wire.names)
+		r.up("203.0.113.1:443", "203.0.113.2:443", other)
+		lose := func() {
+			clear(r.wire.names)
+			r.fails("site.test", true)
+		}
+		find := func() {
+			maps.Copy(r.wire.names, names)
+			time.Sleep(time.Minute)
+			r.tick(t.Context())
+		}
+		said := func() (out []string) {
+			for _, line := range r.history() {
+				_, text, _ := strings.Cut(line, " ")
+				out = append(out, text)
+			}
+			return out
+		}
+		lose()
+		find()
+		if err := r.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			return storemetrics.HubEvent(t.Context(), tx, "hub_online", "ok", "The hub is back online after 1m", time.Now().Unix())
+		}); err != nil {
+			t.Fatal(err)
+		}
+		lose()
+		if got := said(); got[len(got)-1] != "warn The hub cannot look up names, 2 times so far" {
+			t.Fatalf("history %q", got)
+		}
+		find()
+		for range 19 {
+			lose()
+			find()
+		}
+		want := []string{"warn The hub cannot look up names", "ok The hub is back online after 1m", "ok The hub could not look up names 21 times, 21m in all"}
+		if got := said(); !slices.Equal(got, want) {
+			t.Fatalf("history %q", got)
+		}
+		lose()
+		if want[2] = "warn The hub cannot look up names, 22 times so far"; !slices.Equal(said(), want) {
+			t.Fatalf("history %q", said())
+		}
+		find()
+		if err := r.db.Metrics.Writer.Do(t.Context(), func(tx *sqlitex.Tx) error {
+			return storemetrics.SaveOutage(t.Context(), tx, storemetrics.NamesOutage, storemetrics.Outage{}, time.Now().Unix())
+		}); err != nil {
+			t.Fatal(err)
+		}
+		lose()
+		find()
+		want[2] = "ok The hub could not look up names 22 times, 22m in all"
+		if want = append(want, "warn The hub cannot look up names", "ok The hub can look up names again after 1m"); !slices.Equal(said(), want) {
+			t.Fatalf("history %q", said())
+		}
+		for range 2 {
+			r.up()
+			r.fails("198.51.100.1", false)
+			r.up("203.0.113.1:443", "203.0.113.2:443", other)
+			time.Sleep(time.Minute)
+			r.tick(t.Context())
+		}
+		if got := said(); len(got) != len(want)+4 || !slices.Equal(got[:len(want)], want) {
+			t.Errorf("a line that drops twice took a line about names away, history %q", got)
+		}
+	})
+}
+
 func TestFR_HUB_05_ARY152_TheOneThatAnsweredLastIsAskedFirst(t *testing.T) {
 	inBubble(t, func(t *testing.T, r *rig) {
 		now := time.Now().Unix()
