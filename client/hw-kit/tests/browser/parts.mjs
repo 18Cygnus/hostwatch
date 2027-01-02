@@ -19,7 +19,7 @@ function emptyCells() {
   const heads = [...document.querySelectorAll('.grid th')], widths = heads.map((head) => head.getBoundingClientRect().width);
   heads.forEach((head, i) => { head.style.width = `${widths[i]}px`; });
   document.querySelector('table.grid').style.tableLayout = 'fixed';
-  document.querySelectorAll('.grid td:not(.downmsg)').forEach((cell) => cell.replaceChildren());
+  document.querySelectorAll('.grid td:not(.downmsg)').forEach((cell) => cell.replaceChildren(...cell.querySelectorAll('.chev')));
 }
 
 function banner([tone, mark, words, kind, action]) {

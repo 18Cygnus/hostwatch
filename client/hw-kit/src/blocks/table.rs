@@ -9,7 +9,7 @@ use rune_headless::table::{
 };
 
 use crate::controls::pressable;
-use crate::icons::{self, CRIT};
+use crate::icons;
 use crate::motion::{HOVER, ROW};
 use crate::text::{self, caps, mono, quiet, say};
 use crate::theme::{Theme, ring};
@@ -297,7 +297,7 @@ fn down_pill(t: &Theme, silent: Silent) -> El {
         .fill(t.pill_bg)
         .border(1.0, t.crit_edge)
         .box_shadow(ring(4.0, t.bg))
-        .child(icon(&CRIT, 13.0).color(t.crit))
+        .child(icon(&icons::PULSE, 13.0).color(t.crit))
         .child(say(words, text::flowing(text::SMALL_MEDIUM), t.crit_ink).nowrap())
         .children(detail)
 }
