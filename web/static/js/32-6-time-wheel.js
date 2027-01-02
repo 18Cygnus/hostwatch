@@ -29,12 +29,16 @@ function timeWheels(box, {current, take, type}){
   }
 
   const rest = (w, to) => { w.pos = to; w.speed = 0; w.glide = null; };
-  const glide = (w, to, step) => { w.to = to; w.glide = step; frame ||= requestAnimationFrame(tick); };
+  function glide(w, to, step){
+    const start = performance.now();
+    w.to = to; w.glide = now => step(Math.max(0, now - start));
+    frame ||= requestAnimationFrame(tick);
+  }
   function settle(w, to, speed = 0, pull = .016){
     if (pillStill() || w.pos === to) return rest(w, to);
-    const off = w.pos - to, push = speed + pull * off, start = performance.now();
-    glide(w, to, now => {
-      const t = Math.max(0, now - start), fade = Math.exp(-pull * t);
+    const off = w.pos - to, push = speed + pull * off;
+    glide(w, to, t => {
+      const fade = Math.exp(-pull * t);
       w.speed = (push - pull * (off + push * t)) * fade;
       w.pos = to + (off + push * t) * fade;
       if (t > 60 && Math.abs(w.pos - to) < .003) rest(w, to);
@@ -43,27 +47,37 @@ function timeWheels(box, {current, take, type}){
   function fling(w, released){
     if (pillStill()) return rest(w, Math.round(w.pos));
     const speed = Math.max(-WHEEL_TOP_SPEED, Math.min(WHEEL_TOP_SPEED, released)), to = Math.round(w.pos + speed * WHEEL_COAST), way = to - w.pos;
-    if (Math.abs(speed) < .0012 || way * speed <= 0 || Math.abs(way) < .6) return settle(w, to, speed);
-    const decay = way / speed, start = performance.now();
-    glide(w, to, now => {
-      const left = way * Math.exp(-Math.max(0, now - start) / decay);
+    if (Math.abs(speed) < .0012) return settle(w, to, speed);
+    const decay = way / speed;
+    glide(w, to, t => {
+      const left = way * Math.exp(-t / decay);
       w.speed = left / decay;
       w.pos = to - left;
       if (Math.abs(left) < .5) settle(w, to, w.speed, .011);
     });
   }
 
+  function join(w, lead, gap, to){
+    const off = w.pos - lead.pos - gap;
+    glide(w, to, t => {
+      const left = off * Math.exp(-t / 60);
+      if (Math.abs(left) < .003) w.glide = null;
+      w.pos = lead.pos + gap + left;
+    });
+  }
   function follow(range){
     const keepsLength = !pressedEnd(range);
     wheels.slice(2).forEach((w, i) => {
-      const lead = wheels[i], gap = turn.from[i + 2] - turn.from[i], value = valueIn(w, range), to = nearest(w, value);
-      if (keepsLength && moving(lead) && wrapTo(Math.round(lead.pos) + gap, w.size) === value) rest(w, lead.pos + gap);
+      const lead = wheels[i], gap = turn.from[i + 2] - turn.from[i], value = valueIn(w, range), to = nearest(w, value), tied = w.tied;
+      w.tied = keepsLength && moving(lead) && wrapTo(Math.round(lead.pos) + gap, w.size) === value;
+      if (w.tied && !tied && !pillStill()) join(w, lead, gap, to);
+      else if (w.tied) w.glide || rest(w, lead.pos + gap);
       else if ((w.glide ? w.to : w.pos) !== to) settle(w, to, w.speed);
     });
   }
   function update(){
     if (turn){
-      const time = wheels.filter(w => w.end === turn.end).map(w => twoDigits(wrapTo(Math.round(w.pos), w.size))).join(':'), field = `${turn.end}t`;
+      const time = wheels.filter(w => w.end === turn.end).map(w => twoDigits(wrapTo(w.glide && w.settled ? w.to : Math.round(w.pos), w.size))).join(':'), field = `${turn.end}t`;
       const range = typeTime(turn.base, turn.end, time);
       if (turn.end === 's') follow(range);
       if (range[field] !== current()[field]){
@@ -81,7 +95,7 @@ function timeWheels(box, {current, take, type}){
   }
 
   function show(instant){
-    for (const w of wheels) (instant ? rest : settle)(w, nearest(w, valueIn(w, current())));
+    for (const w of wheels) (instant ? rest : settle)(w, nearest(w, valueIn(w, current())), w.speed);
     wheels.forEach(draw);
   }
   function drop(){
@@ -89,17 +103,24 @@ function timeWheels(box, {current, take, type}){
     for (const w of wheels){ if (w.glide) rest(w, w.to); clearTimeout(w.scrolling); w.scrolling = 0; w.pointer = null; }
   }
   const land = () => { drop(); update(); show(true); };
-  const finish = () => { land(); turn = null; };
+  function finish(){
+    const before = wheels.map(w => [w.pos, w.speed]);
+    land(); turn = null;
+    wheels.forEach((w, i) => { const to = w.pos; [w.pos, w.speed] = before[i]; settle(w, to, w.speed); w.settled = true; draw(w); });
+  }
   const stop = () => { turn = null; drop(); };
   function begin(w){
     if (turn?.end !== w.end) finish();
-    turn ??= {end: w.end, base: current(), from: wheels.map(x => x.pos)};
+    if (turn) return;
+    turn = {end: w.end, base: current(), from: wheels.map(x => x.glide ? x.to : x.pos)};
+    for (const x of wheels) x.tied = !x.glide;
   }
   function grab(w){
     if (wheels.some(x => x.pointer !== null && x.end !== w.end)) return false;
     w.el.focus({preventScroll: true});
     w.pitch = w.el.querySelector('.wheel-on').offsetHeight;
     begin(w);
+    w.settled = false;
     return true;
   }
   function step(w, rowsFrom){

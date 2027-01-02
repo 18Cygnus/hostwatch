@@ -364,6 +364,56 @@ test('FR_ALERT_09 ARY158 Ends holds still under a pressed end day, and never jum
   assert.equal(a.angles()[2], hour);
 });
 
+const steps = async (a, ms) => {
+  const seen = [a.angles()];
+  for (const start = Date.now(); Date.now() - start < ms; seen.push(a.angles())) await later(8);
+  return Math.max(...seen.slice(1).flatMap((row, i) => row.map((at, w) => Math.abs(at - seen[i][w]))));
+};
+
+test('FR_ALERT_09 ARY158 a finger catches Ends where it is while Starts still turns, and Starts goes on to its number', async (t) => {
+  const a = await turning(t);
+  for (let i = 0; i < 12; i++) a.scroll(a.wheel('s', 1), 100);
+  await until(() => a.angles()[1] > 2, 'a wheel on its way');
+  const before = a.angles();
+  a.touch(a.wheel('e', 1), 'pointerdown', 400);
+  assert.deepEqual(a.angles(), before);
+  assert.equal(a.times()[0], '23:12');
+  assert.ok(await steps(a, 700) < 4);
+  assert.deepEqual([a.angles()[1], a.angles()[3]], [12, before[3]]);
+  a.touch(a.wheel('e', 1), 'pointerup', 400);
+  await a.still();
+  assert.deepEqual(a.times(), ['23:12', `01:${String(Math.round(before[3])).padStart(2, '0')}`]);
+});
+
+test('FR_ALERT_09 ARY158 a press on a time and a turn of Starts go on from where the wheels are', async (t) => {
+  const a = await turning(t);
+  for (let i = 0; i < 12; i++) a.scroll(a.wheel('e', 1), 100);
+  await until(() => a.angles()[3] > 2, 'a wheel on its way');
+  let before = a.angles();
+  a.$('.cal-pop [data-time=e]').focus();
+  assert.deepEqual([a.angles(), a.times()[1]], [before, '01:12']);
+  await later(40);
+  before = a.angles();
+  assert.ok(before[3] < 11, String(before));
+  a.touch(a.wheel('s', 1), 'pointerdown', 400);
+  a.touch(a.wheel('s', 1), 'pointermove', 395 - 410);
+  assert.ok(Math.abs(a.angles()[3] - before[3]) < 1, `${a.angles()} after ${before}`);
+  const jump = await steps(a, 700);
+  assert.ok(jump < 7, String(jump));
+  assert.deepEqual([a.times(), a.angles()[3]], [['23:10', '01:22'], 22.25]);
+});
+
+test('FR_ALERT_09 ARY158 a wheel that turns to a typed time counts as that time when the other one is turned', async (t) => {
+  const a = await turning(t);
+  a.time('s', '11:00');
+  a.scroll(a.wheel('s', 1), 100);
+  assert.ok(a.angles()[0] % 12 !== 11, String(a.angles()));
+  await later(50);
+  assert.match(a.times()[0], /^11:/);
+  await a.still();
+  assert.equal(a.times()[0], '11:01');
+});
+
 test('FR_ALERT_09 ARY158 the calendar that comes back shows where a turning wheel was going', async (t) => {
   const a = await turning(t);
   for (let i = 0; i < 3; i++) a.scroll(a.wheel('e', 0), -100);
@@ -444,6 +494,18 @@ test('FR_ALERT_09 ARY158 with reduced motion a wheel follows the finger and stop
   a.touch(minute, 'pointerup', 301);
   assert.ok(a.angles().every(Number.isInteger), String(a.angles()));
   assert.equal(a.times()[0], '23:02');
+});
+
+test('FR_ALERT_09 FR_UI_01 ARY158 with reduced motion Ends is at its place at once when a minute carries an hour that is held', async (t) => {
+  const a = await turning(t, { starts: '23:59', ends: '00:20' });
+  a.window.matchMedia = (query) => ({ matches: query === '(prefers-reduced-motion: reduce)', media: query, addEventListener() {}, removeEventListener() {} });
+  const hour = a.angles()[2], minute = a.wheel('s', 1);
+  a.touch(a.wheel('s', 0), 'pointerdown', 400, 1);
+  a.touch(minute, 'pointerdown', 400, 2);
+  a.touch(minute, 'pointermove', 395 - 40, 2);
+  assert.deepEqual([a.times()[1], a.angles()[2]], ['23:21', hour - 1]);
+  a.touch(minute, 'pointermove', 395, 2);
+  assert.deepEqual([a.times()[1], a.angles()[2]], ['00:20', hour]);
 });
 
 test('FR_ALERT_09 NFR_05 ARY158 wheels at rest ask for no frame, and the calendar leaves none behind', async (t) => {
