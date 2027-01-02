@@ -100,3 +100,8 @@ func HubEvent(ctx context.Context, tx *sqlitex.Tx, kind, level, text string, at 
 	_, err := tx.ExecContext(ctx, "INSERT INTO hub_events (ts, kind, level, text) VALUES (?, ?, ?, ?)", at, kind, level, text)
 	return err
 }
+
+func DropNamesLine(ctx context.Context, tx *sqlitex.Tx) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM hub_events WHERE id = (SELECT max(id) FROM hub_events WHERE kind IN ('hub_offline', 'hub_online') AND instr(text, 'look up names') > 0)")
+	return err
+}

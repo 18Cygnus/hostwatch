@@ -84,7 +84,7 @@ function focusSnap(){
 }
 function focusRestore(f){
   if (!f || (document.activeElement && document.activeElement !== document.body)) return;
-  const reg = document.getElementById(f.region), el = reg?.querySelector(f.sel) || (f.grp && (reg?.querySelector(f.grp + ' [aria-checked=true]') || reg?.querySelector(f.grp + ' button:not([aria-disabled=true])'))); if (!el) return;
+  const reg = document.getElementById(f.region), el = reg?.querySelector(f.sel) || (f.grp && (reg?.querySelector(f.grp + ' [aria-checked=true]') || reg?.querySelector(f.grp + ' button:not([aria-disabled=true])'))) || (f.grp === '.dk-list' && reg?.querySelector('[data-act=diskbell]')); if (!el) return;
   el.focus({preventScroll: true});
   if (f.s != null && el.setSelectionRange) try { el.setSelectionRange(f.s, f.e, f.d); } catch (e) {}
 }

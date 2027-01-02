@@ -108,6 +108,8 @@ function createStore({client, connect, onChange, reload}) {
   const wanted = new Set();
   /** @type {Map<string, {keep?: string, data: any}>} */
   const seen = new Map();
+  /** @type {Map<string, {id: string}>} */
+  const records = new Map();
   /** @type {{spec: ScreenData, abort: AbortController, askedAt: number, busy: boolean, again: boolean, due: Set<string>, taken: Set<string>} | null} */
   let shown = null;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
@@ -235,7 +237,7 @@ function createStore({client, connect, onChange, reload}) {
       if (state.hub && (state.hub.offline_since !== hub.offline_since || state.hub.dns_failing_since !== hub.dns_failing_since)) refreshSoon(['events', 'hosts']);
       Object.assign(state, {me, hub, settings, events: events.items, incidents, error: null, freshAt: Date.now()});
       if (parts.has('hub')) state.offset = Date.parse(hub.now) - Date.now();
-      if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, host]));
+      if (hosts) state.hosts = new Map(hosts.map((/** @type {StoredHost} */ host) => [host.id, {...host, group: shared(host.group)}]));
       reachable = true;
     } catch (error) {
       if (mine !== session) return;
@@ -328,11 +330,20 @@ function createStore({client, connect, onChange, reload}) {
     }
   }
 
+  /** @param {{id: string, group?: any}} read @returns {any} */
+  function shared(read) {
+    if (read.group) read.group = shared(read.group);
+    const one = Object.assign(records.get(read.id) ?? read, read);
+    records.set(read.id, one);
+    return one;
+  }
+
   /** @param {ScreenData} spec @param {any} data */
   function remember({key, keep}, data) {
     seen.delete(key);
     seen.set(key, {keep, data});
     if (seen.size > SEEN_MAX) seen.delete([...seen.keys()][0]);
+    for (const part of ['list', 'checks', 'groups']) if (Array.isArray(data?.[part])) data[part] = data[part].map(shared);
     for (const old of seen.values()) {
       for (const part in data) if (keep && old.keep === keep && subjectOf(old.data[part]) === subjectOf(data[part])) old.data[part] = data[part];
     }
@@ -455,6 +466,7 @@ function createStore({client, connect, onChange, reload}) {
     stream.stop();
     show(null);
     seen.clear();
+    records.clear();
     buffered = null;
     downSince = null;
     streamed = false;

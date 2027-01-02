@@ -137,7 +137,7 @@ function setupPage(el){
         ${gateField({name: 'public_url', label: 'Public URL of this hub', type: 'url', value: suggested, hint: 'The address your servers use to reach this hub. Every agent stores it, so choose one that will not change. No domain? Tailscale HTTPS, Cloudflare Tunnel, dynamic DNS or your provider’s URL work.'})}
         <p class="m-warn gate-loopback" hidden>${LOOPBACK_WARNING}</p>
         <p class="m-warn gate-http" hidden>This address uses http://. Passwords and agent tokens would travel unencrypted. Put the hub behind HTTPS, or continue if this is a trial on a network you trust.</p>
-        <div class="m-sec"><label class="m-lbl" id="g-timezone-lbl" for="g-timezone">Timezone</label>${hwSelectHTML('g-timezone-box', zones.map(z => ({value: z, label: z})), zone, '', {search: 'Search timezones', input: 'timezone', attrs: html`id="g-timezone" aria-labelledby="g-timezone-lbl g-timezone-box-v"`})}<p>hostwatch shows times in this timezone.</p></div>`, 'Create admin and sign in')}
+        <div class="m-sec"><label class="m-lbl" id="g-timezone-lbl" for="g-timezone">Time zone</label>${hwSelectHTML('g-timezone-box', zones.map(z => ({value: z, label: z})), zone, '', {search: 'Search time zones', input: 'timezone', attrs: html`id="g-timezone" aria-labelledby="g-timezone-lbl g-timezone-box-v"`})}<p>hostwatch shows times in this time zone.</p></div>`, 'Create admin and sign in')}
     </section>`));
   const [first, second, third] = el.querySelectorAll('[data-step]');
   const show = (wanted, message) => {

@@ -307,7 +307,7 @@ The line can be there while the DNS of the hub is not, for example when the reso
 - checks on your home network are judged as always too. When the resolver that fails also knows the names of your home network, a check such as `http://nas.lan/` cannot find its target and alerts. A check of the IP address does not;
 - a message to a channel with a name waits without using up a retry while that name cannot be looked up, and goes out within about a minute after it can. The timeline of the incident says so once for each channel, such as "Alert to phone waits for the DNS of ntfy.sh". That is so for ntfy.sh or Telegram, for a channel at home whose name has gone as well, and when only the DNS of that channel fails. A channel whose name can be looked up, or that you gave as an IP address, gets its message at once;
 - your heartbeat service gets no call either, and reports the hub as down after its grace time;
-- the page shows a banner that says so, and the event list gets one line when it starts and one when it ends. From 3 minutes on you get one message about it afterwards, under the same rules as after an outage of the internet.
+- the page shows a banner that says so, and the event list gets one line when it starts and one when it ends. A DNS that comes and goes does not fill the list: from the second time on, one line is kept up to date and counts them, such as "The hub could not look up names 12 times, 4m in all". From 3 minutes on you get one message about it afterwards, under the same rules as after an outage of the internet.
 
 What the hub asks stays small, also with many checks, so that a resolver with a limit does not shut the hub out. Pi-hole takes 1,000 questions a minute from one device by default:
 
@@ -458,7 +458,7 @@ Agents verify the certificate against the system's certificate store and have no
 Options that can meet this, not tested by this project:
 
 - **Caddy with a free dynamic DNS name**, when you have a public address and no domain.
-- **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
+- **Tailscale Serve** (`tailscale serve --bg 8080`) keeps the hub inside your tailnet; every server you watch has to join it. [A hub on Tailscale](tailscale.md) has the steps, the access rules that keep the hub from reaching your servers, and key expiry. **Tailscale Funnel** (`tailscale funnel --bg 8080`) makes it public without a domain.
 - **Cloudflare Tunnel** with a domain at Cloudflare. TLS ends at Cloudflare, so Cloudflare can read the traffic, agent secrets included. Quick tunnels change their address and do not fit.
 
 ### A private network without HTTPS
