@@ -4,31 +4,35 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 )
 
 const (
-	checkpointFrames       = 2000
-	holdWriterFrames       = 8000
-	writerCheckpointFrames = 16000
-	checkpointPause        = time.Second
-	largestLog             = writerCheckpointFrames * (4096 + 24)
+	checkpointFrames         = 2000
+	holdWriterFrames         = 8000
+	writerCheckpointFrames   = 16000
+	checkpointPause          = time.Second
+	frameBytes               = 4096 + 24
+	largestLog               = writerCheckpointFrames * frameBytes
+	roomForCheckpointsBeside = 4 * largestLog
 )
 
 var logLimits = []string{
 	fmt.Sprintf("PRAGMA wal_autocheckpoint = %d", writerCheckpointFrames),
-	fmt.Sprintf("PRAGMA journal_size_limit = %d", largestLog),
+	fmt.Sprintf("PRAGMA journal_size_limit = %d", checkpointFrames*frameBytes),
 }
 
 type checkpointer struct {
 	db        *sql.DB
-	log       string
+	path      string
 	committed chan struct{}
 	stop      context.CancelFunc
 	done      chan struct{}
@@ -41,7 +45,7 @@ func (w *Writer) checkpointBeside(path string) error {
 		return err
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	w.checkpoints = &checkpointer{db: db, log: path + "-wal", committed: make(chan struct{}, 1), stop: stop, done: make(chan struct{})}
+	w.checkpoints = &checkpointer{db: db, path: path, committed: make(chan struct{}, 1), stop: stop, done: make(chan struct{})}
 	go w.checkpointLoop(ctx, w.checkpoints)
 	return nil
 }
@@ -69,8 +73,25 @@ func (w *Writer) checkpointLoop(ctx context.Context, c *checkpointer) {
 }
 
 func (c *checkpointer) logIsFull() bool {
-	info, err := os.Stat(c.log)
+	info, err := os.Stat(c.path + "-wal")
 	return err == nil && info.Size() > largestLog
+}
+
+func (c *checkpointer) diskNearlyFull() bool {
+	var disk syscall.Statfs_t
+	return syscall.Statfs(c.path, &disk) == nil && disk.Bavail*uint64(disk.Bsize) < roomForCheckpointsBeside
+}
+
+func (w *Writer) checkpointItself(written error) {
+	if !errors.Is(written, syscall.ENOSPC) {
+		if w.checkpoints == nil || !w.checkpoints.diskNearlyFull() {
+			return
+		}
+		if frames, _, err := checkpoint(context.Background(), w.db, "NOOP"); err != nil || frames < checkpointFrames {
+			return
+		}
+	}
+	checkpoint(context.Background(), w.db, "PASSIVE")
 }
 
 func (w *Writer) WithoutCheckpoints(do func() error) error {
@@ -80,14 +101,17 @@ func (w *Writer) WithoutCheckpoints(do func() error) error {
 }
 
 func (c *checkpointer) pass(ctx context.Context, writer sync.Locker) error {
-	_, behind, err := c.checkpoint(ctx, "NOOP")
+	if c.diskNearlyFull() {
+		return nil
+	}
+	_, behind, err := checkpoint(ctx, c.db, "NOOP")
 	if behind < checkpointFrames {
 		return err
 	}
 	if err := c.copy(ctx, &c.copying); err != nil {
 		return err
 	}
-	frames, behind, err := c.checkpoint(ctx, "NOOP")
+	frames, behind, err := checkpoint(ctx, c.db, "NOOP")
 	if err != nil || behind == 0 {
 		return err
 	}
@@ -100,13 +124,13 @@ func (c *checkpointer) pass(ctx context.Context, writer sync.Locker) error {
 func (c *checkpointer) copy(ctx context.Context, held sync.Locker) error {
 	held.Lock()
 	defer held.Unlock()
-	_, _, err := c.checkpoint(ctx, "PASSIVE")
+	_, _, err := checkpoint(ctx, c.db, "PASSIVE")
 	return err
 }
 
-func (c *checkpointer) checkpoint(ctx context.Context, mode string) (frames, behind int, err error) {
+func checkpoint(ctx context.Context, db *sql.DB, mode string) (frames, behind int, err error) {
 	var busy, copied int
-	err = c.db.QueryRowContext(ctx, "PRAGMA wal_checkpoint("+mode+")").Scan(&busy, &frames, &copied)
+	err = db.QueryRowContext(ctx, "PRAGMA wal_checkpoint("+mode+")").Scan(&busy, &frames, &copied)
 	return frames, frames - copied, err
 }
 

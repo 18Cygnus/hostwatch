@@ -349,9 +349,7 @@ func (w *Writer) run(job *write) {
 			}
 		}
 	}
-	if errors.Is(err, syscall.ENOSPC) {
-		w.db.Exec("PRAGMA wal_checkpoint(PASSIVE)")
-	}
+	w.checkpointItself(err)
 }
 
 func (w *Writer) close() error {

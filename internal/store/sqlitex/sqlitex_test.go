@@ -196,7 +196,7 @@ var pragmaNames = []string{"journal_mode", "synchronous", "foreign_keys", "busy_
 
 var wantPragmas = map[string]string{
 	"hostwatch": "wal 2 1 5000 1000 67108864 2 -4096 1213678658 0",
-	"metrics":   "wal 1 0 5000 16000 65920000 2 -8192 1213680980 2",
+	"metrics":   "wal 1 0 5000 16000 8240000 2 -8192 1213680980 2",
 }
 
 func pragmas(tx *Tx) (string, error) {

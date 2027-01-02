@@ -24,6 +24,7 @@ const (
 	childDir       = "HW_SQLITEX_CHILD_DIR"
 	hangingUpgrade = "HW_SQLITEX_HANGING_UPGRADE"
 	checkpointing  = "HW_SQLITEX_CHECKPOINTING"
+	smallDisk      = "HW_SQLITEX_SMALL_DISK"
 )
 
 func TestMain(m *testing.M) {
@@ -41,6 +42,9 @@ func child(dir string) error {
 	}
 	if os.Getenv(checkpointing) != "" {
 		return checkpointingChild(ctx, dir)
+	}
+	if size := os.Getenv(smallDisk); size != "" {
+		return growOnSmallDisk(ctx, dir, size)
 	}
 	db, err := Open(ctx, Options{Dir: dir})
 	if err != nil {

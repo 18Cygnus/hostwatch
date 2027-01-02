@@ -40,7 +40,7 @@ log_level = "info"
 
 ## Size and disk
 
-Use an SSD. The hub stores each report of an agent in its own transaction, so what reaches the disk is about 140 times the data it keeps. On an SD card or eMMC, as in a Raspberry Pi, a hub with 30 servers writes about 7 to 9 GB a day, some 3 TB a year. A card that stops answering for a few seconds, as they do now and then, holds up every report and page for as long. `metrics.db-wal`, the write log beside `metrics.db`, can take up to about 64 MB.
+Use an SSD. The hub stores each report of an agent in its own transaction, so what reaches the disk is about 140 times the data it keeps. On an SD card or eMMC, as in a Raspberry Pi, a hub with 30 servers writes about 7 to 9 GB a day, some 3 TB a year. A card that stops answering for a few seconds, as they do now and then, holds up every report and page for as long. `metrics.db-wal`, the write log beside `metrics.db`, can take up to about 64 MB, and usually about 8 MB once less than about 250 MB of the disk is free.
 
 Measured with the alert rules as installed and full history, on a virtual machine held to one x86 or ARM core. Caddy is not in these numbers.
 

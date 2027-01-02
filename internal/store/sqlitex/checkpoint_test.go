@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -296,6 +297,8 @@ func TestFR_HUB_08_ARY128_OnlyALargeLogHoldsTheWriterForTheLastPages(t *testing.
 				writeFrames(t, db.Metrics.Writer, checkpointFrames/2)
 				if after := walSize(t, dir); after != before {
 					t.Errorf("the log grew from %d to %d bytes instead of starting again", before, after)
+				} else if most := int64(checkpointFrames * frame); after > most {
+					t.Errorf("the log keeps %d bytes of the disk after it started again, want at most %d", after, most)
 				}
 			}
 		})
@@ -386,6 +389,96 @@ func TestFR_HUB_12_ARY128_CheckpointsStopBeforeTheWriterCloses(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "metrics.db-wal")); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("the log was not folded into the database: ", err)
+	}
+}
+
+func growOnSmallDisk(ctx context.Context, dir, size string) error {
+	if err := syscall.Mount("none", dir, "tmpfs", 0, "size="+size); err != nil {
+		fmt.Println("no disk")
+		return nil
+	}
+	beside := &checkpointWatch{}
+	watchCheckpoints(beside)
+	db, err := Open(ctx, Options{Dir: dir})
+	if err != nil {
+		return err
+	}
+	for _, f := range files(db) {
+		if err := f.Writer.Do(ctx, execFn("CREATE TABLE k (n INTEGER PRIMARY KEY, pad BLOB)")); err != nil {
+			return err
+		}
+	}
+	if err := db.Metrics.Reader.Do(ctx, func(tx *Tx) error {
+		if _, err := tx.Exec("SELECT count(*) FROM k"); err != nil {
+			return err
+		}
+		for range checkpointFrames + 400 {
+			if err := db.Metrics.Writer.Do(ctx, execFn("INSERT OR REPLACE INTO k VALUES (1, 'x')")); err != nil {
+				return err
+			}
+		}
+		time.Sleep(checkpointPause + checkpointPause/2)
+		return nil
+	}); err != nil {
+		return err
+	}
+	if n := beside.count(passive); n > 0 {
+		return fmt.Errorf("%d checkpoints ran beside the writer on a nearly full disk, want none", n)
+	}
+	var wait sync.WaitGroup
+	var failed atomic.Pointer[error]
+	for range 4 {
+		wait.Go(func() {
+			for n := range writerCheckpointFrames / 2 {
+				err := db.Metrics.Writer.Do(ctx, func(tx *Tx) error {
+					if _, err := tx.Exec("INSERT OR REPLACE INTO k VALUES (?, randomblob(3000))", n%100); err != nil {
+						return err
+					}
+					_, err := tx.Exec("INSERT INTO k (pad) VALUES (randomblob(40))")
+					return err
+				})
+				if err == nil && n%100 == 0 {
+					err = db.Hostwatch.Writer.Do(ctx, execFn("INSERT INTO k (pad) VALUES (randomblob(40))"))
+				}
+				if err != nil {
+					failed.Store(&err)
+					return
+				}
+			}
+		})
+	}
+	wait.Wait()
+	if err := failed.Load(); err != nil {
+		return *err
+	}
+	if err := db.Close(); err != nil {
+		return err
+	}
+	if db, err = Open(ctx, Options{Dir: dir}); err != nil {
+		return err
+	}
+	fmt.Println("kept every write")
+	return db.Close()
+}
+
+func TestFR_HUB_12_ARY128_ANearlyFullDiskIsNotFilledByTheLog(t *testing.T) {
+	cmd := osexec.Command(os.Args[0])
+	cmd.Env = append(os.Environ(), childDir+"="+t.TempDir(), smallDisk+"=20m")
+	cmd.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
+		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
+		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}},
+		Pdeathsig:   syscall.SIGKILL,
+	}
+	output, err := cmd.CombinedOutput()
+	if len(output) == 0 && err != nil {
+		t.Skip("no user namespace here: ", err)
+	}
+	if strings.Contains(string(output), "no disk") {
+		t.Skip("cannot mount a tmpfs here")
+	}
+	if !strings.Contains(string(output), "kept every write") {
+		t.Fatalf("%v\n%s", err, output)
 	}
 }
 
