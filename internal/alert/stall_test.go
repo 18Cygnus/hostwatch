@@ -84,10 +84,10 @@ func playStalls(t testing.TB, c stallCase, stall time.Duration, times int) (r st
 	slow.up, dies.up, hot.up, slow.every = true, true, true, c.slowest
 	s.run(10 * time.Minute)
 	dies.up, hot.cpu = false, 97
-	s.every(c.period, stall, 2)
-	second := s.clock.Elapsed() - (c.period - stall)
-	s.every(c.period, stall, times-2)
-	r.beats = s.beatsSince(second + tickEvery)
+	s.every(c.period, stall, 3)
+	third := s.clock.Elapsed() - (c.period - stall)
+	s.every(c.period, stall, times-3)
+	r.beats = s.beatsSince(third + tickEvery)
 	r.dead, r.hot, r.healthy = s.opened("dies"), s.opened("hot"), !s.opened("slow")
 	last := s.clock.Elapsed() - (c.period - stall)
 	before := len(s.beats)
@@ -166,7 +166,7 @@ func TestFR_HUB_14_ARY141_TheCalmAskedForFollowsTheLongestWaitingAlert(t *testin
 			h.up = true
 		}
 		s.run(2 * time.Minute)
-		s.every(2*time.Minute, 40*time.Second, 2)
+		s.every(2*time.Minute, 40*time.Second, 3)
 		if got := s.engine.Calming(); got != c.want {
 			t.Errorf("%s: %s without a stall asked for, want %s", name, got, c.want)
 		}
@@ -302,9 +302,11 @@ func TestFR_HUB_14_ARY141_TheHubSaysWhenItStartsAndStopsWaiting(t *testing.T) {
 		return n
 	}
 	s.run(2 * time.Minute)
-	s.every(2*time.Minute, 40*time.Second, 1)
-	if n := changes(); n != 0 || s.engine.Calming() != 0 {
-		t.Fatal("one stall is not a pattern: ", n, s.engine.Calming())
+	for stalls := range 2 {
+		s.every(2*time.Minute, 40*time.Second, 1)
+		if n := changes(); n != 0 || s.engine.Calming() != 0 {
+			t.Fatal(stalls+1, " stalls are not a pattern: ", n, s.engine.Calming())
+		}
 	}
 	s.every(2*time.Minute, 40*time.Second, 3)
 	if n := changes(); n != 1 || s.engine.Calming() == 0 {
@@ -342,18 +344,21 @@ func TestFR_HUB_14_ARY141_RandomStallingHubs(t *testing.T) {
 			}
 			s.run(between(300, 600))
 			hot.cpu, dies.up = 97, false
-			steady := dice.IntN(2) == 0
-			times := 4
+			steady, restarts := dice.IntN(2) == 0, dice.IntN(3) > 0
+			times := 5
 			for i := range times {
 				d := stall
 				if !steady {
 					d = between(31, 200)
 					period = d + between(30, 700)
 				}
-				s.every(period, d, 1)
-				if i == 1 {
+				if s.clock.Advance(d); restarts && dice.IntN(2) == 0 {
+					s.start()
+				}
+				if i == 2 {
 					s.beats = nil
 				}
+				s.run(period - d)
 			}
 			if s.opened("healthy") {
 				t.Fatalf("seed %d: a healthy server was accused", seed+uint64(run))
@@ -377,4 +382,116 @@ func TestFR_HUB_14_ARY141_RandomStallingHubs(t *testing.T) {
 		}
 	}
 	t.Logf("%d hubs, %d with an alert never raised during the stalls, %d of those silent to the heartbeat", runs, missed, silent)
+}
+
+func (s *stalling) start() {
+	beat := s.engine.Beat
+	s.restart()
+	s.engine.Beat = beat
+	s.engine.begin(context.Background())
+}
+
+func TestFR_HUB_14_ARY160_AHubThatStallsAndStartsInTurnDoesNotBeat(t *testing.T) {
+	for _, c := range []struct {
+		period, agent time.Duration
+		order         string
+	}{
+		{5 * time.Minute, time.Minute, "sk"}, {6 * time.Minute, time.Minute, "sk"}, {200 * time.Second, 15 * time.Second, "sk"},
+		{5 * time.Minute, time.Minute, "ks"}, {5 * time.Minute, time.Minute, "ssk"}, {5 * time.Minute, time.Minute, "skk"},
+	} {
+		t.Run(fmt.Sprint(c), func(t *testing.T) {
+			s := stallWorld(t)
+			s.only("host_offline")
+			slow, dies := s.host("slow"), s.host("dies")
+			slow.up, slow.every, dies.up = true, c.agent, true
+			s.start()
+			s.run(10 * time.Minute)
+			dies.up = false
+			for i := range 15 {
+				if i == 3 {
+					s.beats = nil
+				}
+				if s.clock.Advance(40 * time.Second); c.order[i%len(c.order)] == 'k' {
+					s.start()
+				}
+				s.run(c.period - 40*time.Second)
+			}
+			if s.opened("dies") {
+				t.Fatal("this hub can report the dead server")
+			}
+			if len(s.beats) != 0 {
+				t.Fatal(len(s.beats), " beats while the dead server cannot be reported")
+			}
+			s.run(8 * time.Minute)
+			if !s.opened("dies") || s.opened("slow") || len(s.beats) == 0 {
+				t.Fatal("calm again: ", s.opened("dies"), s.opened("slow"), len(s.beats))
+			}
+		})
+	}
+}
+
+func TestFR_HUB_14_ARY160_WhatHoldsTheBeatAndWhatDoesNot(t *testing.T) {
+	for name, c := range map[string]struct {
+		steps string
+		held  bool
+	}{
+		"an update":                                   {"ck", false},
+		"an update and a second one":                  {"ckk", false},
+		"a third start in a row":                      {"ckkk", true},
+		"one stall":                                   {"cs", false},
+		"an update and a stall":                       {"cks", false},
+		"a stall and an update":                       {"csk", false},
+		"a clock set back":                            {"cj", false},
+		"a clock set back while the hub was off":      {"cJk", false},
+		"two updates, each after a calm":              {"ckckck", false},
+		"a clock that is set back again and again":    {"cjjj", true},
+		"two starts, then the clock back and a third": {"ckkJk", true},
+		"stall, start, stall":                         {"csks", true},
+		"calm between them starts the count anew":     {"cskcsk", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := stallWorld(t)
+			s.only("host_offline")
+			s.host("a").up = true
+			s.start()
+			s.run(2 * time.Minute)
+			for _, step := range c.steps {
+				switch step {
+				case 'c':
+					s.run(10 * time.Minute)
+				case 'k':
+					s.clock.Advance(5 * time.Second)
+					s.start()
+				case 's':
+					s.clock.Advance(40 * time.Second)
+				case 'j', 'J':
+					s.clock.Jump(-3 * time.Hour)
+				}
+				if step != 'c' && step != 'J' {
+					s.beats = nil
+					s.run(3 * time.Minute)
+				}
+			}
+			if held := len(s.beats) == 0; held != c.held || held != (s.engine.Calming() > 0) {
+				t.Fatalf("held %v, calm asked for %s, want held %v", held, s.engine.Calming(), c.held)
+			}
+			s.run(5 * time.Minute)
+			if s.engine.Calming() != 0 || len(s.beats) == 0 {
+				t.Fatal("still held after eight minutes without a stall or a start")
+			}
+		})
+	}
+}
+
+func TestFR_HUB_14_ARY160_AnOlderOrUnreadableCountHoldsNothing(t *testing.T) {
+	for _, value := range []string{"", "nonsense", "[1798867200,1798867260]", "null"} {
+		s := stallWorld(t)
+		s.host("a").up = true
+		s.metric("INSERT INTO metrics_meta (key, value, updated_at) VALUES ('hub.starts', ?, 0)", value)
+		s.start()
+		s.run(time.Minute)
+		if len(s.beats) == 0 {
+			t.Errorf("%q holds the beat", value)
+		}
+	}
 }

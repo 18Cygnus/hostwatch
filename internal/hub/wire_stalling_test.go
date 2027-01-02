@@ -38,10 +38,11 @@ func TestFR_HUB_14_ARY141_OnlyTheEnginesSilenceIsExplainedByStalls(t *testing.T)
 			t.Fatal(got, err)
 		}
 	}
+	life.beat(engineBeat)()
 	work(engineBeat)
 	says("alert_engine_stalled", "from the alert engine")
 	need = 7 * time.Minute
-	says("hub_stalling", "stalled several times, waiting until it runs 7m0s without a stall")
+	says("hub_stalling", "stalled or started again three times in a row, waiting until it runs 7m0s without either")
 	work()
 	says("", "")
 	work(engineBeat, checkBeat)
@@ -76,9 +77,7 @@ func TestFR_HUB_14_ARY141_AHubThatKeepsDyingWaitsAsLongAsItsSlowestAlert(t *test
 	}
 	statements(t, db.Metrics.Writer, fmt.Sprintf("INSERT INTO host_presence (host_id, last_seen_at, reported_interval_seconds) VALUES ('%s', %d, 60)",
 		testkit.HostID(1), testkit.Epoch.Unix()))
-	for _, ago := range []time.Duration{12 * time.Minute, 6 * time.Minute} {
-		startedOften(t.Context(), db, testkit.Epoch.Add(-ago), o.Log)
-	}
+	statements(t, db.Metrics.Writer, "INSERT INTO metrics_meta (key, value, updated_at) VALUES ('hub.starts', '2', 0)")
 	db.Close()
 	r := serveHub(t, o)
 	defer r.shutdown(t)

@@ -516,8 +516,8 @@ export const BANNERS = {
   ...Object.fromEntries([
     ['alert_engine_stalled', 'alert engine', /alert engine has not finished/], ['check_scheduler_stalled', 'uptime checks', /Uptime checks have not run/],
     ['alert_dispatch_stalled', 'alert dispatch', /not been prepared for sending/], ['notification_sender_stalled', 'notification sender', /Notifications have not been sent/],
-    ['database_failing', 'database', /cannot write or read its database/], ['data_folder_not_writable', 'data folder', /cannot write its data folder/], ['restarted_repeatedly', 'restarts', /restarted several times/],
-    ['hub_stalling', 'stalls', /stalled several times/],
+    ['database_failing', 'database', /cannot write or read its database/], ['data_folder_not_writable', 'data folder', /cannot write its data folder/], ['restarted_repeatedly', 'restarts', /restarted or stalled several times/],
+    ['hub_stalling', 'stalls', /stalled or restarted several times/],
   ].map(([reason, name, shows]) => [`held_${reason}`, { label: `Heartbeat held back: ${name}`, shows, apply: beat({ skipped_reason: reason, last_ok_at: at(-HOUR) }) }])),
   held_channels_need_reentry: { label: 'Heartbeat held back: channels', shows: /needs its settings entered again, so no alert/, banners: 3, apply: (hub) => {
     hub.channels.forEach((c) => { c.needs_reentry = true; });

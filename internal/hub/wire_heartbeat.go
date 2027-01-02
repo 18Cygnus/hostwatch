@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,15 +13,12 @@ import (
 
 	"github.com/18cygnus/hostwatch/internal/clock"
 	storeconfig "github.com/18cygnus/hostwatch/internal/store/config"
-	storemetrics "github.com/18cygnus/hostwatch/internal/store/metrics"
 	"github.com/18cygnus/hostwatch/internal/store/sqlitex"
 )
 
 const (
-	silentLimit   = 2 * time.Minute
-	writeBudget   = 10 * time.Second
-	restartWindow = 15 * time.Minute
-	restartSteady = 5 * time.Minute
+	silentLimit = 2 * time.Minute
+	writeBudget = 10 * time.Second
 )
 
 type part struct{ name, code string }
@@ -43,16 +39,14 @@ const (
 )
 
 type vitals struct {
-	timers   clock.Timers
-	restless bool
-	calm     func() time.Duration
-	steady   func() time.Duration
-	mu       sync.Mutex
-	seen     map[part]time.Duration
+	timers clock.Timers
+	calm   func() time.Duration
+	mu     sync.Mutex
+	seen   map[part]time.Duration
 }
 
 func newVitals(t clock.Timers) *vitals {
-	return &vitals{timers: t, calm: func() time.Duration { return 0 }, steady: func() time.Duration { return restartSteady }, seen: map[part]time.Duration{}}
+	return &vitals{timers: t, calm: func() time.Duration { return 0 }, seen: map[part]time.Duration{}}
 }
 
 func (v *vitals) stalling() bool { return v.calm() > 0 }
@@ -72,12 +66,17 @@ func (v *vitals) silent() (code string, err error) {
 	defer v.mu.Unlock()
 	var late []string
 	var waiting time.Duration
+	held := restartedOften
 	for _, p := range []part{engineBeat, checkBeat, dispatcherBeat, senderBeat} {
-		if at, seen := v.seen[p]; seen && now-at <= silentLimit {
+		at, seen := v.seen[p]
+		if seen && now-at <= silentLimit {
 			continue
 		}
 		if need := v.calm(); p == engineBeat && need > 0 {
 			waiting = need
+			if seen {
+				held = stalledOften
+			}
 			continue
 		}
 		code, late = cmp.Or(code, p.code), append(late, p.name)
@@ -86,7 +85,7 @@ func (v *vitals) silent() (code string, err error) {
 	case late != nil:
 		err = fmt.Errorf("no sign of work for 2 minutes from %s", strings.Join(late, ", "))
 	case waiting > 0:
-		code, err = stalledOften, fmt.Errorf("the hub has stalled several times, waiting until it runs %s without a stall", waiting)
+		code, err = held, fmt.Errorf("the hub stalled or started again three times in a row, waiting until it runs %s without either", waiting)
 	}
 	return code, err
 }
@@ -112,25 +111,8 @@ func (v *vitals) health(db *sqlitex.DB, dataDir string) func(context.Context) (s
 		if unreadable {
 			return needsReentry, errors.New("every notification channel needs its settings entered again")
 		}
-		if v.restless && v.timers.Elapsed() < v.steady() {
-			return restartedOften, errors.New("the hub started three times within 15 minutes")
-		}
 		return "", nil
 	}
-}
-
-func startedOften(ctx context.Context, db *sqlitex.DB, now time.Time, log *slog.Logger) bool {
-	earlier, err := storemetrics.RecordStart(ctx, db.Metrics.Writer, now.Unix())
-	if err != nil {
-		log.Warn("this start of the hub was not recorded", "error", err)
-	}
-	recent := 0
-	for _, at := range earlier {
-		if now.Sub(time.Unix(at, 0)).Abs() <= restartWindow {
-			recent++
-		}
-	}
-	return recent >= 2
 }
 
 func rewrite(tx *sqlitex.Tx) error {
