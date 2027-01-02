@@ -1,15 +1,44 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
 
-- **Small fixes.** The disk card says "No data before 03:15" instead of "History since 03:15", which was wrong when the server was only off at the start of the range. The setup page says "Time zone" as Settings does. Unplugging the last other disk while it has the keyboard focus no longer drops the focus.
-- **Pages no longer show an older value of a check or a group.** A change seen on one page, such as a paused check or a renamed group, is on the others at once, not only when the hub has answered again.
-- **A guide for a hub on Tailscale:** [A hub on Tailscale](docs/deploy/tailscale.md) has the access rules that keep a broken-into hub from opening SSH on your other servers (a tag alone does not), Tailscale Serve, and the key that expires after 180 days.
-- **A DNS that comes and goes no longer fills the event list.** From the second time on, one line is kept up to date, such as "The hub could not look up names 12 times, 4m in all".
-- **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub, so an 11th page is no longer refused, and six tabs opened within a minute no longer stop updating. A browser without shared workers, or whose worker stops answering, keeps a connection per tab and lets it go 5 seconds after the tab is hidden.
-- **Ten visible pages of one account are no longer told "Too many requests".** A signed-in account may now read 50 times a second instead of 10. Changes stay at 10 a second.
-- **A page that gets no answer from the hub no longer says "Live".** After 10 seconds without one it says that the data is stale.
-- **The same wheels for every other time:** **Starts at** of a window that runs every week, the quiet hours with their summary, and the nightly backup. Press the time and turn it, or type it as before. A weekly window now says when it ends, such as "Ends at 00:30 the next day", and the quiet hours say for how long they last.
+**Update your hub if you keep many of its tabs open:** with 0.1.2 an 11th page is refused, six tabs opened within a minute over plain HTTP can stop updating, and a page can say "Live" while nothing answers it. Otherwise nothing here is urgent.
+
+[Install](https://github.com/18Cygnus/hostwatch/blob/v0.1.3/README.md#install-the-hub) · [Update](https://github.com/18Cygnus/hostwatch/blob/v0.1.3/README.md#update) · [Set up your backup](https://github.com/18Cygnus/hostwatch/blob/v0.1.3/README.md#set-up-your-backup)
+
+**The database does not change.** Going back to 0.1.2 needs nothing but installing it the way you update: no restore, and what you changed since stays.
+
+### New
+
+- **Many tabs of one browser work, also over plain HTTP.** They share one connection to the hub.
+- **Time wheels at every other time:** **Starts at** of a weekly window, the quiet hours with their summary, and the nightly backup. Press the time and turn it, or type it as before. A weekly window now says when it ends, and the quiet hours how long they last.
+- **A guide for [a hub on Tailscale](https://github.com/18Cygnus/hostwatch/blob/v0.1.3/docs/deploy/tailscale.md):** access rules that keep a broken-into hub from opening SSH on your other servers, Tailscale Serve, and the key that expires after 180 days.
+
+### Behaves differently
+
+- A signed-in account or an API token may read 50 times a second instead of 10. Changes stay at 10.
+- A page that gets no answer for 10 seconds says its data is stale instead of "Live".
+- A browser without shared workers, or whose worker stops answering, keeps a connection per tab and lets it go 5 seconds after the tab is hidden, not 60.
+- A DNS that comes and goes keeps one line in the event list, such as "The hub could not look up names 12 times, 4m in all".
+- The disk card says "No data before 03:15", and the setup page "Time zone".
+
+### Fixes
+
+- Within one tab, a change seen on one screen, such as a paused check or a renamed group, is on the other screens at once.
+- A DNS loss whose start could not be saved is no longer counted as thousands of hours long.
+- Unplugging the last other disk no longer drops the keyboard focus that was on it.
+
+### Coming from 0.1.2
+
+Update the hub; the agents can follow later, only their version number changed. An open tab loads the new page by itself. With more than six tabs over plain HTTP, one can stay on the old page: close it and open it again. Coming from 0.1.1 or older, the database does change: read the notes of [0.1.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.2) first.
+
+### Known limits
+
+- A page whose shared connection has died can take about 25 seconds to notice.
+- When only some of a page's reads get no answer, it still says "Live".
+- While a repeated DNS loss goes on, its line counts it but does not say yet how long.
+- The shared connection and the new wheels were not tried on a real iPhone, and the Tailscale guide not on a real tailnet.
+- The limit of 0.1.0 about ten open pages updating late is gone. The other limits of [0.1.2](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.2) and [0.1.0](https://github.com/18Cygnus/hostwatch/releases/tag/v0.1.0) still apply.
 
 ## 0.1.2
 
