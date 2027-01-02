@@ -8,11 +8,17 @@ const sameDayIn = (day, n) => {
   return `${month}-${day.slice(8) < last ? day.slice(8) : last}`;
 };
 const weekday = day => (new Date(dayMs(day)).getUTCDay() + 6) % 7;
-const utcText = (day, options) => new Intl.DateTimeFormat('en-GB', {timeZone: 'UTC', ...options}).format(dayMs(day));
+const dayFormats = new Map();
+const utcText = (day, options) => {
+  const key = JSON.stringify(options);
+  if (!dayFormats.has(key)) dayFormats.set(key, new Intl.DateTimeFormat('en-GB', {timeZone: 'UTC', ...options}));
+  return dayFormats.get(key).format(dayMs(day));
+};
 const hubToday = () => toHubWall(hubNow()).slice(0, 10);
 const dayLabel = day => `${utcText(day, {weekday: 'short'})} ${utcText(day, {day: 'numeric', month: 'short', ...(Math.abs(daysBetween(hubToday(), day)) > 183 ? {year: 'numeric'} : {})})}`;
 const spokenDay = day => `${utcText(day, {weekday: 'long'})} ${utcText(day, {day: 'numeric', month: 'long', year: 'numeric'})}`;
 const monthTitle = month => utcText(`${month}-01`, {month: 'long', year: 'numeric'});
+const retext = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 const WEEK = Array.from({length: 7}, (_, i) => addDays('2024-01-01', i));
 
 const wallOf = (day, time) => Date.parse(`${day}T${time}Z`);
@@ -40,6 +46,8 @@ function typeEnd(r, time){
   return {...held, e: pressedEnd(held) ?? (wallLength(r) < DAY ? addDays(r.s, time > r.st ? 0 : 1) : r.e)};
 }
 
+const typeTime = (r, end, time) => (end === 's' ? typeStart : typeEnd)(r, time);
+
 let calendar = null;
 const closeCalendar = () => calendar?.close();
 
@@ -48,12 +56,17 @@ function openRangeCalendar(button, value, onChange, saved){
   const scrim = document.getElementById('modal-scrim'), modal = scrim.querySelector('.modal');
   const narrow = () => matchMedia('(pointer:coarse),(max-width:600px)').matches;
   const [begun, over] = rangeInstants(value).map(at => Date.parse(at) <= hubNow()), running = saved && begun && !over;
-  let range = value, step = running ? 'e' : 's', focus = value[step], month = monthOf(value.s), hover = null, painted = '', away = true;
+  let range = value, step = running ? 'e' : 's', focus = value[step], month = monthOf(value.s), hover = null, painted = '', away = true, showsTime = false, touched = false, fresh = false;
   const layer = document.createElement('div');
   layer.className = 'cal-layer';
   const end = (k, name) => html`<div class="cal-end"><button type="button" class="btn" data-step="${k}"><small>${name}</small><b></b></button><input class="mono" id="${k === 's' ? 'mw-starts-time' : 'mw-ends-time'}" data-time="${k}" aria-label="${name}, time" aria-describedby="cal-long" inputmode="numeric" placeholder="HH:MM" maxlength="5" autocomplete="off"></div>`;
-  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-months"></div><div class="cal-foot"><span class="cal-long" id="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
+  setHTML(layer, html`<div class="cal-pop" role="dialog" aria-modal="true" aria-label="Choose start and end" tabindex="-1"><div class="cal-ends">${end('s', 'Starts')}${end('e', 'Ends')}</div><div class="cal-face"><div class="cal-months"></div>${wheelsHTML}</div><div class="cal-foot"><span class="cal-long" id="cal-long" role="status"></span><button type="button" class="ghost primary btn" data-done>Done</button></div><span class="sr cal-said" role="status"></span></div>`);
   const pop = layer.firstElementChild, $ = selector => pop.querySelector(selector), all = selector => [...pop.querySelectorAll(selector)];
+  const wheels = timeWheels($('.wheels'), {
+    current: () => range,
+    take: (next, end) => { $(`[data-time=${end}]`).setAttribute('aria-invalid', 'false'); take(next); paintEnds(); },
+    type: end => $(`[data-time=${end}]`).focus({preventScroll: true}),
+  });
   const today = hubToday, floor = () => monthOf(range.s < today() ? range.s : today());
   const lowest = () => step === 'e' && range.s > today() ? range.s : today();
   const shown = () => narrow() ? [month] : [month, addMonths(month, 1)];
@@ -91,27 +104,46 @@ function openRangeCalendar(button, value, onChange, saved){
       b.setAttribute('aria-label', `${spokenDay(day)}${day === range.s ? ', starts' : ''}${day === range.e ? ', ends' : ''}`);
     }
     $('[data-go="-1"]').setAttribute('aria-disabled', String(month <= floor()));
+    paintEnds();
+  }
+  function paintEnds(){
     for (const k of ['s', 'e']){
       const pick = $(`[data-step=${k}]`), input = $(`[data-time=${k}]`);
       pick.parentElement.toggleAttribute('data-on', step === k);
       pick.setAttribute('aria-pressed', String(step === k));
-      pick.querySelector('b').textContent = dayLabel(range[k]);
+      retext(pick.querySelector('b'), dayLabel(range[k]));
+      input.toggleAttribute('data-open', showsTime && step === k);
       if (input !== document.activeElement && input.getAttribute('aria-invalid') !== 'true') input.value = range[`${k}t`];
     }
     const wrong = all('[data-time][aria-invalid=true]').length ? 'Set the time as HH:MM.' : rangeEnds(range) ? '' : 'It has to end after it starts.';
     const long = $('.cal-long');
     long.classList.toggle('bad', !!wrong);
-    long.textContent = wrong || lengthText(range);
+    retext(long, wrong || lengthText(range));
   }
   const focusDay = () => $(`[data-day="${focus}"]`)?.focus({preventScroll: true});
   const take = next => { range = next; onChange(range); };
 
+  function showFace(time){
+    showsTime = time;
+    pop.dataset.panel = time ? 'time' : 'days';
+    $('.cal-months').inert = time;
+    $('.wheels').inert = !time;
+    paint(); place();
+  }
+  function showTime(k){
+    step = k; hover = null;
+    if (!showsTime) wheels.show(true);
+    showFace(true);
+  }
+
   function commit(input){
+    wheels.finish();
     const time = clockValue(input.value), k = input.dataset.time;
     input.setAttribute('aria-invalid', String(!time));
     if (time){
       input.value = time;
-      if (time !== range[`${k}t`]) take((k === 's' ? typeStart : typeEnd)(range, time));
+      if (time !== range[`${k}t`]) take(typeTime(range, k, time));
+      wheels.show();
     }
     paint();
     return !!time;
@@ -135,7 +167,9 @@ function openRangeCalendar(button, value, onChange, saved){
     const frame = layer.getBoundingClientRect(), anchor = button.getBoundingClientRect();
     pop.style.width = narrow() ? `${Math.max(328, anchor.width)}px` : '';
     pop.style.left = `${modal.offsetLeft + anchor.left - modal.getBoundingClientRect().left + Math.min(0, (anchor.width - pop.offsetWidth) / 2)}px`;
-    pop.style.top = `${Math.max(8, Math.min(anchor.bottom - frame.top + 6, frame.height - pop.offsetHeight - 10))}px`;
+    const top = Math.max(8, Math.min(anchor.bottom - frame.top + 6, frame.height - pop.offsetHeight - 10));
+    pop.style.top = `${top}px`;
+    button.toggleAttribute('data-under', top < anchor.bottom - frame.top);
   }
   const resized = () => {
     const held = pop.contains(document.activeElement);
@@ -144,11 +178,13 @@ function openRangeCalendar(button, value, onChange, saved){
   };
 
   function close(){
+    wheels.stop();
     calendar = null;
     removeEventListener('resize', resized);
     layer.remove();
     modal.inert = false;
     button.setAttribute('aria-expanded', 'false');
+    button.removeAttribute('data-under');
   }
   const leave = () => { close(); button.focus({preventScroll: true}); };
   const cancel = () => { leave(); onChange(value); };
@@ -157,19 +193,37 @@ function openRangeCalendar(button, value, onChange, saved){
     leave();
   }
 
-  layer.onpointerdown = e => { away = e.target === layer; layer.classList.remove('kb'); };
+  layer.onpointerdown = e => { away = e.target === layer; touched = e.pointerType !== 'mouse'; layer.classList.remove('kb', 'keys'); };
+  layer.onmousedown = e => { const k = e.target.dataset.time; if (k && touched && !(showsTime && step === k)) e.preventDefault(); };
   layer.onclick = e => {
     if (e.target === layer) return away && done();
+    if (e.target.dataset.time) return pressTime(e.target);
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.day) return choose(t.dataset.day);
     if (t.dataset.go) return turn(Number(t.dataset.go));
     if (t.dataset.step){
+      wheels.finish();
       step = t.dataset.step; focus = range[step]; month = monthOf(focus); hover = null;
-      paint(); place();
+      showFace(false);
       return focusDay();
     }
     done();
   };
+  function pressTime(input){
+    if (document.activeElement !== input){ showTime(input.dataset.time); return wheels.focus(step); }
+    if (fresh) requestAnimationFrame(() => document.activeElement === input && input.select());
+    fresh = false;
+  }
+  layer.addEventListener('focusin', ({target}) => {
+    const {time, wheel} = target.dataset;
+    if (time){
+      wheels.finish();
+      if (target.getAttribute('aria-invalid') !== 'true') target.value = range[`${time}t`];
+      showTime(time); target.select(); fresh = true;
+    }
+    if (wheel && wheel !== step){ step = wheel; paintEnds(); }
+  });
+  layer.addEventListener('input', ({target}) => { if (target.value.replace(':', '').length === 4 && clockValue(target.value)) commit(target); });
   layer.addEventListener('change', e => { if (e.target.dataset.time) commit(e.target); });
   layer.addEventListener('pointerover', e => {
     const day = e.target.closest('[data-day]');
@@ -178,9 +232,17 @@ function openRangeCalendar(button, value, onChange, saved){
   });
   layer.addEventListener('pointerout', e => { if (hover && !e.relatedTarget?.closest?.('.cal-months')){ hover = null; paint(); } });
   layer.onkeydown = e => {
+    layer.classList.add('keys');
     if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); return cancel(); }
     if (e.key === 'Tab'){ e.stopPropagation(); hover = null; paint(); return trapTab(e, pop); }
     if (e.key === 'Enter' && e.target.dataset.time){ e.preventDefault(); return commit(e.target); }
+    if (e.target.dataset.time && (e.key === 'ArrowUp' || e.key === 'ArrowDown')){
+      const input = e.target, part = input.selectionStart > 2 || input.selectionEnd > 4 ? 1 : 0;
+      e.preventDefault();
+      wheels.step(input.dataset.time, part, e.key === 'ArrowUp' ? 1 : -1);
+      input.value = range[`${input.dataset.time}t`];
+      return input.setSelectionRange(part * 3, part * 3 + 2);
+    }
     const day = e.target.dataset.day; if (!day || e.metaKey || e.ctrlKey || e.altKey) return;
     const months = e.shiftKey ? 12 : 1;
     const to = {ArrowLeft: () => addDays(day, -1), ArrowRight: () => addDays(day, 1), ArrowUp: () => addDays(day, -7), ArrowDown: () => addDays(day, 7), Home: () => addDays(day, -weekday(day)), End: () => addDays(day, 6 - weekday(day)), PageUp: () => sameDayIn(day, -months), PageDown: () => sameDayIn(day, months)}[e.key]?.();
